@@ -508,6 +508,11 @@ conout:	    ; Function 2:  Console Output
 ;		DL = console device #
 
 	mov al,cl
+	cmp al,0ch		; form feed clears the screen
+	jne conout1
+	call bios10cls
+	ret
+conout1:
 	call bios10out
 	ret
 

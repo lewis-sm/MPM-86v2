@@ -1,0 +1,168 @@
+	title	'CTEST: MP/M-86 concurrency proof'
+
+;*********************************************
+;* CTEST A   /   CTEST B      (8080 model)   *
+;*                                           *
+;* A: start time, sleep 6 s, finish time.    *
+;* B: start time, sleep 2 s, finish time.    *
+;* It detaches the console at once (like    *
+;* the ECHO RSP), so TMP prompts again and   *
+;* both can be started one after the other:  *
+;*      0A>ctest a                           *
+;*      0A>ctest b                           *
+;* Each process reports on its own video     *
+;* row (A: row 1, B: row 3) with the time    *
+;* of day from the CLOCK RSP.  If they run   *
+;* concurrently B finishes first, about 2 s  *
+;* after it started, while A is still       *
+;* sleeping.  (Direct video writes keep the  *
+;* test independent of console ownership.)   *
+;*********************************************
+
+mpmint		equ	224
+c_getdefcon	equ	153
+c_detach	equ	147
+f_delay		equ	141
+p_term		equ	143
+s_sysdat	equ	154
+tod_ofs		equ	07eh		;TOD structure in SYSDAT
+
+	cseg
+	org	100h
+
+start:
+	mov ax,cs
+	mov ds,ax
+	mov ss,ax
+	mov sp,offset stk
+	mov cl,c_getdefcon		;give the console back to TMP so that the
+	int mpmint			;prompt returns and the next command can run
+	mov dl,bl
+	mov cl,c_detach
+	int mpmint
+	mov bx,82h			;command tail: ' A' or ' B'
+	mov al,[bx]
+	and al,0dfh			;upper case
+	mov dx,ticks_a
+	mov vpos,1*160
+	mov si,offset m_a
+	cmp al,'B'
+	jne go
+	mov dx,ticks_b
+	mov vpos,3*160
+	mov si,offset m_b
+go:
+	mov ticks,dx
+	mov name_p,si
+	call clrrow
+	mov dx,name_p
+	call print
+	mov dx,offset m_start
+	call print
+	call stamp
+	mov dx,ticks
+	mov cl,f_delay
+	int mpmint
+	mov dx,name_p
+	call print
+	mov dx,offset m_done
+	call print
+	call stamp
+	mov dx,0
+	mov cl,p_term
+	int mpmint
+halt:	jmp halt
+
+clrrow:				;blank 80 cells from vpos
+	push es
+	mov ax,0b800h
+	mov es,ax
+	mov di,vpos
+	mov cx,80
+	mov ax,0720h
+cr1:	mov es:[di],ax
+	inc di
+	inc di
+	loop cr1
+	pop es
+	ret
+
+print:				;DX = '$' string -> video at vpos
+	mov bx,dx
+	push es
+	mov ax,0b800h
+	mov es,ax
+pr1:	mov al,[bx]
+	inc bx
+	cmp al,'$'
+	je pr9
+	mov di,vpos
+	mov es:[di],al
+	add vpos,2
+	jmp pr1
+pr9:	pop es
+	ret
+
+putc:				;DL = char -> video
+	push es
+	mov ax,0b800h
+	mov es,ax
+	mov di,vpos
+	mov es:[di],dl
+	add vpos,2
+	pop es
+	ret
+
+stamp:				;" hh:mm:ss" (BCD) from the TOD structure
+	mov dx,offset sp1
+	call print
+	mov todix,2
+	call tod2
+	mov dl,':'
+	call putc
+	mov todix,3
+	call tod2
+	mov dl,':'
+	call putc
+	mov todix,4
+	call tod2
+	ret
+
+tod2:				;TOD byte number todix as two hex digits
+	mov cl,s_sysdat
+	int mpmint		;ES = SYSDAT segment
+	mov bx,tod_ofs
+	mov al,todix
+	mov ah,0
+	add bx,ax
+	mov al,es:[bx]
+hex2:
+	push ax
+	mov cl,4
+	shr al,cl
+	call hex1
+	pop ax
+	and al,0fh
+hex1:
+	add al,'0'
+	mov dl,al
+	call putc
+	ret
+
+ticks_a		equ	300		;6 s at 50 Hz
+ticks_b		equ	100		;2 s
+
+m_a	db	'A$'
+m_b	db	'B$'
+m_start	db	' started$'
+m_done	db	' finished$'
+sp1	db	' $'
+todix	db	0
+vpos	dw	0
+ticks	dw	0
+name_p	dw	0
+
+	rw	64
+stk	equ	offset $
+	db	0
+	end

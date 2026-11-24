@@ -25,6 +25,7 @@ def main():
     os.makedirs(work)
     for f in ("XIOS.A86", "LDBIOS.A86", "BOOT.A86", "PC360.DEF"):
         cpm86.crlf(os.path.join(ROOT, "xios", f), os.path.join(work, f))
+    cpm86.crlf(os.path.join(ROOT, "tests", "CTEST.A86"), os.path.join(work, "CTEST.A86"))
     s04 = os.path.join(V, "dri-src", "x", "04")
     for f in ("SYSTEM.LIB", "SYSDAT.LIB"):
         shutil.copyfile(os.path.join(s04, f), os.path.join(work, f.lower()))
@@ -41,6 +42,7 @@ def main():
         "emu2 gencmd.cmd mpmldr 8080 'code[a0400]'",
         "emu2 asm86.cmd xios", "emu2 gencmd.cmd xios 8080",
         "mv xios.cmd xios.mpm",
+        "emu2 asm86.cmd ctest", "emu2 gencmd.cmd ctest 8080",
     ]
     log = cpm86.run(work, steps)
     open(os.path.join(OUT, "build.log"), "w").write(log)
@@ -64,13 +66,14 @@ def main():
             shutil.copyfile(os.path.join(d2, n + ".MPM"), os.path.join(mods, n + ".MPM"))
         for r in ("MPMSTAT.RSP", "SHELL.RSP"):
             shutil.copyfile(os.path.join(d2, r), os.path.join(mods, r))
-        rsps = "MPMSTAT,SHELL"
+        shutil.copyfile(os.path.join(STOCK, "05", "clock.rsp"), os.path.join(mods, "CLOCK.RSP"))
+        rsps = "CLOCK,MPMSTAT,SHELL"
     shutil.copyfile(os.path.join(work, "xios.mpm"), os.path.join(mods, "XIOS.MPM"))
     shutil.copyfile(os.path.join(V, "mpm86-21", "D2", "GENSYS.CMD"), os.path.join(mods, "GENSYS.CMD"))
     mpmsys = os.path.join(OUT, "MPM.SYS")
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gensys.py"), "--modules", mods,
                         "--rsps", rsps, "--start", "1008", "--consoles", "1", "--printers", "1",
-                        "--ticks", "32", "--sysdrive", "A", "--tmpdrive", "A", "--partition", "2000:8000", "--out", mpmsys],
+                        "--ticks", "32", "--sysdrive", "A", "--tmpdrive", "A", "--partition", "2000:1000", "--partition", "3000:1000", "--partition", "4000:1000", "--partition", "5000:1000", "--partition", "6000:1000", "--partition", "7000:1000", "--partition", "8000:1000", "--partition", "9000:1000", "--out", mpmsys],
                        capture_output=True, text=True)
     open(os.path.join(OUT, "gensys.log"), "w").write(r.stdout + r.stderr)
     if r.returncode:
@@ -83,6 +86,7 @@ def main():
         p = os.path.join(d1, u + ".CMD")
         if os.path.exists(p):
             files.append((u + ".CMD", open(p, "rb").read()))
+    files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     img = os.path.join(OUT, "mpm86-pc1640.img")
     used = mkfloppy.build(img, open(os.path.join(work, "boot.cmd"), "rb").read(),
                           open(os.path.join(work, "mpmldr.cmd"), "rb").read(), files)

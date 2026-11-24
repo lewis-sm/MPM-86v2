@@ -23,3 +23,10 @@
 - Second concurrent user process on the single console, then script the whole thing (86Box run + keystroke test) for the "Done" definition.
 - 2.0 kernel with 2.0 utilities: no 2.0 binaries of DIR/STAT etc. exist in the archive (PL/M sources only); needs PLM86 or use 2.1 utilities with the 2.1 kernel.
 - Real-hardware risk: BIOS keyboard IRQ handler runs on whatever stack is current (UDA stacks are small).
+
+## Concurrency proof (2026-11-24)
+- `tests/CTEST.A86` (built into the floppy as CTEST.CMD): `ctest a` and `ctest b` each call GETDEFCON (153) and C_DETACH (147) so TMP returns to the prompt, print their start time, DELAY 6 s / 2 s, print their finish time, terminate. Reports are direct writes to video rows 1 and 3 (console I/O would block on ownership). Needs the CLOCK RSP for time of day.
+- Result: A 12:00:56 -> 12:01:02, B 12:00:58 -> 12:01:00 (B started later and finished first), so both ran at once. Without the detach the second command waits for the first.
+- A program's second P_CLI call failed with code 0x20 (cause unknown); it is not needed for the test.
+- XIOS console output treats form feed (0Ch) as clear screen.
+- `tools/emukey.ps1` now refuses to type unless 86Box is the foreground window (an earlier version typed into the wrong window).
