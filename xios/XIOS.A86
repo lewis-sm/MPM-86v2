@@ -1,0 +1,970 @@
+	title	'PC1640 XIOS'
+
+;*****************************************************
+;*
+;*	           X  I  O  S  -  8  6
+;*                 ===================
+;*
+;*	       MP/M-86 eXtended I/O System
+;*			   for
+;*	     Amstrad PC1640 (IBM PC compatible)
+;*
+;*	Derived from the DRI example XIOS for the Intel
+;*	SBC 204 (8080 model, code and data in the System
+;*	Data segment).  DRI's header grants permission to
+;*	use or abstract it in the implementation of CP/M,
+;*	MP/M or CP/NET for the 8086 or 8088.
+;*
+;*	Hardware access is through the PC BIOS:
+;*	  INT 10h console output, INT 16h console input
+;*	  (polled via the BIOS keyboard buffer), INT 13h
+;*	  floppy disks, INT 08h timer (PIT reprogrammed
+;*	  to 50 Hz, BIOS tick chained every 3rd tick).
+;*
+;*	BIOS gate: every BIOS call runs on a private
+;*	stack.  INT 10h/16h run with interrupts off.
+;*	INT 13h runs with interrupts on but the tick
+;*	handler does not dispatch (nodisp) until it
+;*	returns, so no other process can enter the BIOS.
+;*
+;*****************************************************
+;*
+;* 	REGISTER USAGE FOR XIOS INTERFACE ROUTINES:
+;*
+;*	input:	AL = function # (in entry)
+;*		CX = parameter
+;*		DX = second parameter
+;*		DS = sysdat (in entry and init)
+;*		   = CS elsewhere
+;*		ES = User's Data Area
+;*
+;*	output:	AX = return
+;*		BX = AX (in exit)
+;*		ES,DS must be preserved though call
+;*
+;*****************************************************
+
+include system.lib
+
+debug		equ	false
+heartbeat	equ	false
+
+cr		equ	0dh
+lf		equ	0ah
+
+nconsoles	equ	1
+nlists		equ	1
+
+max_retries	equ	3		;INT 13h retries
+
+pit_lo		equ	038h		;23864 = 5D38h = 50 Hz
+pit_hi		equ	05dh
+ticks_per_sec	equ	50
+bios_ratio	equ	3		;chain BIOS INT 8 every 3rd tick
+
+;*****************************************************
+;*	SUP/RTM EQUATES
+;*****************************************************
+
+tracebit	equ	0100H
+
+f_dispatch  equ	142	; MPM dispatch func #
+f_terminate equ	143	; MPM terminate func #
+f_polldev   equ	131	; MPM polldevice func #
+f_flagset   equ	133	; MPM flagset func #
+
+p_flag  equ     word ptr 06H	; PD flag field
+p_name	equ	byte ptr 08H	; PD Name field
+p_cns	equ	byte ptr 020H	; PD console field
+pf_keep	equ	02H		; KEEP bit in p_flag
+
+tick_flag   equ	1
+sec_flag    equ	2
+
+	;device # assignments for POLL DEV
+c0indev	    equ	00h	;console 0 input device
+c0outdev    equ	01h	;console 0 output device
+l0outdev    equ 02h	;list 0 output device
+
+;
+;	system data area must preceed code
+;	area for 8080 model of the XIOS
+;
+include sysdat.lib
+
+endsysdat	equ	((offset $)+0fh) AND 0fff0h
+
+	CSEG
+	org	offset endsysdat
+
+;*****************************************************
+;*	XIOS JUMP TABLE
+;*****************************************************
+
+	jmp init	;system initialization
+	jmp entry	;xios entry point
+
+sysdat		dw	0	;Sysdat Segment
+supervisor	equ	offset $
+		rw	2
+
+;*****************************************************
+;*	UTILITY SUBROUTINES
+;*****************************************************
+
+;====
+pmsg:
+;====
+; print message on current console until null (char 0)
+;	input:	BX = address of message
+
+	pushf ! cli
+	push stoppoll
+	mov stoppoll,true
+	push ds ! mov ds,sysdat	;DS = system data area
+	mov si,rlr		;SI -> current pd
+	mov dl,p_cns[si]	;DL = def console #
+	pop ds
+ploop:
+	mov al,[bx]		; get next char
+	cmp al,0 ! jz pmsg_ret	; return if zero
+	    mov cl,al		; CL = character
+	    push dx ! push bx	; save console,posit.
+	    call conout		; print it
+	    pop bx ! pop dx	; restore posit.,cons.
+	    inc bx ! jmps ploop	; inc and loop
+pmsg_ret:
+	pop stoppoll
+	popf ! ret		; end of message
+
+;*****************************************************
+;*	INTERRUPT ROUTINES
+;*****************************************************
+
+	;these variables must be in code segment
+
+tickint_ss	dw	0
+tickint_sp	dw	0
+ax_save		dw	0
+zero		dw	0
+bios_ss		dw	0	;caller stack during a BIOS call
+bios_sp		dw	0
+old8		rw	2	;BIOS INT 8 vector (offset,segment)
+nodisp		db	0	;nonzero: tick must not dispatch
+bios_div	db	bios_ratio
+hb_count	db	0
+idle_count	db	0
+
+;=======
+tickint:
+;=======
+; Interrupt handler for tick interrupts (INT 08h, 50 Hz)
+
+		;save context
+	push ds ! mov ds,sysdat
+	mov tickint_ss,ss
+	mov tickint_sp,sp
+	mov ax_save,ax
+	mov ax,cs
+	mov ss,ax
+	mov sp,offset tickint_tos
+	push ax_save
+	push bx ! push cx ! push dx
+	push bp ! push si ! push di ! push es
+	mov ds,ax
+
+	if heartbeat
+		; debug: tick counter and BIOS keyboard head/tail at top right
+	inc hb_count
+	mov ax,40h ! mov es,ax
+	mov bx,1ah ! mov cl,es:[bx]
+	mov bx,1ch ! mov ch,es:[bx]
+	mov ax,0b800h ! mov es,ax
+	mov bx,80 ! mov al,hb_count ! mov es:[bx],al
+	mov bx,82 ! mov es:[bx],cl
+	mov bx,84 ! mov es:[bx],ch
+	in al,21h ! mov bx,90 ! mov es:[bx],al		;PIC mask
+	mov al,0bh ! out 20h,al
+	in al,20h ! mov bx,92 ! mov es:[bx],al		;PIC in-service
+	mov al,0ah ! out 20h,al
+	in al,20h ! mov bx,94 ! mov es:[bx],al		;PIC request
+	endif
+
+		; chain to the BIOS timer handler every 3rd tick
+		; (it sends its own EOI); otherwise EOI here
+	dec bios_div ! jnz no_chain
+	    mov bios_div,bios_ratio
+	    pushf
+	    callf cs:dword ptr old8
+	    jmps chain_done
+no_chain:
+	mov al,20h ! out 20h,al
+chain_done:
+
+		; check to set second flag
+
+	dec tick_count ! jnz do_tick_flag
+	    mov tick_count,ticks_per_sec
+	    mov dx,sec_flag
+	    mov cl,f_flagset ! call supif
+do_tick_flag:
+		; check to set tick flag
+
+	cmp clockon,true ! jne tick_done
+	    mov dx,tick_flag
+	    mov cl,f_flagset ! call supif
+
+tick_done:	;restore context
+	pop es ! pop di ! pop si ! pop bp
+	pop dx ! pop cx ! pop bx ! pop ax
+	mov ss,tickint_ss
+	mov sp,tickint_sp
+	pop ds
+		;inside a BIOS call: return without dispatching
+	push ax
+	mov al,cs:nodisp
+	cmp al,0
+	pop ax
+	je intdisp
+	iret
+
+;=======
+intdisp:
+;=======
+
+	jmpf cs:dword ptr .dispatcher
+
+;========
+int_trap:	;unknown interrupts go here ...
+;========
+	mov ax,cs
+	mov ds,sysdat
+
+		; print first 6 chars of PD Name
+	mov bx,rlr
+	add bx,p_name
+	mov byte ptr 6[bx],':'
+	mov byte ptr 7[bx],0
+	call pmsg
+
+		; print Illegal Interrupt message
+	mov bx,offset int_trp
+	call pmsg
+
+		; terminate process
+	mov bx,rlr
+	and p_flag[bx],not pf_keep
+	mov cx,f_terminate
+	mov dx,0ffffh
+	int 224
+	hlt	;hard stop
+
+;*****************************************************
+;*	BIOS GATE
+;*****************************************************
+
+;=========
+bios10out:	; console output through INT 10h
+;=========
+;	input:	AL = character
+;	interrupts are disabled for the whole call
+
+	push bx ! push cx ! push dx ! push si ! push di ! push bp ! push es
+	pushf ! cli
+	mov bios_ss,ss
+	mov bios_sp,sp
+	mov bx,cs ! mov ss,bx
+	mov sp,offset biostack
+	mov ah,0eh
+	mov bx,0007h
+	int 10h
+	cli
+	mov ss,bios_ss
+	mov sp,bios_sp
+	popf
+	pop es ! pop bp ! pop di ! pop si ! pop dx ! pop cx ! pop bx
+	ret
+
+;=========
+bios10cls:	; clear the screen (set text mode 3) through INT 10h
+;=========
+	push bx ! push cx ! push dx ! push si ! push di ! push bp ! push es
+	pushf ! cli
+	mov bios_ss,ss
+	mov bios_sp,sp
+	mov bx,cs ! mov ss,bx
+	mov sp,offset biostack
+	mov ax,0003h
+	int 10h
+	cli
+	mov ss,bios_ss
+	mov sp,bios_sp
+	popf
+	pop es ! pop bp ! pop di ! pop si ! pop dx ! pop cx ! pop bx
+	ret
+
+;=========
+bios16get:	; console input through INT 16h (a key is waiting)
+;=========
+;	output:	AL = ASCII code, AH = scan code
+
+	push bx ! push cx ! push dx ! push si ! push di ! push bp ! push es
+	pushf ! cli
+	mov bios_ss,ss
+	mov bios_sp,sp
+	mov bx,cs ! mov ss,bx
+	mov sp,offset biostack
+	mov ah,0
+	int 16h
+	cli
+	mov ss,bios_ss
+	mov sp,bios_sp
+	popf
+	pop es ! pop bp ! pop di ! pop si ! pop dx ! pop cx ! pop bx
+	ret
+
+;=========
+bios13:		; disk access through INT 13h
+;=========
+;	input:	AX,CX,DX as for INT 13h, ES:BX = buffer
+;	output:	CF set on error, AH = status
+;	interrupts are on during the call, dispatch is off
+
+	push bp ! push si ! push di
+	pushf ! cli
+	mov bios_ss,ss
+	mov bios_sp,sp
+	mov di,cs ! mov ss,di
+	mov sp,offset biostack
+	mov nodisp,1
+	sti
+	int 13h
+	cli
+	mov nodisp,0
+	pushf ! pop bp		;BP = result flags
+	mov ss,bios_ss
+	mov sp,bios_sp
+	popf			;caller's flags (IF)
+	shr bp,1		;CF = BIOS carry
+	pop di ! pop si ! pop bp
+	ret
+
+;*****************************************************
+;*	INITIALIZATION CODE AREA
+;*****************************************************
+
+;====
+init:		; XIOS system initialization routine.
+;====
+;	-called from SUP init. routine with CALLF
+;	-interrupts are off
+;	-8080 model: CS=DS=Sysdat
+;	input:	DS = sysdat segment address
+
+	push ds			;save DS on stack for exit
+
+	mov sysdat,ds		; save sysdat for sysdat access
+
+		;place copy of SUPMOD in data segment
+		;into Code Segment (supervisor)
+
+	mov bx,offset supmod
+	mov si,supervisor
+	mov ax,[bx] ! mov cs:[si],ax
+	mov ax,2[bx] ! mov cs:2[si],ax
+
+	push cs ! pop ds	; DS = CS
+	cld
+
+		; stack switch for init
+
+	mov initss,ss
+	mov initsp,sp
+	mov ax,cs ! mov ss,ax
+	mov sp,offset initstack
+
+;-----------------------------------------------------
+;	DISK I/O INITIALIZATION
+;-----------------------------------------------------
+		; The BIOS needs a sector buffer that does not
+		; cross a 64K physical boundary (8237 DMA).
+		; secarea is 1024 bytes; pick a 512 byte
+		; window inside it.
+
+	mov ax,cs
+	mov cl,4
+	shl ax,cl		;low 16 bits of segment*16
+	add ax,offset secarea
+	mov bx,offset secarea
+	cmp ax,0fe00h ! jbe buf_ok
+	    neg ax		;bytes up to the 64K boundary
+	    add bx,ax
+buf_ok:	mov secbuf,bx
+	mov cdisk,0ffh
+
+;-----------------------------------------------------
+;	SUP/RTM INITIALIZATION: clock tick on INT 08h
+;-----------------------------------------------------
+	if not debug
+	push es
+	mov ax,0 ! mov es,ax
+	mov bx,20h		;INT 08h vector
+	mov ax,es:[bx] ! mov old8,ax
+	mov ax,es:2[bx] ! mov old8+2,ax
+	mov ax,offset tickint ! mov es:[bx],ax
+	mov es:2[bx],cs
+	pop es
+	mov tick_count,ticks_per_sec
+	mov al,036h ! out 43h,al	;PIT ch.0 mode 3
+	mov al,pit_lo ! out 40h,al
+	mov al,pit_hi ! out 40h,al
+	endif
+;-----------------------------------------------------
+;	INITIALIZATION EXIT
+;-----------------------------------------------------
+	mov stoppoll,false
+
+	call bios10cls
+	mov bx,offset signon
+	call pmsg
+
+	pushf ! pop ax
+	cli
+	mov ss,initss
+	mov sp,initsp
+	push ax
+	popf
+
+	pop ds
+	retf
+
+;*****************************************************
+;*	ENTRY POINT CODE AREA
+;*****************************************************
+;=====		==================
+entry:		; XIOS Entry Point
+;=====		==================
+	cld			;clear D flag
+	mov bx,cs ! mov ds,bx	; (only 8080 model)
+	mov ah,0 ! shl ax,1	;call routine
+	mov bx,ax ! call functab[bx]
+	mov bx,ax		;BX=AX
+	retf			;All Done
+
+;=====		======================
+supif:		; Supervisor Interface
+;=====		======================
+	mov ch,0
+	callf cs:dword ptr .supervisor ! ret
+
+;*****************************************************
+;*	CHARACTER I/O CODE AREA
+;*****************************************************
+
+;=====
+const:	    ; Function 0:  Console Status (also poll device 0)
+;=====
+;	output:	AL = 0ffh if a key is waiting, else 0
+;	Reads the BIOS keyboard buffer pointers directly
+;	(0040:001A head, 0040:001C tail), so no BIOS call
+;	is needed in the poll path.
+
+	push es
+	mov ax,40h ! mov es,ax
+	mov bx,1ah
+	mov ax,es:[bx]
+	cmp ax,es:2[bx]
+	pop es
+	mov al,0
+	je const_ret
+	    mov al,0ffh
+const_ret:
+	ret
+
+;=====
+outready:   ; poll device for console/list output: always ready
+;=====
+	mov al,0ffh
+	ret
+
+;=====
+conin:	    ; Function 1:  Console Input
+;=====
+;	input:	CL = console device number
+;	output:	AL = character
+
+conin_wait:
+	mov bx,c0indev
+	call rtm_poll		;wait until a key is waiting
+	call bios16get
+	cmp al,0		;ignore extended keys
+	je conin_wait
+	ret
+
+;======
+conout:	    ; Function 2:  Console Output
+;======
+;	input:	CL = character
+;		DL = console device #
+
+	mov al,cl
+	call bios10out
+	ret
+
+;=====
+plist:	    ; Function 3: List Output (no printer; data discarded)
+;=====
+	ret
+
+;=====
+punch:	    ; Function 4:  Punch Output
+reader:	    ; Function 5:  Reader Output
+;======
+	mov al,1ah ! ret		; return EOF
+
+;======
+listst:	    ; Function 13:  List Status
+;======
+	mov al,0ffh
+	ret
+
+;==========
+maxconsole: ; Function 20:  Maximum Consoles
+;==========
+	mov ax,nconsoles ! ret
+
+;=======
+maxlist:    ; Function 21:  Maximum List Devices
+;=======
+	mov ax,nlists ! ret
+
+;*****************************************************
+;*	DISK I/O CODE AREA
+;*****************************************************
+
+;====
+HOME:	    ; Function 6:  Home
+;====
+	mov trk,0
+	ret
+
+;======
+SELDSK:	    ; Function 7:  Select Disk
+;======
+;	input:	CL = disk to be selected
+;	output:	AX = 0 if illegal disk
+;		   = offset of DPH
+
+	xor ax,ax
+	mov bx,ax
+	cmp cl,2 ! jae sel_ret		;A: and B: only
+	    mov disk,cl
+	    mov ch,0
+	    mov ax,cx
+	    mov cl,4
+	    shl ax,cl			;16 bytes per DPH
+	    add ax,offset dp_base
+	    mov bx,ax
+sel_ret:
+	mov ax,bx
+	ret
+
+;======
+SETTRK:	    ; Function 8:  Set Track
+;======
+	mov trk,cl
+	ret
+
+;======
+SETSEC:	    ; Function 9:  Set Sector
+;======
+	mov sect,cl
+	ret
+
+;======
+SETDMA:	    ; Function 10:  Set DMA Offset
+;======
+	mov dma_adr,CX
+	ret
+
+;====
+READ:	    ; Function 11:  Read
+;====
+;	output:	AL = 00h if no error occured
+;		   = 01h if error occured
+
+	call locate
+	jc rd_err
+	push es
+	mov si,secbuf
+	add si,coff
+	mov ax,dma_seg
+	mov es,ax
+	mov di,dma_adr
+	mov cx,64
+	cld
+	rep movsw
+	pop es
+	mov al,0
+	ret
+rd_err:
+	mov bx,offset msgrd
+	call pmsg
+	call dskdiag
+	mov al,1
+	ret
+
+dskdiag:			;print status, track, record, disk in hex
+	mov al,errcode
+	call hexout
+	mov al,trk
+	call hexout
+	mov al,sect
+	call hexout
+	mov al,disk
+	call hexout
+	ret
+
+hexout:				;print AL as two hex digits
+	push ax
+	mov cl,4
+	shr al,cl
+	call hexdig
+	pop ax
+	and al,0fh
+hexdig:
+	add al,'0'
+	cmp al,'9'
+	jbe hd1
+	add al,7
+hd1:	mov cl,al
+	call conout
+	ret
+
+;=====
+WRITE:	    ; Function 12:  Write
+;=====
+;	Read-modify-write of the 512 byte sector, written
+;	through immediately (no deferred writes).
+;	output:	AL = 00h if no error occured
+;		   = 01h if error occured
+
+	call locate
+	jc wr_err
+	push es
+	mov di,secbuf
+	add di,coff
+	mov ax,ds
+	mov es,ax
+	mov si,dma_adr
+	push ds
+	mov ax,dma_seg
+	mov ds,ax
+	mov cx,64
+	cld
+	rep movsw
+	pop ds
+	pop es
+	mov rtry,max_retries
+wrtry:
+	mov ax,ds
+	mov es,ax
+	mov bx,secbuf
+	mov dl,disk
+	mov dh,trk
+	and dh,1
+	mov ch,trk
+	shr ch,1
+	mov cl,psec
+	mov ax,0301h		;write one sector
+	call bios13
+	jnc wr_ok
+	mov errcode,ah
+	call dskreset
+	dec rtry
+	jnz wrtry
+wr_err:
+	mov cdisk,0ffh
+	mov bx,offset msgwr
+	call pmsg
+	call dskdiag
+	mov al,1
+	ret
+wr_ok:
+	mov al,0
+	ret
+
+;	locate: compute head/cylinder/physical sector for
+;	(disk,trk,sect) and make sure it is in the sector
+;	buffer.  CF set on error.
+locate:
+	mov al,sect		;record 0..35 within the track (BDOS is 0-based without a translate table)
+	mov bl,al
+	shr al,1
+	shr al,1
+	inc al
+	mov psec,al		;physical sector 1..9
+	and bl,3
+	mov bh,0
+	mov cl,7
+	shl bx,cl
+	mov coff,bx		;byte offset of record in sector
+	mov al,disk
+	cmp al,cdisk
+	jne need
+	mov al,trk
+	cmp al,ctrk
+	jne need
+	mov al,psec
+	cmp al,cpsec
+	jne need
+	clc
+	ret
+need:
+	mov cdisk,0ffh
+	mov rtry,max_retries
+rdtry:
+	mov ax,ds
+	mov es,ax
+	mov bx,secbuf
+	mov dl,disk
+	mov dh,trk
+	and dh,1		;head
+	mov ch,trk
+	shr ch,1		;cylinder
+	mov cl,psec
+	mov ax,0201h		;read one sector
+	call bios13
+	jnc rd_ok
+	mov errcode,ah
+	call dskreset
+	dec rtry
+	jnz rdtry
+	stc
+	ret
+rd_ok:
+	mov al,disk
+	mov cdisk,al
+	mov al,trk
+	mov ctrk,al
+	mov al,psec
+	mov cpsec,al
+	clc
+	ret
+
+dskreset:
+	mov ax,0
+	mov dl,disk
+	call bios13
+	ret
+
+;=======
+SECTRAN:    ; Function 14:  Sector Translate
+;=======
+	cmp dx,0 ! jne sectran1
+	    mov ax,cx ! ret
+sectran1:
+	mov bx,cx
+	add bx,dx
+	mov bl,[bx]
+	xor bh,bh
+	mov ax,bx
+	ret
+
+;=======
+SETDMAB:    ; Function 15:  Set DMA Base
+;=======
+	mov dma_seg,CX
+	ret
+
+;========
+flushbuf:   ; Function 24: Flush Buffer
+;========
+	xor al,al	;writes are not deferred
+	ret
+
+;*****************************************************
+;*	SUP/RTM CODE AREA
+;*****************************************************
+;--------
+rtm_poll:	;check dev, if not ready, do rtm poll
+;--------
+;	input:	BX = device #
+
+	push bx ! mov cx,bx
+	call polldev ! pop bx
+	cmp al,0ffh ! je pllret
+	    cmp stoppoll,true ! je rtm_poll
+;---------
+rtm_poll1:	; do poll_dev with no pretest
+;---------
+	    mov dx,bx ! mov cl,f_polldev
+	    jmp supif
+pllret:	ret
+
+;=======
+polldev:    ; Function 17:  Poll Device
+;=======
+	mov bh,0 ! mov bl,cl
+	shl bx,1
+	jmp polltbl[bx]
+
+;=======
+strtclk:    ; Function 18:  Start Clock
+;=======
+	mov clockon,true
+	ret
+
+;=======
+stopclk:    ; Function 19:  Stop Clock
+;=======
+	mov clockon,false
+	ret
+
+;=======
+getsegt:    ; Function 16:  Get Segment Table
+;=======
+	mov ax,0ffffh ! ret
+
+;=========
+selmemory:  ; Function 22:  Select Memory
+;=========
+	ret
+
+;====
+idle:	    ; Function 23:  Idle
+;====
+	if heartbeat
+	push es ! push bx ! push ax
+	inc idle_count
+	mov ax,0b800h ! mov es,ax
+	mov bx,86 ! mov al,idle_count ! mov es:[bx],al
+	pushf ! pop ax
+	mov al,ah ! and al,2		;IF flag (bit 9)
+	add al,'0'
+	mov bx,88 ! mov es:[bx],al
+	pop ax ! pop bx ! pop es
+	endif
+	mov cl,f_dispatch
+	call supif
+	jmp idle
+
+;=====
+patch:
+;=====
+
+	nop ! nop ! nop ! nop ! nop ! nop
+	nop ! nop ! nop ! nop ! nop ! nop
+	nop ! nop ! nop ! nop ! nop ! nop
+	nop ! nop ! nop ! nop ! nop ! nop
+	nop ! nop ! nop ! nop ! nop ! nop
+	nop ! nop
+
+;*****************************************************
+;*	SYSTEM DATA AREA
+;*****************************************************
+
+endcode	rw	0
+
+	DSEG
+	org	(offset endcode + 1) and 0fffeh
+udaseg		rw	1
+
+;-----------------------------------------------------
+;	XIOS FUNCTION TABLE
+;-----------------------------------------------------
+functab	dw	const		; 0-console status
+	dw	conin		; 1-console input
+	dw	conout		; 2-console output
+	dw	plist		; 3-list output
+	dw	punch		; 4-punch output
+	dw	reader		; 5-reader input
+	dw	HOME		; 6-home
+	dw	SELDSK  	; 7-select disk
+	dw	SETTRK  	; 8-set track
+	dw	SETSEC  	; 9-set sector
+	dw	SETDMA  	;10-set DMA offset
+	dw	READ		;11-read
+	dw	WRITE		;12-write
+	dw	listst		;13-list status
+	dw	sectran		;14-sector translate
+	dw	setdmab		;15-set DMA base
+	dw	getsegt		;16-get segment table
+	dw	polldev		;17-poll device
+	dw	strtclk		;18-start clock
+	dw	stopclk		;19-stop clock
+	dw	maxconsole	;20-maximum consoles
+	dw	maxlist		;21-max list devices
+	dw	selmemory	;22-select memory
+	dw	idle		;23-idle
+	dw	flushbuf	;24-flush buffer
+
+;-----------------------------------------------------
+polltbl		dw	const		;00-con 0 in
+		dw	outready	;01-con 0 out
+		dw	outready	;02-list 0 out
+
+signon	db	cr,lf
+	db	'MP/M-86 V2.0 for Amstrad PC1640',cr,lf,0
+
+int_trp	db	' Uninitialized Interrupt',cr,lf,0
+msgrd	db	cr,lf,'Disk read error',cr,lf,0
+msgwr	db	cr,lf,'Disk write error',cr,lf,0
+
+loc_stk	rw  32	;local stack for initialization
+stkbase	equ offset $
+		rw  96
+tickint_tos	rw	0
+
+initss		rw	1
+initsp		rw	1
+		rw	32
+initstack	rw	0
+
+		rw	96	;private stack for BIOS calls
+biostack	rw	0
+
+;*****************************************************
+;*	DISK DATA AREA
+;*****************************************************
+dma_adr  dw 0 	;dma offset stored here
+dma_seg  dw 0 	;dma segment stored here
+disk	 db 0	;selected drive
+trk	 db 0
+sect	 db 1
+psec	 db 1
+rtry	 db 0
+errcode	 db 0
+cdisk	 db 0ffh	;cached sector: disk, track, phys sector
+ctrk	 db 0
+cpsec	 db 0
+coff	 dw 0
+secbuf	 dw 0		;offset of the DMA-safe 512 byte buffer
+
+	include pc360.lib ;disk definitions (GENDEF output)
+
+secarea	rs 1024
+
+;*****************************************************
+;*	SUP/RTM DATA AREA
+;*****************************************************
+stoppoll	dw	false	;disallows poll_device
+				;for internal printing
+				;of strings when true
+
+clockon		db	false	;if true, Tick flag is
+				;set on Tick interrupts
+
+tick_count	db	ticks_per_sec
+;
+;	scratch area
+;
+		dw	0cccch,0cccch,0cccch
+		dw	0cccch,0cccch,0cccch
+		dw	0cccch,0cccch,0cccch
+		dw	0cccch,0cccch,0cccch
+		dw	0cccch,0cccch,0cccch
+		dw	0cccch,0cccch,0cccch
+		dw	0cccch,0cccch,0cccch
+
+	db 0	;fill last address for GENCMD

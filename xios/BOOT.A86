@@ -1,0 +1,93 @@
+	title	'PC1640 boot sector for MP/M-86'
+
+;*********************************************
+;* One-sector boot loader (see System Guide  *
+;* p.81: "a one-sector boot program reads    *
+;* MPMLDR from the remaining sectors and     *
+;* jumps to it").                            *
+;*                                           *
+;* The BIOS loads this sector at 0000:7C00   *
+;* and jumps to it with DL = boot drive.     *
+;* We read the 17 sectors that follow (rest  *
+;* of cylinder 0, head 0 and all of head 1)  *
+;* into 0400:0000 and jump there.  That is   *
+;* the code of MPMLDR.CMD without its CMD    *
+;* header; CP/M "tracks" 0 and 1 are the     *
+;* two reserved tracks of the disk.          *
+;*********************************************
+
+loadseg		equ	0400h	;paragraph of MPMLDR (CODE[A0400])
+nsectors	equ	17
+
+	cseg
+	org	0
+
+	db	0eah		;jmpf 07C0:start (so DS-relative
+	dw	offset start	; addressing works at 7C00)
+	dw	07c0h
+
+start:
+	cli
+	mov ax,cs
+	mov ds,ax
+	xor ax,ax
+	mov ss,ax
+	mov sp,7c00h
+	sti
+	mov bootdrv,dl
+
+	mov ax,loadseg
+	mov es,ax
+	xor bx,bx
+	mov sect,2
+	mov head,0
+	mov count,nsectors
+
+nextsec:
+	mov tries,3
+retry:
+	mov dl,bootdrv
+	mov dh,head
+	mov ch,0
+	mov cl,sect
+	mov ax,0201h
+	int 13h
+	jnc secok
+	mov ah,0		;reset and retry
+	mov dl,bootdrv
+	int 13h
+	dec tries
+	jnz retry
+	mov si,offset errmsg
+err1:	lodsb
+	cmp al,0
+	je halt
+	mov ah,0eh
+	mov bx,7
+	int 10h
+	jmps err1
+halt:	jmps halt
+
+secok:
+	add bx,512
+	inc sect
+	cmp sect,10
+	jb samehead
+	mov sect,1
+	inc head
+samehead:
+	dec count
+	jnz nextsec
+
+	mov dl,bootdrv
+	db	0eah		;jmpf loadseg:0000
+	dw	0
+	dw	loadseg
+
+bootdrv	db	0
+sect	db	0
+head	db	0
+count	db	0
+tries	db	0
+errmsg	db	13,10,'Boot error',13,10,0
+	end

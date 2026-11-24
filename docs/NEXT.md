@@ -1,0 +1,21 @@
+# Handoff: where we stopped (2026-11-23)
+
+## State
+Floppy boot works end to end on the 86Box PC1640 (see `docs/research/pc1640-first-boot.md`). Milestones 1-2 done, milestone 3 done for the floppy.
+
+## Rebuild from the current checkout (needs Docker Desktop, Python 3, 86Box)
+1. Docker image: `docker build -t mpm86-cpm86host tools/docker` (emu2-cpm86 fork).
+2. `vendor/` is git-ignored and not scripted yet (no `tools/fetch`). It currently holds: `dri-src/x/01..11` (from mpm862sr.zip), `cpm86-crossdev` (git clone of tsupplis/cpm86-crossdev, DRI tools in `src/drtools`), `mpm86-21/D1..D3` (from `http://www.cpm.z80.de/download/mpm86-21.zip`, SHA-256 4c7085d4...f263b; site cert expired, use `curl -k`), `86box-roms/machines/pc1640/{40043.v3,40044.v3,40100}` (raw.githubusercontent.com/86Box/roms), `docs/*.pdf`, `text/`, `compupro21/` (damaged GENSYS, kept for reference), `cpm86-11.td0` + `cpm86-11/` (user-supplied CP/M-86 1.1 disk).
+3. `python tools/build_stock.py` (rebuilds stock 2.0 modules into `build/stock`), then `python tools/build_pc1640.py [--kernel 20|21]` -> `build/pc1640/mpm86-pc1640.img`.
+4. Run: `86Box.exe -P build/86box -R vendor/86box-roms` (config `build/86box/86box.cfg`, floppy path in it). Boot takes about 60 s. Drive it with `tools/emukey.ps1 "dir@"` (`@` = Enter) and `tools/screenshot.ps1` (PrintWindow of the 86Box window only; never capture the desktop).
+
+## Not done (suggested order)
+1. Concurrency proof: a second console (or a background process) and a scripted 86Box test (boot, type, screenshot or other check) for "two concurrent user processes".
+2. Hard-disk image: WD1002A in 86Box (`hdc = st506_xt_wd1002a_wx1`, `hdd_01_parameters = 17, 4, 615, 0, mfm`), partition table entry, HD boot path, HD XIOS driver.
+3. Matching 2.0 utilities (PLM86 or PL/M sources in disks 7-11); until then use `--kernel 21` for a usable system.
+4. Write `tools/fetch` (download + SHA-256 for everything in `vendor/`), then make the whole flow one command.
+5. Replace debug leftovers: `heartbeat equ true` draws at row 0 cols 40-47; the loader prints status/track/record/drive hex on a read error.
+6. Licence check before the repo goes public (DRI source, 2.1 binaries, ROMs are not redistributed).
+
+## Gotchas worth remembering
+See the lessons list in `pc1640-first-boot.md` (CRLF for CP/M tools, A86 ignores underscores, GENDEF `dks` = blocks, 0-based records, private BIOS stack, `emu2 -s` hangs GENSYS so keys go on stdin).

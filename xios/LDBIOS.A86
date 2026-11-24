@@ -1,0 +1,357 @@
+	title	'PC1640 Loader BIOS (INT 13h/10h/16h)'
+
+;*********************************************
+;*                                           *
+;* Loader BIOS for MPMLDR on an Amstrad      *
+;* PC1640 (IBM PC compatible).  Replaces the *
+;* iSBC 86/12 LDBIOS of the DRI distribution *
+;* (same jump table, same LDMPM interface).  *
+;*                                           *
+;* All hardware access goes through the PC   *
+;* BIOS: INT 13h (disk), INT 10h (console    *
+;* output) and INT 16h (console input).      *
+;* The loader only reads MPM.SYS, so WRITE   *
+;* always fails.                             *
+;*                                           *
+;* Disk format: 9 x 512-byte sectors, 2      *
+;* heads.  One CP/M "track" is one head of   *
+;* one cylinder = 36 128-byte records.       *
+;* (Derived from the DRI loader BIOS, which  *
+;* may be reused for CP/M, MP/M or CP/NET.)  *
+;*********************************************
+
+true		equ -1
+false		equ not true
+
+bdos_int	equ 224		;reserved BDOS interrupt
+
+bios_code	equ 1200h	;start of LDBIOS
+ccp_offset	equ 0103h	;base of MPMLOADER
+bdos_ofst	equ 0406h	;stripped BDOS entry
+
+cr		equ 0dh
+lf		equ 0ah
+
+	cseg
+	org	ccp_offset
+ccp:
+	org	bios_code
+
+;*********************************************
+;* BIOS jump vector                          *
+;*********************************************
+
+ jmp INIT	;Enter from boot sector or LDMPM
+ jmp WBOOT
+ jmp CONST
+ jmp CONIN
+ jmp CONOUT
+ jmp LISTOUT
+ jmp PUNCH
+ jmp READER
+ jmp HOME
+ jmp SELDSK
+ jmp SETTRK
+ jmp SETSEC
+ jmp SETDMA
+ jmp READ
+ jmp WRITE
+ jmp LISTST
+ jmp SECTRAN
+ jmp SETDMAB
+ jmp GETSEGT
+ jmp GETIOBF
+ jmp SETIOBF
+
+INIT:	;initialize hardware
+	mov ax,cs
+	mov ss,ax
+	mov ds,ax
+	mov es,ax
+	mov sp,offset stkbase
+	cld
+
+	push ds
+	mov ax,0
+	mov ds,ax
+	mov bdos_offset,bdos_ofst
+	mov bdos_segment,CS
+	pop ds
+
+	mov cl,0
+	jmp ccp		;cold start entry of LDMPM
+
+WBOOT:	jmp ccp+6
+
+;*********************************************
+;* Console via the PC BIOS                   *
+;*********************************************
+
+CONST:
+	mov ah,1
+	int 16h		;ZF=1 if no key
+	mov al,0
+	jz const_ret
+	mov al,0ffh
+const_ret:
+	ret
+
+CONIN:
+	mov ah,0
+	int 16h
+	ret		;AL = ASCII
+
+CONOUT:			;CL = character
+	push bx ! push cx ! push dx ! push si ! push di ! push bp
+	mov al,cl
+	mov ah,0eh
+	mov bx,0007h
+	int 10h
+	pop bp ! pop di ! pop si ! pop dx ! pop cx ! pop bx
+	ret
+
+LISTOUT:
+LISTST:
+	ret
+
+PUNCH:
+READER:
+	mov al,1ah
+	ret
+
+GETIOBF:
+	mov al,0
+	ret
+
+SETIOBF:
+	ret
+
+;*********************************************
+;* Disk routines                             *
+;*********************************************
+
+SELDSK:		;select disk given by CL
+	mov bx,0000h
+	cmp cl,2	;A: and B: only
+	jnb return
+	mov disk,cl
+	mov ch,0
+	mov bx,cx
+	mov cl,4
+	shl bx,cl	;16 bytes per DPH
+	add bx,offset dp_base
+return:
+	ret
+
+HOME:
+	mov trk,0
+	ret
+
+SETTRK:
+	mov trk,cl
+	ret
+
+SETSEC:
+	mov sect,cl
+	ret
+
+SECTRAN:		;no translation tables are used
+	mov bx,cx
+	test dx,dx
+	jz return
+	add bx,dx
+	mov bl,[bx]
+	mov bh,0
+	ret
+
+SETDMA:
+	mov dma_adr,CX
+	ret
+
+SETDMAB:
+	mov dma_seg,CX
+	ret
+
+GETSEGT:
+	mov bx,offset segtable
+	ret
+
+;*********************************************
+;* READ: 128-byte record from the 512-byte   *
+;* sector buffer (deblocking)                *
+;*********************************************
+
+READ:
+	call locate
+	jc rd_err
+	push es
+	mov si,offset secbuf
+	add si,coff
+	mov ax,dma_seg
+	mov es,ax
+	mov di,dma_adr
+	mov cx,64
+	cld
+	rep movsw
+	pop es
+	mov al,0
+	ret
+rd_err:
+	mov al,errcode
+	call hexout
+	mov al,trk
+	call hexout
+	mov al,sect
+	call hexout
+	mov al,disk
+	call hexout
+	mov al,1
+	ret
+
+hexout:				;print AL as two hex digits
+	push ax
+	mov cl,4
+	shr al,cl
+	call hexdig
+	pop ax
+	and al,0fh
+hexdig:
+	add al,'0'
+	cmp al,'9'
+	jbe hd1
+	add al,7
+hd1:	mov cl,al
+	call CONOUT
+	ret
+
+WRITE:			;loader is read-only
+	mov al,1
+	ret
+
+;	locate: compute cylinder/head/physical sector for
+;	(disk,trk,sect) and make sure it is in secbuf.
+;	CF set on error.
+locate:
+	mov al,sect		;record 0..35 within the track (BDOS is 0-based without a translate table)
+	mov bl,al
+	shr al,1
+	shr al,1
+	inc al
+	mov psec,al		;physical sector 1..9
+	and bl,3
+	mov bh,0
+	mov cl,7
+	shl bx,cl
+	mov coff,bx		;byte offset of record in sector
+	mov al,disk
+	cmp al,cdisk
+	jne need
+	mov al,trk
+	cmp al,ctrk
+	jne need
+	mov al,psec
+	cmp al,cpsec
+	jne need
+	clc
+	ret
+need:
+	mov cdisk,0ffh		;invalidate cache
+	mov rtry,3
+rdtry:
+	mov ax,ds
+	mov es,ax
+	mov bx,offset secbuf
+	mov dl,disk
+	mov dh,trk
+	and dh,1		;head
+	mov ch,trk
+	shr ch,1		;cylinder
+	mov cl,psec
+	mov ax,0201h		;read one sector
+	call int13
+	jnc rd_ok
+	mov errcode,ah
+	mov ah,0		;reset disk system
+	mov dl,disk
+	call int13
+	dec rtry
+	jnz rdtry
+	stc
+	ret
+rd_ok:
+	mov al,disk
+	mov cdisk,al
+	mov al,trk
+	mov ctrk,al
+	mov al,psec
+	mov cpsec,al
+	clc
+	ret
+
+;	int13: INT 13h on the BIOS's own private stack
+;	(LDMPM's stack is far too small for the BIOS).
+;	CF set on error.
+int13:
+	push bp ! push si ! push di
+	pushf ! cli
+	mov ss_save,ss
+	mov sp_save,sp
+	mov di,ds ! mov ss,di
+	mov sp,offset stkbase
+	sti
+	int 13h
+	cli
+	pushf ! pop bp		;BP = result flags
+	mov ss,ss_save
+	mov sp,sp_save
+	popf
+	shr bp,1		;CF = BIOS carry
+	pop di ! pop si ! pop bp
+	ret
+
+;*********************************************
+;* Data                                      *
+;*********************************************
+data_offset	equ offset $
+
+	dseg
+	org	data_offset
+
+disk	db 0
+trk	db 0
+sect	db 1
+psec	db 1
+rtry	db 0
+errcode	db 0
+cdisk	db 0ffh		;cached sector: disk, track, phys sector
+ctrk	db 0
+cpsec	db 0
+coff	dw 0
+dma_adr	dw 0
+dma_seg	dw 0
+ss_save	dw 0
+sp_save	dw 0
+
+segtable db 1
+	dw 0
+	dw 0
+
+	include pc360.lib
+
+secbuf	rs 512
+loc_stk	rw 128		;local stack (BIOS calls need room)
+stkbase	equ offset $
+	db 0		;fill last address for GENCMD
+
+;*********************************************
+;* Dummy data section                        *
+;*********************************************
+	dseg	0
+	org 	0
+int0_offset	rw	1
+int0_segment	rw	1
+	rw	2*(bdos_int-1)
+
+bdos_offset	rw	1
+bdos_segment	rw	1
+	END
