@@ -15,7 +15,7 @@
 - The BIOS (INT 13h) needs a much bigger stack than LDMPM provides: the loader and the XIOS switch to a private stack for every BIOS call. In the XIOS, INT 13h also sets `nodisp` so the tick handler does not dispatch (the BIOS gate); INT 10h/16h run with interrupts off.
 - GENSYS 2.0 defaults the system drive to B:; pass `--sysdrive A`.
 - Keep the BIOS interrupt vectors: the stock XIOS's "trap all vectors" init is dropped. Tick = INT 08h at 50 Hz (PIT 5D38h); the BIOS INT 08h is chained every 3rd tick.
-- The 86Box window crops the picture to about 53x16 text cells in this setup, so the XIOS clears the screen at init and the debug heartbeat (`heartbeat equ true`) draws at row 0, columns 40-47.
+- (Corrected 2026-11-25) The 86Box window did NOT crop the picture: `tools/screenshot.ps1` was DPI-unaware, so on a scaled display it captured only the top-left two thirds of the window (about 53x16 cells). It now calls SetProcessDPIAware and captures the whole 80x25 screen. The XIOS still clears the screen at init; the debug heartbeat (`heartbeat equ true`) draws at row 0, columns 40-47.
 - Keystrokes must be injected as hardware scancodes (`tools/emukey.ps1`; PowerShell `SendKeys` does not reach 86Box). `tools/screenshot.ps1` captures only the 86Box window with PrintWindow. Never capture the desktop.
 
 ## Open

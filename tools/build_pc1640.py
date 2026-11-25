@@ -68,7 +68,13 @@ def main():
         for n, d in (("bdos", "01"), ("sup", "02"), ("rtm", "02"), ("mem", "02"), ("cio", "02"), ("sysdat", "02")):
             shutil.copyfile(os.path.join(STOCK, d, n + ".mpm"), os.path.join(mods, n.upper() + ".MPM"))
         shutil.copyfile(os.path.join(STOCK, "05", "tmp.rsp"), os.path.join(mods, "TMP.RSP"))
-        rsps = "TMP"
+        shutil.copyfile(os.path.join(STOCK, "05", "clock.rsp"), os.path.join(mods, "CLOCK.RSP"))
+        rsps = ["CLOCK", "TMP"]
+        own_rsp = os.path.join(ROOT, "build", "utils20", "mpmstat.rsp")   # rebuilt 2.0 MPMSTAT RSP (tools/build_utils.py)
+        if os.path.exists(own_rsp):
+            shutil.copyfile(own_rsp, os.path.join(mods, "MPMSTAT.RSP"))
+            rsps = ["CLOCK", "MPMSTAT", "TMP"]
+        rsps = ",".join(rsps)
     else:
         d2 = os.path.join(V, "mpm86-21", "D2")
         for n in ("BDOS", "SUP", "RTM", "MEM", "CIO", "SYSDAT"):
@@ -93,6 +99,10 @@ def main():
     d1 = os.path.join(V, "mpm86-21", "D1")
     for u in UTILS:
         p = os.path.join(d1, u + ".CMD")
+        own = os.path.join(ROOT, "build", "utils20", u.lower() + ".cmd")   # rebuilt 2.0 utilities (tools/build_utils.py)
+        if kernel == "20" and os.path.exists(own):
+            p = own
+            print("  using rebuilt 2.0", u)
         if os.path.exists(p):
             files.append((u + ".CMD", open(p, "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))

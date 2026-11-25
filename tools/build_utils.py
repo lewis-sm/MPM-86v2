@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Build the MP/M-86 2.0 utilities from the DRI PL/M-86 sources (vendor/dri-src/x/07..09).
+
+Uses the Intel DOS tools under emu2 in the Docker image (see tools/cpm86.py): PLM86 (V2.7 from
+vendor/plm86-27 by default, or the V3.1 in vendor/cpm86-crossdev/src/inteltools), ASM86, LINK86,
+LOC86, OH86, then DRI's GENCMD.  The recipe follows DRI's VAX scripts (07/MPMCMD.CPM,
+08/SMPMCMD.CPM, ...), with the VAX steps replaced by local ones.
+
+Usage: build_utils.py [--plm 27|31] [--out build/utils20] [names...]
+Outputs NAME.CMD files in the output directory and a build.log.
+"""
+import argparse, os, re, shutil, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cpm86
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+V = os.path.join(ROOT, "vendor")
+SRC = os.path.join(V, "dri-src", "x")
+INTEL = os.path.join(V, "cpm86-crossdev", "src", "inteltools")
+DRTOOLS = os.path.join(V, "cpm86-crossdev", "src", "drtools")
+
+# Mixed code+data model utilities (disk 07): source name -> CMD name
+MIXED = {"abort": "abort", "attach": "attach", "cons": "console", "dir": "dir", "dskrst": "dskreset",
+         "era": "era", "eraq": "eraq", "ren": "ren", "set": "set", "show": "show", "spool": "spool",
+         "sspool": "sspool", "tod": "tod", "type": "type"}
+
+# Separate code/data model (disks 08, 09): name -> (PLM modules, startup obj, gencmd data[] max, output CMD)
+# The data[] "x" (max memory) values are DRI's (08/GENSEP.SUB); "b" and "m" come from the LOC86 map.
+SEPARATE = {
+    "pip": (["pip"], "scd", "x980", "pip"),
+    "ed": (["ed"], "scd", "xfff", "ed"),
+    "gencmd": (["gencmd"], "scd", "xff0", "gencmd"),
+    "gendef": (["gendef", "gtoken", "gscan", "gemit"], "scd", "", "gendef"),
+    "stat86": (["stat86", "dpb86"], "scd", "xfff", "stat"),
+}
+# Programs the V2.7 compiler cannot build (ED: "LIMIT EXCEEDED: PROGRAM COMPLEXITY") use V3.1
+PLM31_ONLY = {"ed"}
+# "m" values from 08/GENSEP.SUB (DRI hand-picked); ours is used when larger
+DRI_M = {"pip": 0x374, "ed": 0x253, "gencmd": 0x2b0, "stat86": 0x352, "sdir86": 0x3c5}
+LOC_SEP = "od(sm(code,dats,data,stack,const)) ad(sm(code(0))) ss(stack(+32))"
+LOC_MIXED = "od(sm(dats,code,data,stack,const)) ad(sm(dats(0),code(0))) ss(stack(+32))"
+
+
+def plm_files(which):
+    """(PLM86.EXE, PLM86.LIB) for the chosen compiler."""
+    if which == "27":
+        exe = os.path.join(V, "plm86-27", "zip", "PLM86.EXE")
+        lib = os.path.join(V, "plm86-27", "img", "PLM86.LIB")
+        if not (os.path.exists(exe) and os.path.exists(lib)):
+            sys.exit("PL/M-86 V2.7 not extracted: see docs/NEXT.md (vendor/plm86-27/zip/PLM86.EXE, img/PLM86.LIB)")
+        return exe, lib
+    return os.path.join(INTEL, "plm86.exe"), os.path.join(INTEL, "plm86.lib")
+
+
+def stage(work, which, disks):
+    os.makedirs(work, exist_ok=True)
+    for d in disks:
+        for f in os.listdir(os.path.join(SRC, d)):
+            if f.upper().endswith((".PLM", ".LIT", ".A86", ".PLB", ".DAT")):
+                cpm86.crlf(os.path.join(SRC, d, f), os.path.join(work, f.lower()))
+    # Some files in the DRI archive are 128-byte VAX error stubs ("%TYPE-W, error opening ..."):
+    # the original copy was never saved.  Where disk 07 has a real file of that name, use it.
+    for f in os.listdir(work):
+        p = os.path.join(work, f)
+        if os.path.getsize(p) <= 256 and open(p, "rb").read(7) == b"%TYPE-W":
+            alt = os.path.join(SRC, "07", f.upper())
+            if os.path.exists(alt) and open(alt, "rb").read(7) != b"%TYPE-W":
+                cpm86.crlf(alt, p)
+                print(f"  note: {f} is a stub on this disk; using disk 07's copy")
+    exe, lib = plm_files(which)
+    shutil.copyfile(exe, os.path.join(work, "plm86.exe"))
+    shutil.copyfile(os.path.join(INTEL, "plm86.exe"), os.path.join(work, "plm31.exe"))
+    shutil.copyfile(lib, os.path.join(work, "plm86.lib"))
+    for f in ("asm86.exe", "link86.exe", "loc86.exe", "oh86.exe"):
+        shutil.copyfile(os.path.join(INTEL, f), os.path.join(work, f))
+    shutil.copyfile(os.path.join(DRTOOLS, "gencmd.cmd"), os.path.join(work, "dr_gencmd.cmd"))
+
+
+def mixed_steps(names):
+    s = ["export EMU2_DRIVE_D=/work", "emu2 asm86.exe mcd.a86 > asm_mcd.log 2>&1"]
+    for n in names:
+        out = MIXED[n]
+        s += [f"echo '== {n}'",
+              f"emu2 plm86.exe {n}.plm 'optimize(3)' debug > {n}.plog 2>&1",
+              f"emu2 link86.exe mcd.obj,{n}.obj to {n}.lnk > {n}.llog 2>&1",
+              f"emu2 loc86.exe {n}.lnk '{LOC_MIXED}' > {n}.clog 2>&1",
+              f"emu2 oh86.exe {n} > {n}.hlog 2>&1",
+              f"mv {n}.hex {out}.h86",
+              f"emu2 dr_gencmd.cmd {out} > {n}.glog 2>&1"]
+    return s
+
+
+def sep_steps(name):
+    mods, startup, _, out = SEPARATE[name]
+    s = [f"echo '== {name}'"]
+    for m in mods:
+        s.append(f"emu2 {'plm31' if name in PLM31_ONLY else 'plm86'}.exe {m}.plm 'optimize(3)' debug > {m}.plog 2>&1")
+    objs = ",".join([startup + ".obj"] + [m + ".obj" for m in mods])
+    s += [f"emu2 link86.exe {objs} to {name}.lnk > {name}.llog 2>&1",
+          f"emu2 loc86.exe {name}.lnk '{LOC_SEP}' > {name}.clog 2>&1",
+          f"emu2 oh86.exe {name} > {name}.hlog 2>&1",
+          f"mv {name}.hex {out}.h86"]
+    return s
+
+
+def segmap(path):
+    """{segment name: (start, stop, length)} from the SEGMENT MAP of a LOC86 .mp2 file"""
+    txt = open(path, errors="replace").read().replace("\r", "")
+    sec = txt.split("SEGMENT MAP")[1].split("GROUP MAP")[0]
+    segs = {}
+    for l in sec.split("\n"):
+        m = re.match(r"\s*([0-9A-F]{5})H\s+([0-9A-F]{5})H\s+(?:\w\s+)?([0-9A-F]{4})H\s+\w\s+(\w+)", l)
+        if m:
+            segs[m.group(4)] = (int(m.group(1), 16), int(m.group(2), 16), int(m.group(3), 16))
+    return segs
+
+
+def report(work, label, plms, cmd, extra=""):
+    """Check the PL/M logs of one program and print a line; True when built without errors."""
+    errs, seen = 0, False
+    for m in plms:
+        p = os.path.join(work, m + ".plog")
+        txt = open(p, errors="replace").read() if os.path.exists(p) else ""
+        r = re.search(r"(\d+) WARNINGS?,\s+(\d+) ERRORS?", txt)
+        seen |= bool(r)
+        errs += int(r.group(2)) if r else 1
+    path = os.path.join(work, cmd + ".cmd")
+    built = os.path.exists(path)
+    size = "%6d bytes" % os.path.getsize(path) if built else "NOT BUILT"
+    print(f"  {label:14} {size:>12}  plm86 errors: {errs}{'  ' + extra if extra else ''}")
+    return built and seen and errs == 0
+
+
+def gencmd_args(work, name):
+    """gencmd data[...] option for a separate-model program, from its LOC86 map.
+
+    b = paragraph where the data group starts in the hex file (end of CODE, rounded up),
+    m = minimum memory for the data group in paragraphs, x = DRI's maximum (08/GENSEP.SUB)."""
+    segs = segmap(os.path.join(work, name + ".mp2"))
+    code_end = segs["CODE"][1] + 1
+    b = -(-code_end // 16)
+    first = min(a[0] for k, a in segs.items() if k != "CODE")
+    last = max(a[1] for k, a in segs.items() if k != "CODE") + 1
+    m = -(-(last - first) // 16)
+    m = max(m, DRI_M.get(name, 0))      # DRI's minimum (they leave room for buffers)
+    x = SEPARATE[name][2] if name in SEPARATE else "xfff"
+    if name == "gendef":                # DRI gave GENDEF only the base
+        return f"data[b{b:x}]"
+    return f"data[b{b:x} m{m:x}{' ' + x if x else ''}]"
+
+
+# Disk 09 programs: SDIR (separate model, many modules) and MPMSTAT (command + resident process)
+D09 = ["sdir", "mpmstat", "mpmstat.rsp"]
+SDIR_MODS = ["main86", "scan", "search", "sort", "disp", "dpb86", "util", "timest"]
+LOC_SDIR = "od(sm(code,dats,data,const,stack)) ad(sm(code(0))) ss(stack(+32))"
+
+
+def d09_steps(names):
+    s = ["export EMU2_DRIVE_D=/work", "emu2 asm86.exe scd.a86 > asm_scd.log 2>&1",
+         "emu2 asm86.exe mcd.a86 > asm_mcd.log 2>&1", "emu2 asm86.exe rspasm.a86 > asm_rsp.log 2>&1"]
+    if "sdir" in names:
+        for m in SDIR_MODS:
+            s.append(f"emu2 plm86.exe {m}.plm 'optimize(3)' debug > {m}.plog 2>&1")
+        s += ["emu2 link86.exe scd.obj," + ",".join(m + ".obj" for m in SDIR_MODS) + " to sdir86.lnk > sdir86.llog 2>&1",
+              f"emu2 loc86.exe sdir86.lnk '{LOC_SDIR}' > sdir86.clog 2>&1",
+              "emu2 oh86.exe sdir86 > sdir86.hlog 2>&1", "mv sdir86.hex sdir.h86"]
+    if "mpmstat" in names:    # the command: mixed model like the disk 07 utilities
+        s += ["emu2 plm86.exe stscmd.plm 'optimize(3)' debug > stscmd.plog 2>&1",
+              "emu2 link86.exe mcd.obj,stscmd.obj to stscmd.lnk > stscmd.llog 2>&1",
+              f"emu2 loc86.exe stscmd.lnk '{LOC_MIXED}' > stscmd.clog 2>&1",
+              "emu2 oh86.exe stscmd > stscmd.hlog 2>&1", "mv stscmd.hex stscmd.h86"]
+    if "mpmstat.rsp" in names:
+        s += ["emu2 plm86.exe stsrsp.plm 'optimize(3)' debug > stsrsp.plog 2>&1",
+              "emu2 link86.exe rspasm.obj,stsrsp.obj to stsrsp.lnk > stsrsp.llog 2>&1",
+              "emu2 loc86.exe stsrsp.lnk 'od(sm(dats,code,data,const)) ad(sm(dats(0),code(0))) ss(stack(0))' > stsrsp.clog 2>&1",
+              "emu2 oh86.exe stsrsp > stsrsp.hlog 2>&1", "mv stsrsp.hex stsrsp.h86"]
+    return s
+
+
+def build_d09(a, names):
+    """Returns (ok, log)."""
+    work = os.path.join(a.out, "d09")
+    shutil.rmtree(work, ignore_errors=True)
+    stage(work, a.plm, ["09"])
+    log = cpm86.run(work, d09_steps(names))
+    # GENCMD in clean directories (see main)
+    jobs = []       # (h86 base, gencmd args, result file name)
+    if "sdir" in names and os.path.exists(os.path.join(work, "sdir86.mp2")):
+        jobs.append(("sdir", f"'{gencmd_args(work, 'sdir86')}'", "sdir.cmd"))
+    if "mpmstat" in names:
+        jobs.append(("stscmd", "", "mpmstat.cmd"))
+    if "mpmstat.rsp" in names:
+        jobs.append(("stsrsp", "", "mpmstat.rsp"))
+    steps = ["export EMU2_DRIVE_D=/work"]
+    for base, args, res in jobs:
+        if os.path.exists(os.path.join(work, base + ".h86")):
+            steps += [f"mkdir -p gen/{base}", f"cp dr_gencmd.cmd {base}.h86 gen/{base}/",
+                      f"(cd gen/{base} && emu2 dr_gencmd.cmd {base} {args} > ../../{base}.glog 2>&1)",
+                      f"cp gen/{base}/{base}.cmd {res}"]
+    if len(steps) > 1:
+        log += cpm86.run(work, steps)
+    ok = True
+    for base, args, res in jobs:
+        plms = SDIR_MODS if base == "sdir" else [base]
+        txt = res.split(".")[0] + "." + res.split(".")[1]
+        path = os.path.join(work, res)
+        built = os.path.exists(path)
+        errs = 0
+        for m in plms:
+            p = os.path.join(work, m + ".plog")
+            t = open(p, errors="replace").read() if os.path.exists(p) else ""
+            r = re.search(r"(\d+) WARNINGS?,\s+(\d+) ERRORS?", t)
+            errs += int(r.group(2)) if r else 1
+        print(f"  {res.upper():14} {'%6d bytes' % os.path.getsize(path) if built else 'NOT BUILT':>12}  plm86 errors: {errs}  {args.strip(chr(39))}")
+        ok &= built and errs == 0
+        if built:
+            shutil.copyfile(path, os.path.join(a.out, res))
+    return ok, log
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--plm", default="27", choices=["27", "31"])
+    ap.add_argument("--out", default=os.path.join(ROOT, "build", "utils20"))
+    ap.add_argument("names", nargs="*")
+    a = ap.parse_args()
+    names = a.names or list(MIXED) + list(SEPARATE) + D09
+    bad = [n for n in names if n not in MIXED and n not in SEPARATE and n not in D09]
+    if bad:
+        sys.exit("unknown utility: %s (known: %s)" % (bad, list(MIXED) + list(SEPARATE) + D09))
+    ok = True
+    log = ""
+
+    mix = [n for n in names if n in MIXED]
+    if mix:
+        work = os.path.join(a.out, "mix")
+        shutil.rmtree(work, ignore_errors=True)
+        stage(work, a.plm, ["07"])
+        log += cpm86.run(work, mixed_steps(mix))
+        for n in mix:
+            ok &= report(work, MIXED[n].upper() + ".CMD", [n], MIXED[n])
+            if os.path.exists(os.path.join(work, MIXED[n] + ".cmd")):
+                shutil.copyfile(os.path.join(work, MIXED[n] + ".cmd"), os.path.join(a.out, MIXED[n] + ".cmd"))
+
+    sep = [n for n in names if n in SEPARATE]
+    if sep:
+        work = os.path.join(a.out, "sep")
+        shutil.rmtree(work, ignore_errors=True)
+        stage(work, a.plm, ["08"])
+        steps = ["export EMU2_DRIVE_D=/work", "emu2 asm86.exe scd.a86 > asm_scd.log 2>&1"]
+        for n in sep:
+            steps += sep_steps(n)
+        log += cpm86.run(work, steps)
+        # GENCMD must run in a clean directory: next to the other build files (notably the LOC86
+        # output named like the program) it fails with a bogus "CHECK SUM ERROR".
+        steps = ["export EMU2_DRIVE_D=/work"]
+        args = {}
+        for n in sep:
+            out = SEPARATE[n][3]
+            if os.path.exists(os.path.join(work, n + ".mp2")) and os.path.exists(os.path.join(work, out + ".h86")):
+                args[n] = gencmd_args(work, n)
+                steps += [f"mkdir -p gen/{out}", f"cp dr_gencmd.cmd {out}.h86 gen/{out}/",
+                          f"(cd gen/{out} && emu2 dr_gencmd.cmd {out} '{args[n]}' > ../../{n}.glog 2>&1)",
+                          f"cp gen/{out}/{out}.cmd {out}.cmd"]
+        if len(steps) > 1:
+            log += cpm86.run(work, steps)
+        for n in sep:
+            out = SEPARATE[n][3]
+            ok &= report(work, out.upper() + ".CMD", SEPARATE[n][0], out, args.get(n, ""))
+            if os.path.exists(os.path.join(work, out + ".cmd")):
+                shutil.copyfile(os.path.join(work, out + ".cmd"), os.path.join(a.out, out + ".cmd"))
+    d09 = [n for n in names if n in D09]
+    if d09:
+        good, more = build_d09(a, d09)
+        ok &= good
+        log += more
+    open(os.path.join(a.out, "build.log"), "w").write(log)
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()
