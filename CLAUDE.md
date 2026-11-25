@@ -12,6 +12,7 @@ Rebuild MP/M-86 (Multi-Programming Monitor for the 8086) 2.0 from the Digital Re
 
 ## Decisions so far
 
+- Licence (2026-11-25): our own work is MIT (`LICENSE`); DRI-derived files and other third-party material keep their own terms (`NOTICE.md`). `README.md` is the general-audience description of the project, its features and limitations; update it when a feature lands or a limitation goes away.
 - "Done": a scripted build from a clean checkout yields floppy and HD images that boot to the MP/M-86 prompt on the target and run at least two concurrent user processes.
 - Build scripts are Python 3. Vendor source/binaries are fetched into a git-ignored `vendor/` directory with recorded SHA-256 checksums (`python tools/fetch.py` populates and verifies it from `tools/vendor.json`; `docs/NEXT.md` lists what `vendor/` holds).
 - DRI's CP/M-86-only tools (ASM86, GENCMD, GENSYS, PIP, MPMLDR, RASM86, LINK86) run under emu2 (emu2-cpm86 fork) in the Docker image `mpm86-cpm86host` (`tools/docker/Dockerfile`); tools come from tsupplis/cpm86-crossdev. emu2 needs a TTY (`docker exec -t`). Replaces the earlier cpm86.exe plan. Fallback: a CP/M-86 image in 86Box. See `docs/research/cpm86-host-provenance.md`.
