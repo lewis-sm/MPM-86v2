@@ -4,10 +4,14 @@
 
 **Blocked by:** 08 (only start once the build is stable and the done check passes)
 
-**Status:** ready-for-agent
+**Status:** done (research; follow-ups proposed)
 
 **Priority:** low (after a stable build)
 
-- [ ] The report lists what the DPB/BDOS limits allow for 1.44 MB media in the native format
-- [ ] The report covers MS-DOS (FAT12) access as a driver/patch versus a kernel change, with the trade-offs
-- [ ] A recommendation is written down; no code change is part of this ticket
+- [x] The report lists what the DPB/BDOS limits allow for 1.44 MB media in the native format
+- [x] The report covers MS-DOS (FAT12) access as a driver/patch versus a kernel change, with the trade-offs
+- [x] A recommendation is written down; no code change is part of this ticket
+
+## Comments
+- Research done 2026-11-25: `docs/research/dos-media-and-1.44mb.md`. Native 720K/1.44MB is a small XIOS/DEF change (but 1.44MB is not possible on a genuine PC1640 controller; 86Box behaviour unconfirmed, experiment listed). FAT12 inside the OS (BDOS change) is not recommended; do FAT12 in the host image tool (ticket 19). Recommendation awaiting the user's decision: drop 13 from the active list and fold the follow-ups into 19.
+- Scope fixed by the owner 2026-11-25: on the PC1640, drive A stays 360K 5.25" (BIOS limit); 720K 3.5" is allowed as drive B only; 1.44 MB and other arrangements wait for the other 86Box machines (tickets 21-23). The report was updated to match.

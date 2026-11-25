@@ -1,0 +1,18 @@
+# 21: Run on an Olivetti M24 and add machine profiles (later)
+
+**What to build:** Make the build run on other 8086-class PCs of the era, starting with the Olivetti M24 in 86Box (8086 at a higher clock than the PC1640; check the exact clock and ROM in 86Box's machine list). First pass: boot the existing floppy and HD images unchanged and record what fails. Then introduce machine profiles, so the XIOS is built for a named machine from the same source (the way `drives.lib`/`bootcfg.lib` already select floppy or HD): video (M24 text modes and CRTC differ from the PC1640's CGA/EGA; our direct-video `conout` and display switching use B800h pages and 6845 registers), keyboard (INT 09h hook and BIOS ring buffer assumptions), floppy and hard-disk geometry and controller, and the timer/PIC setup. The point of the faster clock is to validate multi-tasking and clock handling: tick rate (we reprogram the 8253 to 50 Hz), the CLOCK RSP and TOD, timing margins in the BIOS gate, and any race that only shows with a faster CPU (the CTEST timing check and the consoles suite are the first tests).
+
+**Blocked by:** 08 (stable build); useful input to 22 and 23
+
+**Status:** needs-triage
+
+**Priority:** low
+
+- [ ] Findings note: what works unchanged on the M24, what breaks and why
+- [ ] Machine profile mechanism in `tools/build_pc1640.py` (rename as needed) and the XIOS, with PC1640 still the default and its tests unchanged
+- [ ] `tools/test86.py` can run a suite on a chosen 86Box machine (machine name and ROM in the config it writes)
+- [ ] Concurrency, consoles and HD suites pass on the M24, or each failure is explained in the note
+- [ ] Timing check: tick rate and TOD advance correctly relative to wall clock on the faster machine
+
+## Comments
+- 2026-11-25: this is where higher-capacity floppies (1.2 MB, 1.44 MB, and 720K as drive A or anywhere else) get tested. On the PC1640 target drive A stays 360K 5.25" (BIOS limit) and 720K is drive B only; do not change that default. See `docs/research/dos-media-and-1.44mb.md`. Machine profiles must therefore describe each drive's type and BIOS number.
