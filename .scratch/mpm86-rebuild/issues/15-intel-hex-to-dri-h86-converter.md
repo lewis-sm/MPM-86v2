@@ -10,3 +10,7 @@
 
 - [ ] Converter reproduces a DRI sample (for example MPMLDR.H86) from equivalent input, or its output is accepted by the rebuilt MP/M GENCMD
 - [ ] The utilities suite runs the MP/M GENCMD on a converted file and checks the resulting .CMD
+
+## Comments
+- A forum post (user-supplied 2026-11-25) about compiling CP/M-86 from source confirms ASM86 writes DRI H86 (Intel-style hex plus segment records), not plain Intel hex, and that someone wrote an H86TOHEX tool whose last output line needed manual replacement with `:00000001FF`. That is the opposite direction to this ticket, and no source or link was given; useful only as confirmation of the format.
+- Link supplied by the user for later (not downloaded or checked, licence unknown): https://www.s100computers.com/Software%20Folder/CPM86/Files%20To%20Build%20CPM86.zip. It should hold the files the post mentions (H86TOHEX, FBIOS, MAKE86.SUB). Do not add it to `tools/vendor.json` without checking what it contains and under what terms.
