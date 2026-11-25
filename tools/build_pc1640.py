@@ -44,6 +44,8 @@ SUITES = {
              "scr d done\r"],
     "hdp2": ["scr c\r", "dir *.txt\r", "scr d p2a\r", "scr c\r", "dir *.dat\r", "scr d p2b\r",
              "scr c\r", "type new1.txt\r", "scr d p2c\r", "era copy.txt\r", "scr d done2\r"],
+    # hard-disk acceptance (ticket 06): the concurrency test, then file writes whose result the host verifies
+    "hdfull": ["ctest a\r", "ctest b\r", "ctest c\r", "pip copy.txt=hello.txt\r", "pip bigcopy.dat=mpm.sys\r", "scr d done\r"],
     "utils": [
         "scr c\r", "type hello.txt\r", "scr d s01\r",                   # TYPE
         "scr c\r", "console\r", "scr d s02\r",                         # CONSOLE
@@ -177,7 +179,7 @@ def main():
         files.append((u + ".CMD", open(p, "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
-    if test and ((suite in ("utils", "consoles") and not hd) or suite.startswith("hdp")):
+    if test and ((suite in ("utils", "consoles") and not hd) or suite.startswith("hdp") or suite == "hdfull"):
         files += utils_suite_files(work, files, defn)
     tag = "pchd" if hd else "pc1640"
     img = os.path.join(OUT, "mpm86-%s-test.img" % tag if test and suite == "concurrency"

@@ -222,6 +222,21 @@ def check_hdpersist(img1, img2):
     return res
 
 
+def check_hdfull(img):
+    """-> list of (check, ok, detail): CTEST's verdict, and the files the guest wrote to the hard disk."""
+    res = []
+    r = read_file(img, "RESULT.TXT")
+    t = text_of(r).strip() if r else None
+    res.append(("two concurrent processes (CTEST)", bool(t and t.startswith("PASS")), t or "no RESULT.TXT"))
+    hello, mpm = read_file(img, "HELLO.TXT"), read_file(img, "MPM.SYS")
+    res.append(("PIP copy of a small file", hello is not None and read_file(img, "COPY.TXT") == hello, "COPY.TXT missing or different"))
+    res.append(("PIP copy of MPM.SYS", mpm is not None and read_file(img, "BIGCOPY.DAT") == mpm, "BIGCOPY.DAT missing or different"))
+    p = check_alloc(img)
+    res.append(("directory and allocation consistent", not p, "; ".join(p[:3])))
+    res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
+
+
 def check_consoles(img):
     """-> list of (check, ok, detail). Console 0 runs SCR S (15 s, console attached, writes SLEEP.TXT with the
     timer words at start and end); meanwhile console 1 types a file and dumps its screen (c1a); later both
@@ -260,6 +275,7 @@ SUITES = {
     "concurrency": {"image": "mpm86-pc1640-test.img", "marker": "RESULT.TXT", "timeout": 200},
     "consoles": {"image": "mpm86-pc1640-consoles.img", "marker": "DONE.TXT", "timeout": 400},
     "hdboot": {"image": "mpm86-pchd-hdboot.img", "marker": "DONE.TXT", "timeout": 400},
+    "hdfull": {"image": "mpm86-pchd-hdfull.img", "marker": "DONE.TXT", "timeout": 400},
     # two boots: hdp1 changes files; its MPM.SYS is then replaced by hdp2's and the disk is booted again
     "hdpersist": {"image": "mpm86-pchd-hdp1.img", "image2": "mpm86-pchd-hdp2.img", "marker": "DONE.TXT", "marker2": "DONE2.TXT", "timeout": 400},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
@@ -271,10 +287,17 @@ def main():
     ap.add_argument("--suite", default="concurrency", choices=list(SUITES))
     ap.add_argument("--image")
     ap.add_argument("--timeout", type=int)
+    ap.add_argument("--build", action="store_true", help="build the suite's image(s) first (build_pc1640.py)")
     ap.add_argument("--keep-open", action="store_true")
     ap.add_argument("--hd", action="store_true", help="boot the hard-disk image (build_pc1640.py --hd --test ...), no floppy")
     a = ap.parse_args()
     suite = SUITES[a.suite]
+    if a.build:
+        tests = {"hdpersist": ["hdp1", "hdp2"], "concurrency": [""]}.get(a.suite, [a.suite])
+        for t in tests:
+            cmd = [sys.executable, os.path.join(ROOT, "tools", "build_pc1640.py")] + (["--hd"] if a.hd else []) + ["--test"] + ([t] if t else [])
+            if subprocess.run(cmd).returncode:
+                sys.exit("build failed")
     global TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK
     if a.hd:
         TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = 8704, 4096, 4 * 8704, 2, 512, 1, 5200
@@ -355,7 +378,7 @@ def main():
     if not img:
         print("FAIL: could not read the disk image")
         sys.exit(1)
-    results = (check_consoles(img) if a.suite == "consoles" else check_hdboot(img) if a.suite == "hdboot" else check_utils(img))
+    results = (check_consoles(img) if a.suite == "consoles" else check_hdboot(img) if a.suite == "hdboot" else check_hdfull(img) if a.suite == "hdfull" else check_utils(img))
     print(f"[{elapsed:.0f} s] {'suite finished' if finished else 'TIMED OUT after %d s' % timeout}")
     for name, ok, detail in results:
         print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f"  - {detail}" if not ok and detail else ""))
