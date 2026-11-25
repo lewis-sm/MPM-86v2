@@ -1,0 +1,132 @@
+{
+  "_comment": "Manifest for tools/fetch.py. Add an entry here when the build needs another vendor file. kind: download | git | manual. 'required' items are needed by the build; the rest are reference material or optional. 'check' lists paths under vendor/ that must exist when the item is in place. 'post' names a hook in tools/fetch.py that runs after the file is in place.",
+  "items": [
+    {
+      "id": "dri-src",
+      "desc": "MP/M-86 2.0 source, 11 disks (Digital Research)",
+      "required": true,
+      "kind": "download",
+      "url": "https://cpm.retropc.se/cpm/download/mpm862sr.zip",
+      "sha256": "d6659862af4281a0056150bc7c54e7ac7b7961489bd858d678558dcbff0401a3",
+      "file": "dri-src/mpm862sr.zip",
+      "extract": {"type": "zip", "to": "dri-src/x"},
+      "check": ["dri-src/x/01/BDOS.A86", "dri-src/x/04/XIOS.A86", "dri-src/x/09/STSRSP.PLM"]
+    },
+    {
+      "id": "mpm86-21",
+      "desc": "MP/M-86 2.1 binary disks D1-D3 (GENSYS, GENCMD, GENDEF come from here)",
+      "required": true,
+      "kind": "download",
+      "url": "https://cpm.retropc.se/cpm/download/mpm86-21.zip",
+      "sha256": "4c7085d42b45aed56f6b5aa419fb358243a7e8ea0d666ec6716ba2803a8f263b",
+      "file": "mpm86-21/mpm86-21.zip",
+      "extract": {"type": "zip", "to": "mpm86-21"},
+      "check": ["mpm86-21/D2/GENSYS.CMD", "mpm86-21/D1/GENDEF.CMD"]
+    },
+    {
+      "id": "cpm86-crossdev",
+      "desc": "tsupplis/cpm86-crossdev: DRI CP/M-86 tools (ASM86, GENCMD, PIP) and Intel DOS tools (PLM86 3.1, ASM86, LINK86, LOC86, OH86), pinned commit",
+      "required": true,
+      "kind": "git",
+      "url": "https://github.com/tsupplis/cpm86-crossdev.git",
+      "commit": "6a616f01b73f69952593427c60ec45a5d6327ee1",
+      "dest": "cpm86-crossdev",
+      "check": ["cpm86-crossdev/src/drtools/gencmd.cmd", "cpm86-crossdev/src/inteltools/plm86.exe", "cpm86-crossdev/src/inteltools/loc86.exe"]
+    },
+    {
+      "id": "pc1640-rom-40043",
+      "desc": "Amstrad PC1640 BIOS ROM (86Box roms repo; not redistributed by us)",
+      "required": true,
+      "kind": "download",
+      "url": "https://raw.githubusercontent.com/86Box/roms/master/machines/pc1640/40043.v3",
+      "sha256": "be5fe6f5192da4c5f542e22f8a9c7d511c2ebba6180c2180318c62afe8be0e52",
+      "file": "86box-roms/machines/pc1640/40043.v3"
+    },
+    {
+      "id": "pc1640-rom-40044",
+      "desc": "Amstrad PC1640 BIOS ROM",
+      "required": true,
+      "kind": "download",
+      "url": "https://raw.githubusercontent.com/86Box/roms/master/machines/pc1640/40044.v3",
+      "sha256": "e7930e9ed11292dca3467b15b4f727d86cfc0b04e8e53f66ec52d32e3c82b023",
+      "file": "86box-roms/machines/pc1640/40044.v3"
+    },
+    {
+      "id": "pc1640-rom-40100",
+      "desc": "Amstrad PC1640 video BIOS ROM",
+      "required": true,
+      "kind": "download",
+      "url": "https://raw.githubusercontent.com/86Box/roms/master/machines/pc1640/40100",
+      "sha256": "642b258bba7b5c9abec0e59f490436c0769a27fd54f0d1d869694ed9fd25dd8d",
+      "file": "86box-roms/machines/pc1640/40100"
+    },
+    {
+      "id": "plm86-27",
+      "desc": "Intel PL/M-86 V2.7 for DOS (WinWorld). The download needs a browser: save it to vendor/ under the name below.",
+      "required": true,
+      "kind": "manual",
+      "page": "https://winworldpc.com/product/intel-plm-compiler",
+      "file": "Intel PLM Compiler 2.7 for DOS.7z",
+      "sha256": "a2db40c3bb84ed59edf4cd2957e878e2f9a268a24241c1f6f7a1481d33586675",
+      "post": "plm86_27",
+      "check": ["plm86-27/zip/PLM86.EXE", "plm86-27/img/PLM86.LIB"],
+      "check_sha256": {
+        "plm86-27/zip/PLM86.EXE": "6d8b9af68b825b8e5c90d3b6c35518ad494c825fddcf47f4051bfd1b097b2b63",
+        "plm86-27/img/PLM86.LIB": "0610fc48877bfb9d44b4796e3774e88b83b4d86e691c5fb85404fec032554e45"
+      }
+    },
+    {
+      "id": "mpm86-users-guide",
+      "desc": "MP/M-86 User's Guide, Sep 1981 (bitsavers; reference)",
+      "required": false,
+      "kind": "download",
+      "url": "https://ftp.mirrorservice.org/sites/www.bitsavers.org/pdf/digitalResearch/mpm-86/MPM-86_Users_Guide_Sep81.pdf",
+      "sha256": "b954f47a631485439af3764bf88927e2aed1800b48c97580b894051c2ae7af53",
+      "file": "docs/MPM-86_Users_Guide_Sep81.pdf"
+    },
+    {
+      "id": "mpm86-programmers-guide",
+      "desc": "MP/M-86 Programmer's Guide, Sep 1981 (bitsavers; reference)",
+      "required": false,
+      "kind": "download",
+      "url": "https://ftp.mirrorservice.org/sites/www.bitsavers.org/pdf/digitalResearch/mpm-86/MPM86_pgmr_Sep81.pdf",
+      "sha256": "b359544541f395ecf1d10870523538db72240b9719290996c8cc6272428a9e6d",
+      "file": "docs/MPM86_pgmr_Sep81.pdf"
+    },
+    {
+      "id": "mpm86-system-guide",
+      "desc": "MP/M-86 System Guide scan (152 pages; the project owner's copy, not on bitsavers). tools/ocr_pdf.py turns it into vendor/text/mpm86sg.txt",
+      "required": false,
+      "kind": "manual",
+      "file": "docs/mpm86sg.pdf",
+      "sha256": "76c9819b741442700d7a0832d73f0b20fe92e2a8d2d2339c413c3b65a92d97e1"
+    },
+    {
+      "id": "cpm86-system-guide",
+      "desc": "CP/M-86 System Guide, Jun 1983 (bitsavers digitalResearch/cpm-86; reference)",
+      "required": false,
+      "kind": "manual",
+      "file": "docs/CPM-86_System_Guide_Jun83.pdf",
+      "sha256": "33c60ae2b4ff091ace73eb07008008028b069a156040e35c707e08c12c659137"
+    },
+    {
+      "id": "cpm86-11-disk",
+      "desc": "CP/M-86 1.1 system disk for the IBM PC, TeleDisk format (supplied by the project owner; optional CP/M-86 host for 86Box). Converted by tools/td0_to_img.py",
+      "required": false,
+      "kind": "manual",
+      "file": "cpm86-11.td0",
+      "sha256": "c920fbe10be5f74b0e6e86000f4d9bee7f487d10164444938f4295f6d7f603bd",
+      "post": "cpm86_11",
+      "check": ["cpm86-11/cpm86-11.img"]
+    },
+    {
+      "id": "compupro21",
+      "desc": "CompuPro MPM 8-16 2.1F disk from WinWorld (reference only; its GENSYS is damaged, nothing in the build uses it)",
+      "required": false,
+      "kind": "manual",
+      "page": "https://winworldpc.com/product/mp-m",
+      "file": "compupro21/compupro21.7z",
+      "sha256": "9a24be4cefeb0f9cbdcfaef11eaea36840dcde3fffab348a9c217f15a975ee26"
+    }
+  ]
+}
