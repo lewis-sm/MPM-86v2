@@ -60,6 +60,7 @@ max_retries	equ	3		;INT 13h retries
 pit_lo		equ	038h		;23864 = 5D38h = 50 Hz
 pit_hi		equ	05dh
 ticks_per_sec	equ	50
+autodelay	equ	1000		;autotype starts 20 s after the timer starts
 bios_ratio	equ	3		;chain BIOS INT 8 every 3rd tick
 
 ;*****************************************************
@@ -172,6 +173,7 @@ tickint:
 	push bx ! push cx ! push dx
 	push bp ! push si ! push di ! push es
 	mov ds,ax
+	inc tickw			;free-running tick count (for the autotype delay)
 
 	if heartbeat
 		; debug: tick counter and BIOS keyboard head/tail at top right
@@ -464,6 +466,9 @@ supif:		; Supervisor Interface
 ;=====
 const:	    ; Function 0:  Console Status (also poll device 0)
 ;=====
+	call autoready		;autotype text pending?
+	or al,al
+	jnz const_ret
 ;	output:	AL = 0ffh if a key is waiting, else 0
 ;	Reads the BIOS keyboard buffer pointers directly
 ;	(0040:001A head, 0040:001C tail), so no BIOS call
@@ -482,6 +487,30 @@ const_ret:
 	ret
 
 ;=====
+autoready:	; AL = 0ffh if autotype text is available now
+	mov al,0
+	cmp tickw,autodelay
+	jb ar_ret
+	mov bx,autoptr
+	cmp byte ptr [bx],0
+	je ar_ret
+	mov al,0ffh
+ar_ret:	ret
+
+autoget:	; AL = next autotype character, CF set; CF clear if none
+	cmp tickw,autodelay
+	jb ag_no
+	mov bx,autoptr
+	mov al,[bx]
+	cmp al,0
+	je ag_no
+	inc autoptr
+	stc
+	ret
+ag_no:	clc
+	ret
+
+;=====
 outready:   ; poll device for console/list output: always ready
 ;=====
 	mov al,0ffh
@@ -496,9 +525,12 @@ conin:	    ; Function 1:  Console Input
 conin_wait:
 	mov bx,c0indev
 	call rtm_poll		;wait until a key is waiting
+	call autoget		;autotype text first
+	jc conin_got
 	call bios16get
 	cmp al,0		;ignore extended keys
 	je conin_wait
+conin_got:
 	ret
 
 ;======
@@ -961,6 +993,13 @@ clockon		db	false	;if true, Tick flag is
 				;set on Tick interrupts
 
 tick_count	db	ticks_per_sec
+
+;	Autotype (test builds): AUTOTYPE.LIB defines autostr, text that is fed
+;	to the console as if typed, once tickw reaches autodelay.
+tickw		dw	0
+autoptr		dw	offset autostr
+
+include autotype.lib
 ;
 ;	scratch area
 ;

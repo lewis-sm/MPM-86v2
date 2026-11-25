@@ -12,7 +12,13 @@
 ;*      0A>ctest b                           *
 ;* Each process reports on its own video     *
 ;* row (A: row 1, B: row 3) with the time    *
-;* of day from the CLOCK RSP.  If they run   *
+;* of day from the CLOCK RSP.  Each worker   *
+;* also leaves its start/finish seconds in   *
+;* CTESTA.RES / CTESTB.RES, and  CTEST C     *
+;* (run last) reads both, decides PASS/FAIL  *
+;* and writes RESULT.TXT, which the host     *
+;* test (tools/test86.py) reads back from    *
+;* the disk image.  If they run              *
 ;* concurrently B finishes first, about 2 s  *
 ;* after it started, while A is still       *
 ;* sleeping.  (Direct video writes keep the  *
@@ -23,6 +29,17 @@ mpmint		equ	224
 c_getdefcon	equ	153
 c_detach	equ	147
 f_delay		equ	141
+f_wait		equ	132
+f_set		equ	133
+b_open		equ	15
+b_close		equ	16
+b_delete	equ	19
+b_read		equ	20
+b_write		equ	21
+b_make		equ	22
+b_dma		equ	26
+b_dmab		equ	51
+flag_a		equ	6
 p_term		equ	143
 s_sysdat	equ	154
 tod_ofs		equ	07eh		;TOD structure in SYSDAT
@@ -35,22 +52,30 @@ start:
 	mov ds,ax
 	mov ss,ax
 	mov sp,offset stk
-	mov cl,c_getdefcon		;give the console back to TMP so that the
-	int mpmint			;prompt returns and the next command can run
+	mov bx,82h			;command tail: ' A', ' B' or ' C'
+	mov al,[bx]
+	and al,0dfh			;upper case
+	cmp al,'C'
+	jne worker
+	jmp check
+worker:
+	push ax
+	mov cl,c_getdefcon
+	int mpmint
 	mov dl,bl
 	mov cl,c_detach
 	int mpmint
-	mov bx,82h			;command tail: ' A' or ' B'
-	mov al,[bx]
-	and al,0dfh			;upper case
+	pop ax
 	mov dx,ticks_a
 	mov vpos,1*160
 	mov si,offset m_a
+	mov fcbp,offset fcb_a
 	cmp al,'B'
 	jne go
 	mov dx,ticks_b
 	mov vpos,3*160
 	mov si,offset m_b
+	mov fcbp,offset fcb_b
 go:
 	mov ticks,dx
 	mov name_p,si
@@ -60,6 +85,8 @@ go:
 	mov dx,offset m_start
 	call print
 	call stamp
+	call getsecs
+	mov secs0,ax
 	mov dx,ticks
 	mov cl,f_delay
 	int mpmint
@@ -68,10 +95,216 @@ go:
 	mov dx,offset m_done
 	call print
 	call stamp
+	call getsecs
+	mov secs1,ax
+	mov ax,ds			;record file: start and end seconds
+	mov es,ax
+	mov di,offset buf
+	mov cx,64
+	xor ax,ax
+	rep stosw
+	mov ax,secs0
+	mov buf,ax
+	mov ax,secs1
+	mov buf+2,ax
+	mov bx,fcbp
+	call putfile
+	cmp fcbp,offset fcb_a		;A reports completion
+	jne finish
+	mov dl,flag_a
+	mov cl,f_set
+	int mpmint
+finish:
 	mov dx,0
 	mov cl,p_term
 	int mpmint
 halt:	jmp halt
+
+;	CTEST C: read both record files, judge, write RESULT.TXT
+check:
+	mov dl,flag_a			;wait until A has finished
+	mov cl,f_wait
+	int mpmint
+	mov bx,offset fcb_a
+	call getfile
+	mov ax,buf
+	mov a0,ax
+	mov ax,buf+2
+	mov a1,ax
+	mov bx,offset fcb_b
+	call getfile
+	mov ax,buf
+	mov b0,ax
+	mov ax,buf+2
+	mov b1,ax
+	mov ax,a1			;A run time
+	sub ax,a0
+	call mod3600
+	mov alen,ax
+	mov ax,b0			;B start, relative to A start
+	sub ax,a0
+	call mod3600
+	mov bstart,ax
+	mov ax,b1
+	sub ax,a0
+	call mod3600
+	mov bend,ax
+	mov verdict,0			;0 = pass
+	cmp alen,5			;A really slept ~6 s
+	jb bad
+	mov ax,alen
+	cmp bstart,ax			;B started while A was running
+	jae bad
+	cmp bend,ax			;B finished while A was still running
+	jae bad
+	mov ax,bend
+	cmp ax,bstart			;B itself took time
+	ja good
+bad:	mov verdict,1
+good:
+	mov di,offset buf
+	mov cx,64
+	mov ax,ds
+	mov es,ax
+	mov ax,2020h
+	rep stosw
+	mov di,offset buf
+	mov si,offset t_pass
+	cmp verdict,0
+	je v1
+	mov si,offset t_fail
+v1:	call puts
+	mov si,offset t_alen
+	call puts
+	mov ax,alen
+	call put2
+	mov si,offset t_bst
+	call puts
+	mov ax,bstart
+	call put2
+	mov si,offset t_bend
+	call puts
+	mov ax,bend
+	call put2
+	mov al,13
+	stosb
+	mov al,10
+	stosb
+	mov al,1ah
+	stosb
+	mov bx,offset fcb_r
+	call putfile
+	mov vpos,5*160			;also show it on the screen
+	mov bx,offset buf
+	mov byte ptr 40[bx],'$'
+	mov dx,bx
+	call print
+	jmp finish
+
+mod3600:			;AX = AX mod 3600 for AX >= -3600
+	jns m36
+	add ax,3600
+m36:	ret
+
+puts:				;copy 0-terminated string SI to DI
+	lodsb
+	cmp al,0
+	je pu9
+	stosb
+	jmp puts
+pu9:	ret
+
+put2:				;two decimal digits of AX (99 max) at DI
+	cmp ax,99
+	jbe p2
+	mov ax,99
+p2:	aam
+	push ax
+	mov al,ah
+	add al,'0'
+	stosb
+	pop ax
+	add al,'0'
+	stosb
+	ret
+
+;	file helpers: BX -> FCB (global buffer is `buf`, 128 bytes)
+putfile:
+	mov fcbp,bx
+	mov dx,bx
+	mov cl,b_delete
+	int mpmint
+	call setdma
+	mov dx,fcbp
+	mov cl,b_make
+	int mpmint
+	mov dx,fcbp
+	mov cl,b_write
+	int mpmint
+	mov dx,fcbp
+	mov cl,b_close
+	int mpmint
+	ret
+
+getfile:
+	mov fcbp,bx
+	mov di,offset buf		;a missing file reads as zeros
+	mov ax,ds
+	mov es,ax
+	mov cx,64
+	xor ax,ax
+	rep stosw
+	call setdma
+	mov dx,fcbp
+	mov cl,b_open
+	int mpmint
+	mov dx,fcbp
+	mov cl,b_read
+	int mpmint
+	mov dx,fcbp
+	mov cl,b_close
+	int mpmint
+	ret
+
+setdma:
+	mov dx,offset buf
+	mov cl,b_dma
+	int mpmint
+	mov dx,ds
+	mov cl,b_dmab
+	int mpmint
+	ret
+
+getsecs:			;AX = minutes*60 + seconds of the TOD clock
+	mov cl,s_sysdat
+	int mpmint		;ES = SYSDAT segment
+	mov bx,tod_ofs
+	mov al,es:3[bx]		;minutes (BCD)
+	call bcd
+	mov cl,60
+	mul cl
+	push ax
+	mov cl,s_sysdat
+	int mpmint
+	mov bx,tod_ofs
+	mov al,es:4[bx]		;seconds (BCD)
+	call bcd
+	pop bx
+	add ax,bx
+	ret
+
+bcd:				;AL = BCD -> AX binary
+	mov ah,al
+	and al,0fh
+	mov cl,4
+	shr ah,cl
+	mov dl,al
+	mov al,ah
+	mov cl,10
+	mul cl
+	add al,dl
+	mov ah,0
+	ret
 
 clrrow:				;blank 80 cells from vpos
 	push es
@@ -161,6 +394,29 @@ todix	db	0
 vpos	dw	0
 ticks	dw	0
 name_p	dw	0
+fcbp	dw	0
+secs0	dw	0
+secs1	dw	0
+a0	dw	0
+a1	dw	0
+b0	dw	0
+b1	dw	0
+alen	dw	0
+bstart	dw	0
+bend	dw	0
+verdict	db	0
+t_pass	db	'PASS',0
+t_fail	db	'FAIL',0
+t_alen	db	' alen=',0
+t_bst	db	' bstart=',0
+t_bend	db	' bend=',0
+fcb_a	db	0,'CTESTA  RES',0,0,0,0
+	rb	20
+fcb_b	db	0,'CTESTB  RES',0,0,0,0
+	rb	20
+fcb_r	db	0,'RESULT  TXT',0,0,0,0
+	rb	20
+buf	rw	64
 
 	rw	64
 stk	equ	offset $

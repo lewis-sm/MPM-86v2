@@ -16,13 +16,22 @@ STOCK = os.path.join(ROOT, "build", "stock")
 UTILS = ["DIR", "TYPE", "STAT", "SDIR", "ERA", "PIP", "TOD", "SET", "ABORT", "SHOW", "MPMSTAT"]
 
 
+# --test: the XIOS feeds these lines to the console 20 s after the timer starts (see AUTOTYPE.LIB)
+TEST_LINES = ["ctest a", "ctest b", "ctest c"]
+
+
 def main():
+    test = "--test" in sys.argv
     kernel = "20"
     if "--kernel" in sys.argv:
         kernel = sys.argv[sys.argv.index("--kernel") + 1]   # "20" rebuilt 2.0, "21" prebuilt 2.1 (D2)
     work = os.path.join(OUT, "work")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
+    text = "\r".join(TEST_LINES) + "\r" if test else ""
+    items = ["13" if c == "\r" else "'%s'" % c for c in text]
+    auto = "autostr\tdb\t" + "".join(x + "," for x in items) + "0\r\n"
+    open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
     for f in ("XIOS.A86", "LDBIOS.A86", "BOOT.A86", "PC360.DEF"):
         cpm86.crlf(os.path.join(ROOT, "xios", f), os.path.join(work, f))
     cpm86.crlf(os.path.join(ROOT, "tests", "CTEST.A86"), os.path.join(work, "CTEST.A86"))
@@ -87,7 +96,7 @@ def main():
         if os.path.exists(p):
             files.append((u + ".CMD", open(p, "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
-    img = os.path.join(OUT, "mpm86-pc1640.img")
+    img = os.path.join(OUT, "mpm86-pc1640-test.img" if test else "mpm86-pc1640.img")
     used = mkfloppy.build(img, open(os.path.join(work, "boot.cmd"), "rb").read(),
                           open(os.path.join(work, "mpmldr.cmd"), "rb").read(), files)
     print("wrote", img, "blocks used", used, "of", mkfloppy.NBLOCKS)
