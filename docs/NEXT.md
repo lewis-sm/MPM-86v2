@@ -16,7 +16,7 @@ The work list now lives as tickets in `.scratch/mpm86-rebuild/issues/` (01-14, w
 2. Hard-disk image: WD1002A in 86Box (`hdc = st506_xt_wd1002a_wx1`, `hdd_01_parameters = 17, 4, 615, 0, mfm`), partition table entry, HD boot path, HD XIOS driver.
 3. Matching 2.0 utilities: DONE (2026-11-25). `tools/build_utils.py` builds all 22 programs from the disk 07-09 PL/M sources with Intel PLM86 V2.7 (ED needs V3.1); the all-2.0 floppy (`--kernel 20`) runs DIR TOD SHOW STAT PIP SDIR MPMSTAT and passes the concurrency test. Still to do: try the others on 86Box (ED, ERA, REN, SET, TYPE, ABORT, ...), add ED/GENCMD/GENDEF to the floppy if wanted. 2.1 source does not appear to exist publicly (the `mpm86-21-withsource` archive was just the 2.0 source plus the 2.1 binaries; delete it).
 4. `tools/fetch` is done (ticket 07). Remaining: make the whole flow one command (ticket 08).
-5. Replace debug leftovers: `heartbeat equ true` draws at row 0 cols 40-47; the loader prints status/track/record/drive hex on a read error.
+5. Debug leftovers: DONE (ticket 01, 2026-11-25). The heartbeat code and debug switch are gone from the XIOS; disk errors print 'Disk read/write error on drive X:' (XIOS) and 'Loader: disk read error' (loader) instead of hex.
 6. Licence check: review done 2026-11-25, see `docs/research/licences.md` (result: keep the repo private; XIOS.A86 and LDBIOS.A86 are DRI-derived; ask DR-DOS Inc. whether MP/M-86 and public hosting are covered; never publish images, ROMs, Intel tools). 2022 DRDOS, Inc. text read (removes the Unofficial-site limit, grants rights to "CP/M and its derivatives"; MP/M-86 not named). Open: decide whether to publish, whether to ask DRDOS, Inc. about MP/M-86 (ticket 14).
 
 ## Gotchas worth remembering

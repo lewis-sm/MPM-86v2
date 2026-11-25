@@ -58,8 +58,6 @@
 
 include system.lib
 
-debug		equ	false
-heartbeat	equ	false
 
 cr		equ	0dh
 lf		equ	0ah
@@ -165,8 +163,6 @@ bios_sp		dw	0
 old8		rw	2	;BIOS INT 8 vector (offset,segment)
 nodisp		db	0	;nonzero: tick must not dispatch
 bios_div	db	bios_ratio
-hb_count	db	0
-idle_count	db	0
 
 ;=======
 tickint:
@@ -187,22 +183,6 @@ tickint:
 	mov ds,ax
 	inc tickw			;free-running tick count (for the autotype delay)
 
-	if heartbeat
-		; debug: tick counter and BIOS keyboard head/tail at top right
-	inc hb_count
-	mov ax,40h ! mov es,ax
-	mov bx,1ah ! mov cl,es:[bx]
-	mov bx,1ch ! mov ch,es:[bx]
-	mov ax,0b800h ! mov es,ax
-	mov bx,80 ! mov al,hb_count ! mov es:[bx],al
-	mov bx,82 ! mov es:[bx],cl
-	mov bx,84 ! mov es:[bx],ch
-	in al,21h ! mov bx,90 ! mov es:[bx],al		;PIC mask
-	mov al,0bh ! out 20h,al
-	in al,20h ! mov bx,92 ! mov es:[bx],al		;PIC in-service
-	mov al,0ah ! out 20h,al
-	in al,20h ! mov bx,94 ! mov es:[bx],al		;PIC request
-	endif
 
 		; chain to the BIOS timer handler every 3rd tick
 		; (it sends its own EOI); otherwise EOI here
@@ -419,7 +399,6 @@ buf_ok:	mov secbuf,bx
 ;-----------------------------------------------------
 ;	SUP/RTM INITIALIZATION: clock tick on INT 08h
 ;-----------------------------------------------------
-	if not debug
 	push es
 	mov ax,0 ! mov es,ax
 	mov bx,20h		;INT 08h vector
@@ -432,7 +411,6 @@ buf_ok:	mov secbuf,bx
 	mov al,036h ! out 43h,al	;PIT ch.0 mode 3
 	mov al,pit_lo ! out 40h,al
 	mov al,pit_hi ! out 40h,al
-	endif
 ;-----------------------------------------------------
 ;	INITIALIZATION EXIT
 ;-----------------------------------------------------
@@ -658,36 +636,20 @@ READ:	    ; Function 11:  Read
 	ret
 rd_err:
 	mov bx,offset msgrd
-	call pmsg
-	call dskdiag
+	call diskerr
 	mov al,1
 	ret
 
-dskdiag:			;print status, track, record, disk in hex
-	mov al,errcode
-	call hexout
-	mov al,trk
-	call hexout
-	mov al,sect
-	call hexout
+diskerr:			;print the message at BX, then ' on drive X:'
+	call pmsg
+	mov bx,offset msgdrv
+	call pmsg
 	mov al,disk
-	call hexout
-	ret
-
-hexout:				;print AL as two hex digits
-	push ax
-	mov cl,4
-	shr al,cl
-	call hexdig
-	pop ax
-	and al,0fh
-hexdig:
-	add al,'0'
-	cmp al,'9'
-	jbe hd1
-	add al,7
-hd1:	mov cl,al
+	add al,'A'
+	mov cl,al
 	call conout
+	mov bx,offset msgend
+	call pmsg
 	ret
 
 ;=====
@@ -735,8 +697,7 @@ wrtry:
 wr_err:
 	mov cdisk,0ffh
 	mov bx,offset msgwr
-	call pmsg
-	call dskdiag
+	call diskerr
 	mov al,1
 	ret
 wr_ok:
@@ -883,17 +844,6 @@ selmemory:  ; Function 22:  Select Memory
 ;====
 idle:	    ; Function 23:  Idle
 ;====
-	if heartbeat
-	push es ! push bx ! push ax
-	inc idle_count
-	mov ax,0b800h ! mov es,ax
-	mov bx,86 ! mov al,idle_count ! mov es:[bx],al
-	pushf ! pop ax
-	mov al,ah ! and al,2		;IF flag (bit 9)
-	add al,'0'
-	mov bx,88 ! mov es:[bx],al
-	pop ax ! pop bx ! pop es
-	endif
 	mov cl,f_dispatch
 	call supif
 	jmp idle
@@ -957,8 +907,10 @@ signon	db	cr,lf
 	db	'MP/M-86 V2.0 for Amstrad PC1640',cr,lf,0
 
 int_trp	db	' Uninitialized Interrupt',cr,lf,0
-msgrd	db	cr,lf,'Disk read error',cr,lf,0
-msgwr	db	cr,lf,'Disk write error',cr,lf,0
+msgrd	db	cr,lf,'Disk read error',0
+msgwr	db	cr,lf,'Disk write error',0
+msgdrv	db	' on drive ',0
+msgend	db	':',cr,lf,0
 
 loc_stk	rw  32	;local stack for initialization
 stkbase	equ offset $

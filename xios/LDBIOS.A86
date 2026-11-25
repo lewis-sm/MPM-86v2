@@ -212,31 +212,15 @@ READ:
 	mov al,0
 	ret
 rd_err:
-	mov al,errcode
-	call hexout
-	mov al,trk
-	call hexout
-	mov al,sect
-	call hexout
-	mov al,disk
-	call hexout
-	mov al,1
-	ret
-
-hexout:				;print AL as two hex digits
-	push ax
-	mov cl,4
-	shr al,cl
-	call hexdig
-	pop ax
-	and al,0fh
-hexdig:
-	add al,'0'
-	cmp al,'9'
-	jbe hd1
-	add al,7
-hd1:	mov cl,al
+	mov si,offset msg_rd		;say so, in words
+rd_msg:	lodsb
+	cmp al,0
+	je rd_done
+	mov cl,al
 	call CONOUT
+	jmp rd_msg
+rd_done:
+	mov al,1
 	ret
 
 WRITE:			;loader is read-only
@@ -338,6 +322,7 @@ sect	db 1
 psec	db 1
 rtry	db 0
 errcode	db 0
+msg_rd	db cr,lf,'Loader: disk read error',cr,lf,0
 cdisk	db 0ffh		;cached sector: disk, track, phys sector
 ctrk	db 0
 cpsec	db 0
