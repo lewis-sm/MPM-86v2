@@ -70,6 +70,16 @@
       "file": "86box-roms/hdd/st506/wd1002a_wx1-62-000094-032.bin"
     },
     {
+      "id": "86box-src",
+      "desc": "86Box emulator source (GPL), pinned to release v6.0, read-only reference for how machines, floppy/hard-disk controllers and timers behave (src/floppy/fdc.c, src/machine/). Check `86Box.exe --version` against it; a different installed version can differ.",
+      "required": false,
+      "kind": "git",
+      "url": "https://github.com/86Box/86Box.git",
+      "commit": "4fef696a4eead1d55a28d6ac0e5bd2864e5454da",
+      "dest": "ref/86box",
+      "check": ["ref/86box/src/floppy/fdc.c"]
+    },
+    {
       "id": "plm86-27",
       "desc": "Intel PL/M-86 V2.7 for DOS (WinWorld). The download needs a browser: save it to vendor/ under the name below.",
       "required": true,

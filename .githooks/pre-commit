@@ -1,0 +1,3 @@
+#!/bin/sh
+# installed by: python tools/check.py --install
+exec python tools/check.py --staged
