@@ -38,6 +38,12 @@ SUITES = {
         "\x021", "scr d c1b\r",
         "\x020", "scr d p1 1\r", "scr d done\r",     # p1: console 1's page, dumped from console 0
     ],
+    # hard-disk persistence (ticket 05, build with --hd): hdp1 changes files, the host reboots the image with hdp2's
+    # text (tools/test86.py --hd --suite hdpersist) which looks at the result and changes one more file
+    "hdp1": ["pip copy.txt=hello.txt\r", "pip bigcopy.dat=mpm.sys\r", "era dele.txt\r", "ren new1.txt=old1.txt\r",
+             "scr d done\r"],
+    "hdp2": ["scr c\r", "dir *.txt\r", "scr d p2a\r", "scr c\r", "dir *.dat\r", "scr d p2b\r",
+             "scr c\r", "type new1.txt\r", "scr d p2c\r", "era copy.txt\r", "scr d done2\r"],
     "utils": [
         "scr c\r", "type hello.txt\r", "scr d s01\r",                   # TYPE
         "scr c\r", "console\r", "scr d s02\r",                         # CONSOLE
@@ -62,7 +68,7 @@ SUITES = {
 }
 
 
-def utils_suite_files(work, have):
+def utils_suite_files(work, have, defn="PC360"):
     """Extra files for the utilities suite: every rebuilt utility plus the fixtures the commands work on."""
     names = {n for n, _ in have}
     out = []
@@ -74,7 +80,7 @@ def utils_suite_files(work, have):
     pad = lambda b: b + b"\x1a" * (-len(b) % 128 or 128)
     out += [("HELLO.TXT", pad(text)), ("DELE.TXT", pad(b"DELETE ME\r\n")), ("DELE2.TXT", pad(b"DELETE ME TOO\r\n")),
             ("OLD1.TXT", pad(b"RENAME ME\r\n")), ("SETA.TXT", pad(b"ATTRIBUTES\r\n"))]
-    out.append(("PC360.DEF", pad(open(os.path.join(work, "PC360.DEF"), "rb").read())))
+    out.append((defn + ".DEF", pad(open(os.path.join(work, defn + ".DEF"), "rb").read())))
     return out
 
 
@@ -96,6 +102,11 @@ def main():
     text = "".join(SUITES[suite]) if test else ""
     items = [{"\r": "13", "\x1a": "26", "\x01": "1", "\x02": "2", "\x03": "3"}.get(c) or "'%s'" % c for c in text]
     auto = "autostr\tdb\t" + "".join(x + "," for x in items) + "0\r\n"
+    if test and suite.startswith("hdp"):
+        # both persistence phases must produce an MPM.SYS of the same size (the host swaps it into the disk
+        # between the two boots), so pad the text area to a fixed length
+        assert len(items) < 600, "persistence suite text too long"
+        auto += "\tdb\t0\r\n" * (600 - len(items))
     open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
     defn = "PCHD" if hd else "PC360"
     for f in ("XIOS.A86", "LDBIOS.A86", "BOOT.A86", defn + ".DEF"):
@@ -166,8 +177,8 @@ def main():
         files.append((u + ".CMD", open(p, "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
-    if test and suite in ("utils", "consoles") and not hd:
-        files += utils_suite_files(work, files)
+    if test and ((suite in ("utils", "consoles") and not hd) or suite.startswith("hdp")):
+        files += utils_suite_files(work, files, defn)
     tag = "pchd" if hd else "pc1640"
     img = os.path.join(OUT, "mpm86-%s-test.img" % tag if test and suite == "concurrency"
                        else "mpm86-%s-%s.img" % (tag, suite) if test else "mpm86-%s.img" % tag)

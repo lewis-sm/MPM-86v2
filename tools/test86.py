@@ -18,6 +18,7 @@ import argparse, glob, os, re, shutil, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRACK, BLOCK, DIR_OFF = 4608, 2048, 2 * 4608      # floppy; --hd switches to the hard-disk layout (tools/mkhd.py)
 PTR, NDIR = 1, 64                                 # bytes per block pointer, directory entries
+EXM, NBLK = 0, 175                                # extent mask (records of the upper half), blocks on the volume
 
 
 def find_86box():
@@ -55,11 +56,49 @@ def read_file(img, name):
         return None
     data = b""
     for e in ents:
-        recs = e[15]
-        blocks = [b for b in (e[16:32] if PTR == 1 else [e[16 + k] | e[17 + k] << 8 for k in range(0, 16, 2)]) if b]
-        chunk = b"".join(img[DIR_OFF + b * BLOCK:DIR_OFF + (b + 1) * BLOCK] for b in blocks)
-        data += chunk[:recs * 128] if recs < 128 else chunk
+        recs = e[15] + 128 * (e[12] & EXM)      # with EXM 1 an entry holds two logical extents
+        chunk = b"".join(img[DIR_OFF + b * BLOCK:DIR_OFF + (b + 1) * BLOCK] for b in entry_blocks(e))
+        data += chunk[:recs * 128]
     return data
+
+
+def entry_blocks(e):
+    return [b for b in (e[16:32] if PTR == 1 else [e[16 + k] | e[17 + k] << 8 for k in range(0, 16, 2)]) if b]
+
+
+def check_alloc(img):
+    """Problems in the directory/allocation of the image (empty list = consistent): block numbers out of range
+    or inside the directory, a block used twice, an extent that holds fewer blocks than its record count."""
+    probs, seen = [], {}
+    first = NDIR * 32 // BLOCK
+    for i in range(NDIR):
+        e = img[DIR_OFF + i * 32:DIR_OFF + i * 32 + 32]
+        if e[0] >= 16:
+            continue                              # unused (E5) or a label/stamp entry
+        nm = bytes(c & 0x7F for c in e[1:12]).decode("latin1")
+        bl = entry_blocks(e)
+        for b in bl:
+            if b < first or b >= NBLK:
+                probs.append("%s: block %d out of range" % (nm, b))
+            elif b in seen:
+                probs.append("%s: block %d also used by %s" % (nm, b, seen[b]))
+            seen[b] = nm
+        total = e[15] + 128 * (e[12] & EXM)
+        if -(-total * 128 // BLOCK) > len(bl):
+            probs.append("%s: %d records but only %d blocks" % (nm, total, len(bl)))
+    return probs
+
+
+def swap_file(dst, src, name):
+    """Copy the data blocks of NAME from image SRC into image DST (same directory shape required)."""
+    de, se = dir_entries(dst, name), dir_entries(src, name)
+    if len(de) != len(se) or any(len(entry_blocks(a)) != len(entry_blocks(b)) or a[15] != b[15] for a, b in zip(de, se)):
+        raise ValueError("%s has a different size in the two images" % name)
+    dst = bytearray(dst)
+    for a, b in zip(de, se):
+        for x, y in zip(entry_blocks(a), entry_blocks(b)):
+            dst[DIR_OFF + x * BLOCK:DIR_OFF + (x + 1) * BLOCK] = src[DIR_OFF + y * BLOCK:DIR_OFF + (y + 1) * BLOCK]
+    return bytes(dst)
 
 
 def text_of(data):
@@ -145,6 +184,44 @@ def check_hdboot(img):
     return [("DIR lists the system files", ok, detail), ("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran")]
 
 
+def check_hdpersist(img1, img2):
+    """-> list of (check, ok, detail). img1: disk after the first boot (pip, era, ren done by the guest, read back
+    by the host); img2: disk after the reboot, where the guest listed what it found and erased one more file."""
+    res = []
+
+    def add(name, ok, detail=""):
+        res.append((name, bool(ok), detail))
+
+    def has(img, n):
+        return bool(dir_entries(img, n))
+
+    hello1, mpm1 = read_file(img1, "HELLO.TXT"), read_file(img1, "MPM.SYS")
+    add("boot 1: PIP copy of a small file", hello1 is not None and read_file(img1, "COPY.TXT") == hello1, "COPY.TXT missing or different")
+    add("boot 1: PIP copy of MPM.SYS (several extents)", mpm1 is not None and read_file(img1, "BIGCOPY.DAT") == mpm1,
+        "BIGCOPY.DAT missing or different from MPM.SYS")
+    add("boot 1: ERA removed DELE.TXT", not has(img1, "DELE.TXT") and has(img1, "DELE2.TXT"), "DELE.TXT still there or DELE2.TXT lost")
+    new1 = read_file(img1, "NEW1.TXT")
+    add("boot 1: REN gave NEW1.TXT", new1 is not None and b"RENAME ME" in new1 and not has(img1, "OLD1.TXT"), "NEW1.TXT missing or OLD1.TXT still there")
+    p = check_alloc(img1)
+    add("boot 1: directory and allocation consistent", not p, "; ".join(p[:3]))
+
+    def rows(name):
+        t = screen(img2, name)
+        return None if t is None else t.upper()
+
+    a, b, c = rows("p2a"), rows("p2b"), rows("p2c")
+    add("after reboot: DIR sees the copy and the rename", a is not None and re.search(r"COPY\s+TXT", a) and re.search(r"NEW1\s+TXT", a)
+        and not re.search(r"OLD1\s+TXT", a) and not re.search(r"DELE\s+TXT", a), "no p2a dump" if a is None else "screen: " + " | ".join(l for l in a.split("\r\n") if l.strip())[-250:])
+    add("after reboot: DIR sees BIGCOPY.DAT", b is not None and re.search(r"BIGCOPY\s+DAT", b), "no p2b dump" if b is None else "missing")
+    add("after reboot: TYPE reads the renamed file", c is not None and "RENAME ME" in c, "no p2c dump" if c is None else "text missing")
+    add("after reboot: BIGCOPY.DAT intact", read_file(img2, "BIGCOPY.DAT") == mpm1, "differs from MPM.SYS")
+    add("after reboot: ERA of COPY.TXT works", not has(img2, "COPY.TXT") and has(img2, "HELLO.TXT"), "COPY.TXT still there or HELLO.TXT lost")
+    p = check_alloc(img2)
+    add("after reboot: directory and allocation consistent", not p, "; ".join(p[:3]))
+    add("(suite finished)", has(img2, "DONE2.TXT"), "the last command never ran")
+    return res
+
+
 def check_consoles(img):
     """-> list of (check, ok, detail). Console 0 runs SCR S (15 s, console attached, writes SLEEP.TXT with the
     timer words at start and end); meanwhile console 1 types a file and dumps its screen (c1a); later both
@@ -183,6 +260,8 @@ SUITES = {
     "concurrency": {"image": "mpm86-pc1640-test.img", "marker": "RESULT.TXT", "timeout": 200},
     "consoles": {"image": "mpm86-pc1640-consoles.img", "marker": "DONE.TXT", "timeout": 400},
     "hdboot": {"image": "mpm86-pchd-hdboot.img", "marker": "DONE.TXT", "timeout": 400},
+    # two boots: hdp1 changes files; its MPM.SYS is then replaced by hdp2's and the disk is booted again
+    "hdpersist": {"image": "mpm86-pchd-hdp1.img", "image2": "mpm86-pchd-hdp2.img", "marker": "DONE.TXT", "marker2": "DONE2.TXT", "timeout": 400},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
 }
 
@@ -196,51 +275,74 @@ def main():
     ap.add_argument("--hd", action="store_true", help="boot the hard-disk image (build_pc1640.py --hd --test ...), no floppy")
     a = ap.parse_args()
     suite = SUITES[a.suite]
-    global TRACK, BLOCK, DIR_OFF, PTR, NDIR
+    global TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK
     if a.hd:
-        TRACK, BLOCK, DIR_OFF, PTR, NDIR = 8704, 4096, 4 * 8704, 2, 512
-    image = a.image or os.path.join(ROOT, "build", "pchd" if a.hd else "pc1640", suite["image"].replace("pc1640", "pchd") if a.hd else suite["image"])
+        TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = 8704, 4096, 4 * 8704, 2, 512, 1, 5200
+    elif a.suite == "hdpersist":
+        sys.exit("--suite hdpersist needs --hd")
+    bdir = os.path.join(ROOT, "build", "pchd" if a.hd else "pc1640")
+    image = a.image or os.path.join(bdir, suite["image"].replace("pc1640", "pchd") if a.hd else suite["image"])
     timeout = a.timeout or suite["timeout"]
+    concurrency = a.suite == "concurrency"
 
-    work = os.path.join(ROOT, "build", "test86")
-    shutil.rmtree(work, ignore_errors=True)
-    os.makedirs(work, exist_ok=True)
-    img_path = os.path.join(work, "test.img")
-    shutil.copyfile(image, img_path)
-    cfg = open(os.path.join(ROOT, "build", "86box", "86box.cfg")).read()
-    if a.hd:      # no floppy; the hard disk is on a WD1002A controller
-        cfg = re.sub(r"(?m)^fdd_01_fn\s*=.*\n", "", cfg)
-        cfg += ("\n[Storage controllers]\nhdc = st506_xt_wd1002a_wx1\n\n[Hard disks]\n"
-                "hdd_01_parameters = 17, 4, 615, 0, mfm\nhdd_01_mfm_channel = 0\nhdd_01_fn = " + img_path.replace("\\", "/") + "\n")
-    else:
-        cfg = re.sub(r"(?m)^fdd_01_fn\s*=.*$", "fdd_01_fn = " + img_path.replace("\\", "/"), cfg)
-    open(os.path.join(work, "86box.cfg"), "w").write(cfg)
+    def run_vm(image, marker):
+        """Boot a throwaway copy of IMAGE until the file MARKER shows on it. -> (disk bytes, finished, seconds)"""
+        work = os.path.join(ROOT, "build", "test86")
+        shutil.rmtree(work, ignore_errors=True)
+        os.makedirs(work, exist_ok=True)
+        img_path = os.path.join(work, "test.img")
+        shutil.copyfile(image, img_path)
+        cfg = open(os.path.join(ROOT, "build", "86box", "86box.cfg")).read()
+        if a.hd:      # no floppy; the hard disk is on a WD1002A controller
+            cfg = re.sub(r"(?m)^fdd_01_fn\s*=.*\n", "", cfg)
+            cfg += ("\n[Storage controllers]\nhdc = st506_xt_wd1002a_wx1\n\n[Hard disks]\n"
+                    "hdd_01_parameters = 17, 4, 615, 0, mfm\nhdd_01_mfm_channel = 0\nhdd_01_fn = " + img_path.replace("\\", "/") + "\n")
+        else:
+            cfg = re.sub(r"(?m)^fdd_01_fn\s*=.*$", "fdd_01_fn = " + img_path.replace("\\", "/"), cfg)
+        open(os.path.join(work, "86box.cfg"), "w").write(cfg)
 
-    proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms")])
-    t0 = time.time()
-    img = b""
-    finished = False
-    try:
-        while time.time() - t0 < timeout:
-            time.sleep(5)
-            try:
-                img = open(img_path, "rb").read()
-            except OSError:
-                continue
-            if dir_entries(img, suite["marker"]) and (a.suite != "concurrency" or read_file(img, suite["marker"])):
-                finished = True
-                time.sleep(3)           # let the last sectors land
-                img = open(img_path, "rb").read()
-                break
-    finally:
-        if not a.keep_open:
-            proc.terminate()
-            try:
-                proc.wait(10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+        proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms")])
+        t0 = time.time()
+        img = b""
+        finished = False
+        try:
+            while time.time() - t0 < timeout:
+                time.sleep(5)
+                try:
+                    img = open(img_path, "rb").read()
+                except OSError:
+                    continue
+                if dir_entries(img, marker) and (not concurrency or read_file(img, marker)):
+                    finished = True
+                    time.sleep(3)           # let the last sectors land
+                    img = open(img_path, "rb").read()
+                    break
+        finally:
+            if not a.keep_open:
+                proc.terminate()
+                try:
+                    proc.wait(10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+        return img, finished, time.time() - t0
 
-    elapsed = time.time() - t0
+    if a.suite == "hdpersist":
+        img1, fin1, t1 = run_vm(image, suite["marker"])
+        print(f"[{t1:.0f} s] boot 1 {'finished' if fin1 else 'TIMED OUT'}")
+        if not fin1:
+            print("FAIL: the first boot did not finish")
+            sys.exit(1)
+        img2 = swap_file(img1, open(os.path.join(bdir, suite["image2"]), "rb").read(), "MPM.SYS")   # new autotype text
+        p2 = os.path.join(ROOT, "build", "test86-phase2.img")
+        open(p2, "wb").write(img2)
+        img2, fin2, t2 = run_vm(p2, suite["marker2"])
+        print(f"[{t2:.0f} s] boot 2 {'finished' if fin2 else 'TIMED OUT'}")
+        results = check_hdpersist(img1, img2)
+        for name, ok, detail in results:
+            print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f"  - {detail}" if not ok and detail else ""))
+        sys.exit(0 if all(ok for _, ok, _ in results) else 1)
+
+    img, finished, elapsed = run_vm(image, suite["marker"])
     if a.suite == "concurrency":
         result = read_file(img, "RESULT.TXT") if img else None
         if not result:
