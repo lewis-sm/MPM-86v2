@@ -19,6 +19,8 @@
 loadseg		equ	0400h	;paragraph of MPMLDR (CODE[A0400])
 nsectors	equ	17
 
+	include bootcfg.lib	;spt1 equ 10 (floppy) or 18 (hard disk), written by the build
+
 	cseg
 	org	0
 
@@ -71,7 +73,7 @@ halt:	jmps halt
 secok:
 	add bx,512
 	inc sect
-	cmp sect,10
+	cmp sect,spt1		;sectors per track + 1 (10 floppy, 18 hard disk)
 	jb samehead
 	mov sect,1
 	inc head

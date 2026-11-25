@@ -61,6 +61,15 @@
       "file": "86box-roms/machines/pc1640/40100"
     },
     {
+      "id": "wd1002a-rom",
+      "desc": "WD1002A-WX1 hard disk controller BIOS ROM for the 86Box hard-disk image (86Box roms repo; not redistributed by us)",
+      "required": false,
+      "kind": "download",
+      "url": "https://raw.githubusercontent.com/86Box/roms/master/hdd/st506/wd1002a_wx1-62-000094-032.bin",
+      "sha256": "f3b56e6631548fdbac3fad8f631d502a33cfaddbb36557e8d6751d51eddf7775",
+      "file": "86box-roms/hdd/st506/wd1002a_wx1-62-000094-032.bin"
+    },
+    {
       "id": "plm86-27",
       "desc": "Intel PL/M-86 V2.7 for DOS (WinWorld). The download needs a browser: save it to vendor/ under the name below.",
       "required": true,

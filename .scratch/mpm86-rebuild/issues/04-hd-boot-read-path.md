@@ -4,10 +4,13 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Priority:** normal
 
-- [ ] The HD image is produced by the build scripts, not by hand
-- [ ] 86Box boots the HD image (no floppy inserted) to `0A>` and `dir` shows the system files
-- [ ] The floppy still boots as before
+- [x] The HD image is produced by the build scripts, not by hand
+- [x] 86Box boots the HD image (no floppy inserted) to `0A>` and `dir` shows the system files
+- [x] The floppy still boots as before
+
+## Comments
+- Done 2026-11-25. `python tools/build_pc1640.py --hd` builds the image; `python tools/build_pc1640.py --hd --test hdboot` then `python tools/test86.py --hd --suite hdboot` boots it with no floppy (PASS in about 60 s). The floppy concurrency and consoles suites still pass. Details in `docs/research/pc1640-first-boot.md`. Writing already works (SCR's dump file landed on the disk), so ticket 05 is mostly the reboot-persistence test.

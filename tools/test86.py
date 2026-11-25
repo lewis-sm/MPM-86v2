@@ -16,7 +16,8 @@ Usage: test86.py [--suite concurrency|utils] [--image PATH] [--timeout S] [--kee
 import argparse, glob, os, re, shutil, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TRACK, BLOCK, DIR_OFF = 4608, 2048, 2 * 4608
+TRACK, BLOCK, DIR_OFF = 4608, 2048, 2 * 4608      # floppy; --hd switches to the hard-disk layout (tools/mkhd.py)
+PTR, NDIR = 1, 64                                 # bytes per block pointer, directory entries
 
 
 def find_86box():
@@ -38,7 +39,7 @@ def dir_entries(img, name):
     base, _, ext = name.upper().partition(".")
     want = base.ljust(8).encode() + ext.ljust(3).encode()
     ents = []
-    for i in range(64):
+    for i in range(NDIR):
         e = img[DIR_OFF + i * 32:DIR_OFF + i * 32 + 32]
         # compare without the attribute bits (bit 7 of the name/type characters)
         if len(e) == 32 and e[0] == 0 and bytes(c & 0x7F for c in e[1:12]) == want:
@@ -55,7 +56,7 @@ def read_file(img, name):
     data = b""
     for e in ents:
         recs = e[15]
-        blocks = [b for b in e[16:32] if b]
+        blocks = [b for b in (e[16:32] if PTR == 1 else [e[16 + k] | e[17 + k] << 8 for k in range(0, 16, 2)]) if b]
         chunk = b"".join(img[DIR_OFF + b * BLOCK:DIR_OFF + (b + 1) * BLOCK] for b in blocks)
         data += chunk[:recs * 128] if recs < 128 else chunk
     return data
@@ -130,6 +131,20 @@ def check_utils(img):
     return res
 
 
+def check_hdboot(img):
+    """-> list of (check, ok, detail). The HD image booted and ran DIR and SCR: the screen dump of DIR must list
+    the system files, and the file SCR wrote shows that writing to the hard disk works."""
+    ok, detail = False, ""
+    t = screen(img, "HD1")
+    if t is None:
+        detail = "no HD1 dump: the system did not get as far as running SCR from the hard disk"
+    else:
+        low = t.lower()
+        miss = [n for n in ("mpm", "dir", "type", "scr") if n not in low]
+        ok, detail = not miss, ("missing %s; screen: %s" % (miss, " | ".join(l for l in t.split("\r\n") if l.strip())[-300:]))
+    return [("DIR lists the system files", ok, detail), ("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran")]
+
+
 def check_consoles(img):
     """-> list of (check, ok, detail). Console 0 runs SCR S (15 s, console attached, writes SLEEP.TXT with the
     timer words at start and end); meanwhile console 1 types a file and dumps its screen (c1a); later both
@@ -167,6 +182,7 @@ def check_consoles(img):
 SUITES = {
     "concurrency": {"image": "mpm86-pc1640-test.img", "marker": "RESULT.TXT", "timeout": 200},
     "consoles": {"image": "mpm86-pc1640-consoles.img", "marker": "DONE.TXT", "timeout": 400},
+    "hdboot": {"image": "mpm86-pchd-hdboot.img", "marker": "DONE.TXT", "timeout": 400},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
 }
 
@@ -177,9 +193,13 @@ def main():
     ap.add_argument("--image")
     ap.add_argument("--timeout", type=int)
     ap.add_argument("--keep-open", action="store_true")
+    ap.add_argument("--hd", action="store_true", help="boot the hard-disk image (build_pc1640.py --hd --test ...), no floppy")
     a = ap.parse_args()
     suite = SUITES[a.suite]
-    image = a.image or os.path.join(ROOT, "build", "pc1640", suite["image"])
+    global TRACK, BLOCK, DIR_OFF, PTR, NDIR
+    if a.hd:
+        TRACK, BLOCK, DIR_OFF, PTR, NDIR = 8704, 4096, 4 * 8704, 2, 512
+    image = a.image or os.path.join(ROOT, "build", "pchd" if a.hd else "pc1640", suite["image"].replace("pc1640", "pchd") if a.hd else suite["image"])
     timeout = a.timeout or suite["timeout"]
 
     work = os.path.join(ROOT, "build", "test86")
@@ -188,7 +208,12 @@ def main():
     img_path = os.path.join(work, "test.img")
     shutil.copyfile(image, img_path)
     cfg = open(os.path.join(ROOT, "build", "86box", "86box.cfg")).read()
-    cfg = re.sub(r"(?m)^fdd_01_fn\s*=.*$", "fdd_01_fn = " + img_path.replace("\\", "/"), cfg)
+    if a.hd:      # no floppy; the hard disk is on a WD1002A controller
+        cfg = re.sub(r"(?m)^fdd_01_fn\s*=.*\n", "", cfg)
+        cfg += ("\n[Storage controllers]\nhdc = st506_xt_wd1002a_wx1\n\n[Hard disks]\n"
+                "hdd_01_parameters = 17, 4, 615, 0, mfm\nhdd_01_mfm_channel = 0\nhdd_01_fn = " + img_path.replace("\\", "/") + "\n")
+    else:
+        cfg = re.sub(r"(?m)^fdd_01_fn\s*=.*$", "fdd_01_fn = " + img_path.replace("\\", "/"), cfg)
     open(os.path.join(work, "86box.cfg"), "w").write(cfg)
 
     proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms")])
@@ -228,7 +253,7 @@ def main():
     if not img:
         print("FAIL: could not read the disk image")
         sys.exit(1)
-    results = check_consoles(img) if a.suite == "consoles" else check_utils(img)
+    results = (check_consoles(img) if a.suite == "consoles" else check_hdboot(img) if a.suite == "hdboot" else check_utils(img))
     print(f"[{elapsed:.0f} s] {'suite finished' if finished else 'TIMED OUT after %d s' % timeout}")
     for name, ok, detail in results:
         print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f"  - {detail}" if not ok and detail else ""))

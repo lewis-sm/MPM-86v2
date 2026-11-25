@@ -786,7 +786,7 @@ sel_ret:
 ;======
 SETTRK:	    ; Function 8:  Set Track
 ;======
-	mov trk,cl
+	mov trk,cx
 	ret
 
 ;======
@@ -868,12 +868,7 @@ wrtry:
 	mov ax,ds
 	mov es,ax
 	mov bx,secbuf
-	mov dl,disk
-	mov dh,trk
-	and dh,1
-	mov ch,trk
-	shr ch,1
-	mov cl,psec
+	call setchs
 	mov ax,0301h		;write one sector
 	call bios13
 	jnc wr_ok
@@ -909,8 +904,8 @@ locate:
 	mov al,disk
 	cmp al,cdisk
 	jne need
-	mov al,trk
-	cmp al,ctrk
+	mov ax,trk
+	cmp ax,ctrk
 	jne need
 	mov al,psec
 	cmp al,cpsec
@@ -924,12 +919,7 @@ rdtry:
 	mov ax,ds
 	mov es,ax
 	mov bx,secbuf
-	mov dl,disk
-	mov dh,trk
-	and dh,1		;head
-	mov ch,trk
-	shr ch,1		;cylinder
-	mov cl,psec
+	call setchs
 	mov ax,0201h		;read one sector
 	call bios13
 	jnc rd_ok
@@ -942,16 +932,36 @@ rdtry:
 rd_ok:
 	mov al,disk
 	mov cdisk,al
-	mov al,trk
-	mov ctrk,al
+	mov ax,trk
+	mov ctrk,ax
 	mov al,psec
 	mov cpsec,al
 	clc
 	ret
 
+;	setchs: registers for INT 13h from (disk, trk, psec): DL = BIOS drive,
+;	DH = head, CH/CL = cylinder and sector. trk is a CP/M track: one head of
+;	one cylinder, so cylinder = trk / heads, head = trk mod heads.
+;	BX is kept.
+setchs:
+	push bx
+	mov bl,disk ! mov bh,0
+	mov al,bdrv[bx] ! mov drvtmp,al
+	mov cl,nhead[bx] ! mov ch,0
+	mov ax,trk ! xor dx,dx ! div cx	;AX = cylinder, DX = head
+	mov dh,dl
+	mov bl,ah ! and bl,3		;cylinder bits 8 and 9
+	mov ch,al
+	mov cl,6 ! shl bl,cl
+	or bl,psec ! mov cl,bl
+	mov dl,drvtmp
+	pop bx
+	ret
+
 dskreset:
+	mov bl,disk ! mov bh,0
+	mov dl,bdrv[bx]
 	mov ax,0
-	mov dl,disk
 	call bios13
 	ret
 
@@ -1118,18 +1128,22 @@ biostack	rw	0
 dma_adr  dw 0 	;dma offset stored here
 dma_seg  dw 0 	;dma segment stored here
 disk	 db 0	;selected drive
-trk	 db 0
+trk	 dw 0
 sect	 db 1
 psec	 db 1
 rtry	 db 0
 errcode	 db 0
 cdisk	 db 0ffh	;cached sector: disk, track, phys sector
-ctrk	 db 0
+ctrk	 dw 0
 cpsec	 db 0
 coff	 dw 0
 secbuf	 dw 0		;offset of the DMA-safe 512 byte buffer
 
-	include pc360.lib ;disk definitions (GENDEF output)
+	drvtmp	db 0
+
+		include drives.lib	;bdrv, nhead: BIOS drive and heads of each disk
+
+	include disks.lib ;disk definitions (GENDEF output)
 
 secarea	rs 1024
 

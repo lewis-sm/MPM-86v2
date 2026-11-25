@@ -5,10 +5,11 @@ Needs: docker image mpm86-cpm86host, vendor/ fetched, and `python tools/build_st
 first (rebuilt kernel modules and TMP.RSP in build/stock) and `python tools/build_utils.py`
 (rebuilt utilities in build/utils20).
 Output: build/pc1640/mpm86-pc1640.img (360K) plus intermediate files.
+--hd builds the 20 MB hard-disk image instead (build/pchd/mpm86-pchd.img; A: is the hard disk, B: the floppy).
 """
 import os, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cpm86, mkfloppy
+import cpm86, mkfloppy, mkhd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V = os.path.join(ROOT, "vendor")
@@ -24,6 +25,8 @@ UTILS = ["DIR", "TYPE", "STAT", "SDIR", "ERA", "PIP", "TOD", "SET", "ABORT", "SH
 SUITES = {
     "concurrency": ["ctest a\r", "ctest b\r", "ctest c\r"],
     # one block per utility: clear the screen, run it, dump the screen to a file (scr d NAME)
+    # hard-disk boot (build with --hd): DIR must list the system files; SCR writes the dump to the disk
+    "hdboot": ["scr c\r", "dir\r", "scr d hd1\r", "scr d done\r"],
     # screen switch only (look at the 86Box window: console 1 is shown from 20 s to about 40 s)
     "switch": ["\x031", "\x01\x01\x01\x01\x01\x01\x01", "\x030"],
     # console 0 is kept busy by SCR S (15 s, console attached) while console 1 runs commands
@@ -76,6 +79,11 @@ def utils_suite_files(work, have):
 
 
 def main():
+    global OUT
+    hd = "--hd" in sys.argv
+    if hd:
+        OUT = os.path.join(ROOT, "build", "pchd")
+    os.makedirs(OUT, exist_ok=True)
     test = "--test" in sys.argv
     suite = "concurrency"
     if test and sys.argv.index("--test") + 1 < len(sys.argv) and not sys.argv[sys.argv.index("--test") + 1].startswith("--"):
@@ -89,8 +97,13 @@ def main():
     items = [{"\r": "13", "\x1a": "26", "\x01": "1", "\x02": "2", "\x03": "3"}.get(c) or "'%s'" % c for c in text]
     auto = "autostr\tdb\t" + "".join(x + "," for x in items) + "0\r\n"
     open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
-    for f in ("XIOS.A86", "LDBIOS.A86", "BOOT.A86", "PC360.DEF"):
+    defn = "PCHD" if hd else "PC360"
+    for f in ("XIOS.A86", "LDBIOS.A86", "BOOT.A86", defn + ".DEF"):
         cpm86.crlf(os.path.join(ROOT, "xios", f), os.path.join(work, f))
+    # per-medium parameters used by XIOS, LDBIOS and the boot sector
+    open(os.path.join(work, "drives.lib"), "w", newline="").write(
+        ("bdrv\tdb\t80h,0\r\nnhead\tdb\t4,2\r\n" if hd else "bdrv\tdb\t0,1\r\nnhead\tdb\t2,2\r\n"))
+    open(os.path.join(work, "bootcfg.lib"), "w", newline="").write("spt1\tequ\t%d\r\n" % (18 if hd else 10))
     cpm86.crlf(os.path.join(ROOT, "tests", "CTEST.A86"), os.path.join(work, "CTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "SCR.A86"), os.path.join(work, "SCR.A86"))
     s04 = os.path.join(V, "dri-src", "x", "04")
@@ -102,7 +115,8 @@ def main():
         shutil.copyfile(os.path.join(V, "cpm86-crossdev", "src", "drtools", t), os.path.join(work, t))
     shutil.copyfile(os.path.join(V, "mpm86-21", "D1", "GENDEF.CMD"), os.path.join(work, "gendef.cmd"))
     steps = [
-        "emu2 gendef.cmd pc360",
+        "emu2 gendef.cmd %s" % defn.lower(),
+        "cp %s.lib disks.lib" % defn.lower(),
         "emu2 asm86.cmd boot", "emu2 gencmd.cmd boot",
         "emu2 asm86.cmd ldbios",
         "emu2 pip.cmd mpmldr.h86=ldmpm.h86,ldbdos.h86,ldbios.h86",
@@ -152,13 +166,14 @@ def main():
         files.append((u + ".CMD", open(p, "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
-    if test and suite in ("utils", "consoles"):
+    if test and suite in ("utils", "consoles") and not hd:
         files += utils_suite_files(work, files)
-    img = os.path.join(OUT, "mpm86-pc1640-test.img" if test and suite == "concurrency"
-                       else "mpm86-pc1640-%s.img" % suite if test else "mpm86-pc1640.img")
-    used = mkfloppy.build(img, open(os.path.join(work, "boot.cmd"), "rb").read(),
+    tag = "pchd" if hd else "pc1640"
+    img = os.path.join(OUT, "mpm86-%s-test.img" % tag if test and suite == "concurrency"
+                       else "mpm86-%s-%s.img" % (tag, suite) if test else "mpm86-%s.img" % tag)
+    used = (mkhd if hd else mkfloppy).build(img, open(os.path.join(work, "boot.cmd"), "rb").read(),
                           open(os.path.join(work, "mpmldr.cmd"), "rb").read(), files)
-    print("wrote", img, "blocks used", used, "of", mkfloppy.NBLOCKS)
+    print("wrote", img, "blocks used", used, "of", (mkhd if hd else mkfloppy).NBLOCKS)
 
 
 if __name__ == "__main__":
