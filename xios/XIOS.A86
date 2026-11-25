@@ -454,11 +454,16 @@ supif:		; Supervisor Interface
 ;*****************************************************
 
 ;=====
-const:	    ; Function 0:  Console Status (also poll device 0)
-;=====
-	call autoready		;autotype text pending?
+const_poll:	; poll device 0: a reader is waiting for input, so
+		; autotype text (test builds) counts as a key here...
+	call autoready
 	or al,al
 	jnz const_ret
+const:	    ; Function 0:  Console Status (also poll device 0)
+;=====
+;	...but not in the plain status call: programs such as TYPE and
+;	PIP poll it and abort on any pending key, which typed-ahead
+;	test commands would otherwise trigger.
 ;	output:	AL = 0ffh if a key is waiting, else 0
 ;	Reads the BIOS keyboard buffer pointers directly
 ;	(0040:001A head, 0040:001C tail), so no BIOS call
@@ -477,23 +482,41 @@ const_ret:
 	ret
 
 ;=====
-autoready:	; AL = 0ffh if autotype text is available now
+autoready:	; AL = 0ffh if autotype text is available now.
+		; A 01h byte in the text is a pause (3 s): it is used up here.
 	mov al,0
 	cmp tickw,autodelay
 	jb ar_ret
+	mov ax,tickw
+	cmp ax,autowait
+	jb ar_none
 	mov bx,autoptr
+	cmp byte ptr [bx],1
+	jne ar_text
+	inc autoptr
+	mov ax,tickw
+	add ax,3*ticks_per_sec
+	mov autowait,ax
+	jmps ar_none
+ar_text:
 	cmp byte ptr [bx],0
-	je ar_ret
+	je ar_none
 	mov al,0ffh
+	ret
+ar_none:
+	mov al,0
 ar_ret:	ret
 
 autoget:	; AL = next autotype character, CF set; CF clear if none
 	cmp tickw,autodelay
 	jb ag_no
+	mov ax,tickw
+	cmp ax,autowait
+	jb ag_no
 	mov bx,autoptr
 	mov al,[bx]
-	cmp al,0
-	je ag_no
+	cmp al,1
+	jbe ag_no			;end of text or a pause (autoready handles it)
 	inc autoptr
 	stc
 	ret
@@ -899,7 +922,7 @@ functab	dw	const		; 0-console status
 	dw	flushbuf	;24-flush buffer
 
 ;-----------------------------------------------------
-polltbl		dw	const		;00-con 0 in
+polltbl		dw	const_poll	;00-con 0 in
 		dw	outready	;01-con 0 out
 		dw	outready	;02-list 0 out
 
@@ -961,6 +984,7 @@ tick_count	db	ticks_per_sec
 ;	Autotype (test builds): AUTOTYPE.LIB defines autostr, text that is fed
 ;	to the console as if typed, once tickw reaches autodelay.
 tickw		dw	0
+autowait	dw	0		;no autotype before this tick count
 autoptr		dw	offset autostr
 
 include autotype.lib

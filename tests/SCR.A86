@@ -1,0 +1,151 @@
+	title	'SCR: screen helper for the unattended tests'
+
+;*********************************************
+;* SCR C        clear the screen (form feed) *
+;* SCR D name   write the text on the screen  *
+;*              (80x25, trailing blanks cut)  *
+;*              to NAME.TXT                   *
+;*                                            *
+;* Lets the host test see what a program      *
+;* printed on the console: run the program,   *
+;* then SCR D, then read NAME.TXT back from   *
+;* the disk image.  8080 model CMD file.      *
+;*********************************************
+
+mpmint		equ	224
+c_write		equ	2
+b_close		equ	16
+b_delete	equ	19
+b_write		equ	21
+b_make		equ	22
+b_dma		equ	26
+b_dmab		equ	51
+p_term		equ	143
+
+	cseg
+	org	100h
+
+start:
+	mov ax,cs
+	mov ds,ax
+	mov ss,ax
+	mov sp,offset stk
+	mov bx,82h			;command tail: ' C' or ' D name'
+	mov al,[bx]
+	and al,0dfh
+	cmp al,'C'
+	je do_clear
+	cmp al,'D'
+	je do_dump
+	jmp finish
+
+do_clear:
+	mov dl,0ch
+	mov cl,c_write
+	int mpmint
+	jmp finish
+
+do_dump:
+	mov si,84h			;file name: up to 8 characters
+	mov di,offset fcb+1
+	mov cx,8
+nm1:	mov al,[si]
+	cmp al,' '
+	jbe nmpad
+	cmp al,'a'
+	jb nmput
+	cmp al,'z'
+	ja nmput
+	sub al,20h
+nmput:	mov [di],al
+	inc si
+	inc di
+	loop nm1
+	jmp nmdone
+nmpad:	mov byte ptr [di],' '
+	inc di
+	loop nmpad
+nmdone:
+	call grab			;screen text -> outbuf, length in outlen
+	mov dx,offset fcb		;replace any old file
+	mov cl,b_delete
+	int mpmint
+	mov dx,offset fcb
+	mov cl,b_make
+	int mpmint
+	mov dx,ds
+	mov cl,b_dmab
+	int mpmint
+	mov recs,0
+wloop:	mov ax,recs			;records written so far
+	mov cl,7
+	shl ax,cl
+	cmp ax,outlen
+	jae wdone
+	add ax,offset outbuf
+	mov dx,ax
+	mov cl,b_dma
+	int mpmint
+	mov dx,offset fcb
+	mov cl,b_write
+	int mpmint
+	inc recs
+	jmp wloop
+wdone:	mov dx,offset fcb
+	mov cl,b_close
+	int mpmint
+
+finish:
+	mov dx,0
+	mov cl,p_term
+	int mpmint
+halt:	jmp halt
+
+grab:				;copy the 25 text rows from video memory
+	push es
+	mov ax,0b800h
+	mov es,ax
+	mov di,offset outbuf
+	mov bx,0			;video offset of the row
+	mov rows,25
+rowloop:
+	mov si,bx
+	mov cx,80
+	mov dx,di			;start of this row in outbuf
+cp1:	mov al,es:[si]
+	mov [di],al
+	inc di
+	add si,2
+	loop cp1
+trim:	cmp di,dx			;cut trailing blanks
+	je trimmed
+	dec di
+	cmp byte ptr [di],' '
+	je trim
+	inc di
+trimmed:
+	mov byte ptr [di],13
+	inc di
+	mov byte ptr [di],10
+	inc di
+	add bx,160
+	dec rows
+	jnz rowloop
+	mov byte ptr [di],1ah
+	inc di
+	mov ax,di
+	sub ax,offset outbuf
+	mov outlen,ax
+	pop es
+	ret
+
+fcb	db	0,'        TXT',0,0,0,0
+	rb	20
+recs	dw	0
+rows	db	0
+outlen	dw	0
+outbuf	rb	2200
+	rw	64
+stk	equ	offset $
+	db	0
+	end

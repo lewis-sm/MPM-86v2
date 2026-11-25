@@ -16,25 +16,72 @@ STOCK = os.path.join(ROOT, "build", "stock")
 UTILS = ["DIR", "TYPE", "STAT", "SDIR", "ERA", "PIP", "TOD", "SET", "ABORT", "SHOW", "MPMSTAT"]
 
 
-# --test: the XIOS feeds these lines to the console 20 s after the timer starts (see AUTOTYPE.LIB)
-TEST_LINES = ["ctest a", "ctest b", "ctest c"]
+# --test [suite]: the XIOS feeds the suite's text to the console 20 s after the timer starts (see
+# AUTOTYPE.LIB). "\r" is Enter, "\x1a" is ^Z. tools/test86.py --suite <name> checks the result.
+SUITES = {
+    "concurrency": ["ctest a\r", "ctest b\r", "ctest c\r"],
+    # one block per utility: clear the screen, run it, dump the screen to a file (scr d NAME)
+    "utils": [
+        "scr c\r", "type hello.txt\r", "scr d s01\r",                   # TYPE
+        "scr c\r", "console\r", "scr d s02\r",                         # CONSOLE
+        "dskreset\r",                                                   # DSKRESET
+        "era dele.txt\r",                                               # ERA
+        "ren new1.txt=old1.txt\r",                                      # REN
+        "set seta.txt [ro]\r",                                          # SET
+        "eraq dele2.txt\r", "y",                                        # ERAQ (asks, answer without Enter)
+        "pip copy.txt=hello.txt\r",                                     # PIP
+        "scr c\r", "gencmd nofile\r", "scr d s07\r",                  # GENCMD: runs and reports a missing input file
+        "gendef pc360\r",                                               # GENDEF
+        "ed ed1.txt\r", "i\r", "EDIT OK\r", "\x1a", "e\r",             # ED: insert a line, end
+        "scr c\r", "attach ctest\r", "scr d s04\r",                    # ATTACH (nothing to attach to)
+        "ctest l\r", "scr c\r", "abort ctest\r", "scr d s05\r",        # ABORT a running process
+        "scr c\r", "abort ctest\r", "scr d s06\r",                     # ... and again: nothing left
+        # SPOOL polls the console while it lists and quits on a pending key, so nothing may be typed
+        # until it is done: "\x01" is a 3 s pause in the autotype text
+        "scr c\r", "spool hello.txt\r", "\x01", "scr d s08\r",         # SPOOL
+        "scr c\r", "sspool\r", "scr d s03\r",                          # SSPOOL (the spooler has finished by now)
+        "scr d done\r",
+    ],
+}
+
+
+def utils_suite_files(work, have):
+    """Extra files for the utilities suite: every rebuilt utility plus the fixtures the commands work on."""
+    names = {n for n, _ in have}
+    out = []
+    u20 = os.path.join(ROOT, "build", "utils20")
+    for f in sorted(os.listdir(u20)):
+        if f.lower().endswith(".cmd") and f.upper() not in names:
+            out.append((f.upper(), open(os.path.join(u20, f), "rb").read()))
+    text = b"HELLO FROM MPM-86\r\nSECOND LINE\r\n"
+    pad = lambda b: b + b"\x1a" * (-len(b) % 128 or 128)
+    out += [("HELLO.TXT", pad(text)), ("DELE.TXT", pad(b"DELETE ME\r\n")), ("DELE2.TXT", pad(b"DELETE ME TOO\r\n")),
+            ("OLD1.TXT", pad(b"RENAME ME\r\n")), ("SETA.TXT", pad(b"ATTRIBUTES\r\n"))]
+    out.append(("PC360.DEF", pad(open(os.path.join(work, "PC360.DEF"), "rb").read())))
+    return out
 
 
 def main():
     test = "--test" in sys.argv
+    suite = "concurrency"
+    if test and sys.argv.index("--test") + 1 < len(sys.argv) and not sys.argv[sys.argv.index("--test") + 1].startswith("--"):
+        suite = sys.argv[sys.argv.index("--test") + 1]
+    if test and suite not in SUITES:
+        sys.exit("unknown test suite %r (known: %s)" % (suite, ", ".join(SUITES)))
     kernel = "20"
     if "--kernel" in sys.argv:
         kernel = sys.argv[sys.argv.index("--kernel") + 1]   # "20" rebuilt 2.0, "21" prebuilt 2.1 (D2)
     work = os.path.join(OUT, "work")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
-    text = "\r".join(TEST_LINES) + "\r" if test else ""
-    items = ["13" if c == "\r" else "'%s'" % c for c in text]
+    text = "".join(SUITES[suite]) if test else ""
+    items = [{"\r": "13", "\x1a": "26", "\x01": "1"}.get(c) or "'%s'" % c for c in text]
     auto = "autostr\tdb\t" + "".join(x + "," for x in items) + "0\r\n"
     open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
     for f in ("XIOS.A86", "LDBIOS.A86", "BOOT.A86", "PC360.DEF"):
         cpm86.crlf(os.path.join(ROOT, "xios", f), os.path.join(work, f))
     cpm86.crlf(os.path.join(ROOT, "tests", "CTEST.A86"), os.path.join(work, "CTEST.A86"))
+    cpm86.crlf(os.path.join(ROOT, "tests", "SCR.A86"), os.path.join(work, "SCR.A86"))
     s04 = os.path.join(V, "dri-src", "x", "04")
     for f in ("SYSTEM.LIB", "SYSDAT.LIB"):
         shutil.copyfile(os.path.join(s04, f), os.path.join(work, f.lower()))
@@ -52,6 +99,7 @@ def main():
         "emu2 asm86.cmd xios", "emu2 gencmd.cmd xios 8080",
         "mv xios.cmd xios.mpm",
         "emu2 asm86.cmd ctest", "emu2 gencmd.cmd ctest 8080",
+        "emu2 asm86.cmd scr", "emu2 gencmd.cmd scr 8080",
     ]
     log = cpm86.run(work, steps)
     open(os.path.join(OUT, "build.log"), "w").write(log)
@@ -106,7 +154,11 @@ def main():
         if os.path.exists(p):
             files.append((u + ".CMD", open(p, "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
-    img = os.path.join(OUT, "mpm86-pc1640-test.img" if test else "mpm86-pc1640.img")
+    files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
+    if test and suite == "utils":
+        files += utils_suite_files(work, files)
+    img = os.path.join(OUT, "mpm86-pc1640-test.img" if test and suite == "concurrency"
+                       else "mpm86-pc1640-%s.img" % suite if test else "mpm86-pc1640.img")
     used = mkfloppy.build(img, open(os.path.join(work, "boot.cmd"), "rb").read(),
                           open(os.path.join(work, "mpmldr.cmd"), "rb").read(), files)
     print("wrote", img, "blocks used", used, "of", mkfloppy.NBLOCKS)

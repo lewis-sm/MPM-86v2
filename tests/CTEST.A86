@@ -71,11 +71,21 @@ worker:
 	mov si,offset m_a
 	mov fcbp,offset fcb_a
 	cmp al,'B'
-	jne go
+	je setb
+	cmp al,'L'
+	je setl
+	jmp go
+setb:
 	mov dx,ticks_b
 	mov vpos,3*160
 	mov si,offset m_b
 	mov fcbp,offset fcb_b
+	jmp go
+setl:				;CTEST L: a long sleeper (60 s) for the ABORT test
+	mov dx,ticks_l
+	mov vpos,5*160
+	mov si,offset m_l
+	mov fcbp,offset fcb_l
 go:
 	mov ticks,dx
 	mov name_p,si
@@ -384,9 +394,11 @@ hex1:
 
 ticks_a		equ	300		;6 s at 50 Hz
 ticks_b		equ	100		;2 s
+ticks_l		equ	3000		;60 s
 
 m_a	db	'A$'
 m_b	db	'B$'
+m_l	db	'L$'
 m_start	db	' started$'
 m_done	db	' finished$'
 sp1	db	' $'
@@ -413,6 +425,8 @@ t_bend	db	' bend=',0
 fcb_a	db	0,'CTESTA  RES',0,0,0,0
 	rb	20
 fcb_b	db	0,'CTESTB  RES',0,0,0,0
+	rb	20
+fcb_l	db	0,'CTESTL  RES',0,0,0,0
 	rb	20
 fcb_r	db	0,'RESULT  TXT',0,0,0,0
 	rb	20

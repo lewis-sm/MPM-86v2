@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Unattended concurrency test on the 86Box PC1640.
+"""Unattended tests on the 86Box PC1640.
 
-Builds nothing itself: run `python tools/build_pc1640.py --kernel 21 --test` first. That image's XIOS
-types `ctest a`, `ctest b`, `ctest c` at the prompt (AUTOTYPE.LIB), so no keystrokes are injected
-and no window focus is needed. CTEST C writes RESULT.TXT (PASS/FAIL plus timings) to the floppy;
-this script boots a throwaway copy of the image in 86Box, polls the copy until RESULT.TXT appears
-(or the timeout), stops 86Box and exits 0 only on PASS.
+Build a test image first (`python tools/build_pc1640.py --kernel 20 --test [suite]`). The XIOS of that
+image types the suite's commands itself (AUTOTYPE.LIB), so no keystrokes are injected and no window
+focus is needed. Programs leave their results as files on the floppy; this script boots a throwaway
+copy of the image in 86Box, polls the copy until the suite's end marker file appears (or the
+timeout), stops 86Box, and judges the files.
 
-Usage: test86.py [--image build/pc1640/mpm86-pc1640-test.img] [--timeout 240] [--keep-open]
+  concurrency (default)  CTEST A/B/C: two processes at once; verdict in RESULT.TXT, exit 0 only on PASS
+  utils                  every rebuilt utility is run; one PASS/FAIL line each, exit 0 only if all pass
+
+Usage: test86.py [--suite concurrency|utils] [--image PATH] [--timeout S] [--keep-open]
 """
 import argparse, glob, os, re, shutil, subprocess, sys, time
 
@@ -27,53 +30,146 @@ def find_86box():
     sys.exit("86Box.exe not found; set MPM_86BOX")
 
 
-def read_file(img, name):
-    """Contents of NAME.EXT (user 0) from a CP/M-86 image of this project, or None."""
-    want = (name.split(".")[0].ljust(8) + name.split(".")[1].ljust(3)).encode()
+# ------------------------------------------------------------ reading the CP/M image
+
+def dir_entries(img, name):
+    """Directory entries (32-byte) of NAME.EXT for user 0, sorted by extent."""
+    base, _, ext = name.upper().partition(".")
+    want = base.ljust(8).encode() + ext.ljust(3).encode()
     ents = []
     for i in range(64):
         e = img[DIR_OFF + i * 32:DIR_OFF + i * 32 + 32]
-        if len(e) == 32 and e[0] == 0 and e[1:12] == want:
+        # compare without the attribute bits (bit 7 of the name/type characters)
+        if len(e) == 32 and e[0] == 0 and bytes(c & 0x7F for c in e[1:12]) == want:
             ents.append(e)
+    ents.sort(key=lambda e: e[12] + 32 * e[14])
+    return ents
+
+
+def read_file(img, name):
+    """Contents of NAME.EXT, or None if the file is not on the disk."""
+    ents = dir_entries(img, name)
     if not ents:
         return None
-    ents.sort(key=lambda e: e[12] + 32 * e[14])
     data = b""
     for e in ents:
-        recs = e[15] + 128 * (e[12] & 1) if False else e[15]
-        ext_blocks = [b for b in e[16:32] if b]
-        chunk = b"".join(img[DIR_OFF + b * BLOCK:DIR_OFF + (b + 1) * BLOCK] for b in ext_blocks)
+        recs = e[15]
+        blocks = [b for b in e[16:32] if b]
+        chunk = b"".join(img[DIR_OFF + b * BLOCK:DIR_OFF + (b + 1) * BLOCK] for b in blocks)
         data += chunk[:recs * 128] if recs < 128 else chunk
     return data
 
 
+def text_of(data):
+    return data.split(b"\x1a")[0].decode("latin1") if data is not None else None
+
+
+def screen(img, name):
+    """Text of a screen dump written by SCR D, or None."""
+    d = read_file(img, name + ".TXT")
+    return None if d is None else text_of(d)
+
+
+# ------------------------------------------------------------ the utilities suite
+
+def check_utils(img):
+    """-> list of (utility, ok, detail)"""
+    res = []
+    has = lambda n: bool(dir_entries(img, n))
+
+    def add(name, ok, detail=""):
+        res.append((name, bool(ok), detail))
+
+    def shows(dump, *needles, absent=()):
+        t = screen(img, dump)
+        if t is None:
+            return False, f"no screen dump {dump} (not reached)"
+        low = t.lower()
+        miss = [n for n in needles if n.lower() not in low]
+        extra = [n for n in absent if n.lower() in low]
+        rows = [l for l in t.split("\r\n") if l.strip()]
+        shown = " | ".join(rows[-4:])
+        if miss or extra:
+            return False, f"missing {miss} unexpected {extra}; screen: {shown}"
+        return True, ""
+
+    add("TYPE", *shows("S01", "HELLO FROM MPM-86", "SECOND LINE"))
+    add("CONSOLE", *shows("S02", "Console ="))
+    add("ERA", not has("DELE.TXT") and has("HELLO.TXT"), "DELE.TXT still on the disk" if has("DELE.TXT") else "")
+    new1 = read_file(img, "NEW1.TXT")
+    add("REN", new1 is not None and b"RENAME ME" in new1 and not has("OLD1.TXT"),
+        "NEW1.TXT missing or OLD1.TXT still there" if new1 is None or has("OLD1.TXT") else "")
+    seta = dir_entries(img, "SETA.TXT")
+    add("SET", seta and seta[0][9] & 0x80, "read-only bit not set on SETA.TXT")
+    add("ERAQ", not has("DELE2.TXT"), "DELE2.TXT still on the disk")
+    hello, copy = read_file(img, "HELLO.TXT"), read_file(img, "COPY.TXT")
+    add("PIP", copy is not None and text_of(copy) == text_of(hello), "COPY.TXT missing or different")
+    # The MP/M GENCMD reads DRI's own H86 record format (written by DRI's VAX `h86` tool); our pipeline
+    # produces plain Intel hex (OH86), which it does not convert. So it is only checked for running and
+    # reporting a missing input file.
+    add("GENCMD", *shows("S07", "CANNOT OPEN SOURCE"))
+    ref = os.path.join(ROOT, "build", "pc1640", "work", "pc360.lib")
+    lib = read_file(img, "PC360.LIB")
+    want = open(ref, "rb").read().replace(b"\r\n", b"\n") if os.path.exists(ref) else None
+    got = text_of(lib).replace("\r\n", "\n").encode("latin1").rstrip(b"\x00\x1a\n ") if lib else None
+    add("GENDEF", got is not None and want is not None and got == want.rstrip(b"\x00\x1a\n "),
+        "PC360.LIB missing or different from the reference")
+    ed = read_file(img, "ED1.TXT")
+    add("ED", ed is not None and b"EDIT OK" in ed, "ED1.TXT missing or without the inserted line")
+    add("SPOOL", *shows("S08", "Spooler Detaching From Console"))
+    add("SSPOOL", *shows("S03", "Spooler"))     # 'Spooler aborted' or 'Spooler not running' (it has finished)
+    add("ATTACH", *shows("S04", "Attach Failed"))
+    ok1, d1 = shows("S05", absent=("Abort Failed",))
+    ok2, d2 = shows("S06", "Abort Failed")
+    add("ABORT", ok1 and ok2, (d1 or d2))
+    # utilities with no visible effect pass when the suite got on to later steps
+    later = has("COPY.TXT") or not has("DELE.TXT")
+    add("DSKRESET", later, "suite stopped at or before DSKRESET")
+    add("(suite finished)", has("DONE.TXT"), "the last command never ran: some command hung the machine")
+    return res
+
+
+SUITES = {
+    "concurrency": {"image": "mpm86-pc1640-test.img", "marker": "RESULT.TXT", "timeout": 200},
+    "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
+}
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--image", default=os.path.join(ROOT, "build", "pc1640", "mpm86-pc1640-test.img"))
-    ap.add_argument("--timeout", type=int, default=240)
+    ap.add_argument("--suite", default="concurrency", choices=list(SUITES))
+    ap.add_argument("--image")
+    ap.add_argument("--timeout", type=int)
     ap.add_argument("--keep-open", action="store_true")
     a = ap.parse_args()
+    suite = SUITES[a.suite]
+    image = a.image or os.path.join(ROOT, "build", "pc1640", suite["image"])
+    timeout = a.timeout or suite["timeout"]
 
     work = os.path.join(ROOT, "build", "test86")
     shutil.rmtree(work, ignore_errors=True)
-    os.makedirs(work)
+    os.makedirs(work, exist_ok=True)
     img_path = os.path.join(work, "test.img")
-    shutil.copyfile(a.image, img_path)
+    shutil.copyfile(image, img_path)
     cfg = open(os.path.join(ROOT, "build", "86box", "86box.cfg")).read()
     cfg = re.sub(r"(?m)^fdd_01_fn\s*=.*$", "fdd_01_fn = " + img_path.replace("\\", "/"), cfg)
     open(os.path.join(work, "86box.cfg"), "w").write(cfg)
 
     proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms")])
     t0 = time.time()
-    result = None
+    img = b""
+    finished = False
     try:
-        while time.time() - t0 < a.timeout:
+        while time.time() - t0 < timeout:
             time.sleep(5)
             try:
-                result = read_file(open(img_path, "rb").read(), "RESULT.TXT")
+                img = open(img_path, "rb").read()
             except OSError:
-                result = None
-            if result:
+                continue
+            if dir_entries(img, suite["marker"]) and (a.suite != "concurrency" or read_file(img, suite["marker"])):
+                finished = True
+                time.sleep(3)           # let the last sectors land
+                img = open(img_path, "rb").read()
                 break
     finally:
         if not a.keep_open:
@@ -82,12 +178,25 @@ def main():
                 proc.wait(10)
             except subprocess.TimeoutExpired:
                 proc.kill()
-    if not result:
-        print(f"FAIL: no RESULT.TXT after {a.timeout} s")
+
+    elapsed = time.time() - t0
+    if a.suite == "concurrency":
+        result = read_file(img, "RESULT.TXT") if img else None
+        if not result:
+            print(f"FAIL: no RESULT.TXT after {timeout} s")
+            sys.exit(1)
+        text = text_of(result).strip()
+        print(f"[{elapsed:.0f} s] {text}")
+        sys.exit(0 if text.startswith("PASS") else 1)
+
+    if not img:
+        print("FAIL: could not read the disk image")
         sys.exit(1)
-    text = result.split(b"\x1a")[0].decode("ascii", "replace").strip()
-    print(f"[{time.time() - t0:.0f} s] {text}")
-    sys.exit(0 if text.startswith("PASS") else 1)
+    results = check_utils(img)
+    print(f"[{elapsed:.0f} s] {'suite finished' if finished else 'TIMED OUT after %d s' % timeout}")
+    for name, ok, detail in results:
+        print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f"  - {detail}" if not ok and detail else ""))
+    sys.exit(0 if all(ok for _, ok, _ in results) else 1)
 
 
 if __name__ == "__main__":
