@@ -11,9 +11,21 @@
 ;*
 ;*	Derived from the DRI example XIOS for the Intel
 ;*	SBC 204 (8080 model, code and data in the System
-;*	Data segment).  DRI's header grants permission to
-;*	use or abstract it in the implementation of CP/M,
-;*	MP/M or CP/NET for the 8086 or 8088.
+;*	Data segment):
+;*
+;*		 Copyright (C) 1980, 1981
+;*		 Digital Research, Inc.
+;*		 Box 579, Pacific Grove
+;*		 California, 93950
+;*
+;*	(Permission is hereby granted to use or
+;*	 abstract the following program in  the
+;*	 implementation of CP/M, MP/M or CP/NET
+;*	 for the 8086 or 8088 Microprocessor)
+;*
+;*	That notice comes from the original DRI file and
+;*	applies to the parts derived from it.  Changes
+;*	for the Amstrad PC1640 are by the project authors.
 ;*
 ;*	Hardware access is through the PC BIOS:
 ;*	  INT 10h console output, INT 16h console input

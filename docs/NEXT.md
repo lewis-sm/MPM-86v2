@@ -15,7 +15,7 @@ Floppy boot works end to end on the 86Box PC1640 (see `docs/research/pc1640-firs
 3. Matching 2.0 utilities: DONE (2026-11-25). `tools/build_utils.py` builds all 22 programs from the disk 07-09 PL/M sources with Intel PLM86 V2.7 (ED needs V3.1); the all-2.0 floppy (`--kernel 20`) runs DIR TOD SHOW STAT PIP SDIR MPMSTAT and passes the concurrency test. Still to do: try the others on 86Box (ED, ERA, REN, SET, TYPE, ABORT, ...), add ED/GENCMD/GENDEF to the floppy if wanted. 2.1 source does not appear to exist publicly (the `mpm86-21-withsource` archive was just the 2.0 source plus the 2.1 binaries; delete it).
 4. Write `tools/fetch` (download + SHA-256 for everything in `vendor/`), then make the whole flow one command.
 5. Replace debug leftovers: `heartbeat equ true` draws at row 0 cols 40-47; the loader prints status/track/record/drive hex on a read error.
-6. Licence check before the repo goes public (DRI source, 2.1 binaries, ROMs are not redistributed).
+6. Licence check: review done 2026-11-25, see `docs/research/licences.md` (result: keep the repo private; XIOS.A86 and LDBIOS.A86 are DRI-derived; ask DR-DOS Inc. whether MP/M-86 and public hosting are covered; never publish images, ROMs, Intel tools). Open: fetch the 2022 text from gaby.de, decide whether to publish.
 
 ## Gotchas worth remembering
 See the lessons list in `pc1640-first-boot.md` (CRLF for CP/M tools, A86 ignores underscores, GENDEF `dks` = blocks, 0-based records, private BIOS stack, `emu2 -s` hangs GENSYS so keys go on stdin).
