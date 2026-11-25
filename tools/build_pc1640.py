@@ -18,10 +18,23 @@ UTILS = ["DIR", "TYPE", "STAT", "SDIR", "ERA", "PIP", "TOD", "SET", "ABORT", "SH
 
 
 # --test [suite]: the XIOS feeds the suite's text to the console 20 s after the timer starts (see
-# AUTOTYPE.LIB). "\r" is Enter, "\x1a" is ^Z. tools/test86.py --suite <name> checks the result.
+# AUTOTYPE.LIB). "\r" is Enter, "\x1a" is ^Z, "\x01" a 3 s pause, "\x02" + digit: the text that
+# follows is typed on that console, "\x03" + digit: show that console on the screen.
+# tools/test86.py --suite <name> checks the result.
 SUITES = {
     "concurrency": ["ctest a\r", "ctest b\r", "ctest c\r"],
     # one block per utility: clear the screen, run it, dump the screen to a file (scr d NAME)
+    # screen switch only (look at the 86Box window: console 1 is shown from 20 s to about 40 s)
+    "switch": ["\x031", "\x01\x01\x01\x01\x01\x01\x01", "\x030"],
+    # console 0 is kept busy by SCR S (15 s, console attached) while console 1 runs commands
+    "consoles": [
+        "\x020", "scr c\r", "scr s\r", "\x01",
+        "\x021", "user 0\r", "scr c\r", "type hello.txt\r", "scr d c1a\r",   # console 1 starts in user area 1
+        "\x01\x01\x01\x01\x01\x01",
+        "\x020", "scr d c0a\r",
+        "\x021", "scr d c1b\r",
+        "\x020", "scr d p1 1\r", "scr d done\r",     # p1: console 1's page, dumped from console 0
+    ],
     "utils": [
         "scr c\r", "type hello.txt\r", "scr d s01\r",                   # TYPE
         "scr c\r", "console\r", "scr d s02\r",                         # CONSOLE
@@ -73,7 +86,7 @@ def main():
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     text = "".join(SUITES[suite]) if test else ""
-    items = [{"\r": "13", "\x1a": "26", "\x01": "1"}.get(c) or "'%s'" % c for c in text]
+    items = [{"\r": "13", "\x1a": "26", "\x01": "1", "\x02": "2", "\x03": "3"}.get(c) or "'%s'" % c for c in text]
     auto = "autostr\tdb\t" + "".join(x + "," for x in items) + "0\r\n"
     open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
     for f in ("XIOS.A86", "LDBIOS.A86", "BOOT.A86", "PC360.DEF"):
@@ -123,7 +136,7 @@ def main():
     shutil.copyfile(os.path.join(V, "mpm86-21", "D2", "GENSYS.CMD"), os.path.join(mods, "GENSYS.CMD"))
     mpmsys = os.path.join(OUT, "MPM.SYS")
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gensys.py"), "--modules", mods,
-                        "--rsps", rsps, "--start", "1008", "--consoles", "1", "--printers", "1",
+                        "--rsps", rsps, "--start", "1008", "--consoles", "2", "--printers", "1",
                         "--ticks", "32", "--sysdrive", "A", "--tmpdrive", "A", "--partition", "2000:1000", "--partition", "3000:1000", "--partition", "4000:1000", "--partition", "5000:1000", "--partition", "6000:1000", "--partition", "7000:1000", "--partition", "8000:1000", "--partition", "9000:1000", "--out", mpmsys],
                        capture_output=True, text=True)
     open(os.path.join(OUT, "gensys.log"), "w").write(r.stdout + r.stderr)
@@ -139,7 +152,7 @@ def main():
         files.append((u + ".CMD", open(p, "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
-    if test and suite == "utils":
+    if test and suite in ("utils", "consoles"):
         files += utils_suite_files(work, files)
     img = os.path.join(OUT, "mpm86-pc1640-test.img" if test and suite == "concurrency"
                        else "mpm86-pc1640-%s.img" % suite if test else "mpm86-pc1640.img")

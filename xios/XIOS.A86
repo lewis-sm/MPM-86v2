@@ -62,8 +62,13 @@ include system.lib
 cr		equ	0dh
 lf		equ	0ah
 
-nconsoles	equ	1
+nconsoles	equ	2		;1..8 (video pages 0..7; switch keys Alt-F1..Alt-F8)
 nlists		equ	1
+
+vidseg		equ	0b800h		;text page 0; page n is at vidseg + n*100h
+crtc		equ	03d4h		;6845/EGA CRT controller index port
+kbstart		equ	01eh		;BIOS keyboard ring buffer (offsets in segment 40h)
+kbend		equ	03eh
 
 max_retries	equ	3		;INT 13h retries
 
@@ -93,9 +98,9 @@ tick_flag   equ	1
 sec_flag    equ	2
 
 	;device # assignments for POLL DEV
-c0indev	    equ	00h	;console 0 input device
-c0outdev    equ	01h	;console 0 output device
-l0outdev    equ 02h	;list 0 output device
+		;poll devices: console n input = 2n, console n output = 2n+1,
+		;then the list devices
+l0outdev    equ 2*nconsoles	;list 0 output device
 
 ;
 ;	system data area must preceed code
@@ -161,6 +166,7 @@ zero		dw	0
 bios_ss		dw	0	;caller stack during a BIOS call
 bios_sp		dw	0
 old8		rw	2	;BIOS INT 8 vector (offset,segment)
+old9		rw	2	;BIOS INT 9 (keyboard) vector
 nodisp		db	0	;nonzero: tick must not dispatch
 bios_div	db	bios_ratio
 
@@ -182,7 +188,6 @@ tickint:
 	push bp ! push si ! push di ! push es
 	mov ds,ax
 	inc tickw			;free-running tick count (for the autotype delay)
-
 
 		; chain to the BIOS timer handler every 3rd tick
 		; (it sends its own EOI); otherwise EOI here
@@ -304,7 +309,17 @@ bios16get:	; console input through INT 16h (a key is waiting)
 
 	push bx ! push cx ! push dx ! push si ! push di ! push bp ! push es
 	pushf ! cli
-	mov bios_ss,ss
+		;the switch-key scan (tick) may have taken the key since the
+		;caller polled: INT 16h with nothing waiting would hang
+	push es ! mov ax,40h ! mov es,ax
+	mov bx,1ah
+	mov ax,es:[bx]
+	cmp ax,es:2[bx]
+	pop es
+	jne b16_go
+	xor ax,ax			;nothing there: AL = 0 (callers retry)
+	jmps b16_out
+b16_go:	mov bios_ss,ss
 	mov bios_sp,sp
 	mov bx,cs ! mov ss,bx
 	mov sp,offset biostack
@@ -313,6 +328,7 @@ bios16get:	; console input through INT 16h (a key is waiting)
 	cli
 	mov ss,bios_ss
 	mov sp,bios_sp
+b16_out:
 	popf
 	pop es ! pop bp ! pop di ! pop si ! pop dx ! pop cx ! pop bx
 	ret
@@ -406,6 +422,11 @@ buf_ok:	mov secbuf,bx
 	mov ax,es:2[bx] ! mov old8+2,ax
 	mov ax,offset tickint ! mov es:[bx],ax
 	mov es:2[bx],cs
+	mov bx,24h		;INT 09h (keyboard): console switch keys
+	mov ax,es:[bx] ! mov old9,ax
+	mov ax,es:2[bx] ! mov old9+2,ax
+	mov ax,offset kbdint ! mov es:[bx],ax
+	mov es:2[bx],cs
 	pop es
 	mov tick_count,ticks_per_sec
 	mov al,036h ! out 43h,al	;PIT ch.0 mode 3
@@ -417,6 +438,12 @@ buf_ok:	mov secbuf,bx
 	mov stoppoll,false
 
 	call bios10cls
+	mov bx,0
+init_pg:	call clrpage
+	inc bx
+	cmp bx,nconsoles
+	jb init_pg
+	call hwcursor
 	mov bx,offset signon
 	call pmsg
 
@@ -454,21 +481,28 @@ supif:		; Supervisor Interface
 ;*****************************************************
 
 ;=====
-const_poll:	; poll device 0: a reader is waiting for input, so
+const_pollx:	; DL = console: a reader is waiting for input, so
 		; autotype text (test builds) counts as a key here...
 	call autoready
 	or al,al
 	jnz const_ret
+	jmps const_dl
 const:	    ; Function 0:  Console Status (also poll device 0)
 ;=====
 ;	...but not in the plain status call: programs such as TYPE and
 ;	PIP poll it and abort on any pending key, which typed-ahead
 ;	test commands would otherwise trigger.
+;	input:	CL = console
 ;	output:	AL = 0ffh if a key is waiting, else 0
-;	Reads the BIOS keyboard buffer pointers directly
-;	(0040:001A head, 0040:001C tail), so no BIOS call
-;	is needed in the poll path.
+;	Keys go to the visible console only. Reads the BIOS keyboard
+;	buffer pointers directly (0040:001A head, 0040:001C tail),
+;	so no BIOS call is needed in the poll path.
 
+	mov dl,cl
+const_dl:			;DL = console
+	mov al,0
+	cmp dl,active
+	jne const_ret
 	push es
 	mov ax,40h ! mov es,ax
 	mov bx,1ah
@@ -482,41 +516,52 @@ const_ret:
 	ret
 
 ;=====
-autoready:	; AL = 0ffh if autotype text is available now.
-		; A 01h byte in the text is a pause (3 s): it is used up here.
+autoready:	; DL = console. AL = 0ffh if autotype text for it is available now.
+		; Control bytes in the text are used up here:
+		;   01h = pause 3 s, 02h n = following text is for console n,
+		;   03h n = switch the screen to console n.
 	mov al,0
 	cmp tickw,autodelay
 	jb ar_ret
 	mov ax,tickw
 	cmp ax,autowait
 	jb ar_none
+ar_loop:
 	mov bx,autoptr
-	cmp byte ptr [bx],1
-	jne ar_text
+	mov al,[bx]
+	cmp al,1 ! je ar_pause
+	cmp al,2 ! je ar_tgt
+	cmp al,3 ! je ar_sw
+	cmp al,0 ! je ar_none
+	cmp dl,autotgt ! jne ar_none
+	mov al,0ffh
+	ret
+ar_pause:
 	inc autoptr
 	mov ax,tickw
 	add ax,3*ticks_per_sec
 	mov autowait,ax
 	jmps ar_none
-ar_text:
-	cmp byte ptr [bx],0
-	je ar_none
-	mov al,0ffh
-	ret
+ar_tgt:	mov al,1[bx]
+	sub al,'0'
+	mov autotgt,al
+	add autoptr,2
+	jmps ar_loop
+ar_sw:	mov al,1[bx]
+	sub al,'0'
+	add autoptr,2
+	call switchcons
+	jmps ar_loop
 ar_none:
 	mov al,0
 ar_ret:	ret
 
-autoget:	; AL = next autotype character, CF set; CF clear if none
-	cmp tickw,autodelay
-	jb ag_no
-	mov ax,tickw
-	cmp ax,autowait
-	jb ag_no
+autoget:	; DL = console. AL = next autotype character, CF set; CF clear if none
+	call autoready
+	or al,al
+	jz ag_no
 	mov bx,autoptr
 	mov al,[bx]
-	cmp al,1
-	jbe ag_no			;end of text or a pause (autoready handles it)
 	inc autoptr
 	stc
 	ret
@@ -535,11 +580,16 @@ conin:	    ; Function 1:  Console Input
 ;	input:	CL = console device number
 ;	output:	AL = character
 
+	mov dl,cl ! mov dh,0
 conin_wait:
-	mov bx,c0indev
+	mov bx,dx ! shl bx,1	;poll device = 2 * console
+	push dx
 	call rtm_poll		;wait until a key is waiting
+	pop dx
 	call autoget		;autotype text first
 	jc conin_got
+	cmp dl,active		;only the visible console reads the keyboard
+	jne conin_wait
 	call bios16get
 	cmp al,0		;ignore extended keys
 	je conin_wait
@@ -551,15 +601,129 @@ conout:	    ; Function 2:  Console Output
 ;======
 ;	input:	CL = character
 ;		DL = console device #
+;	Writes straight into the console's own text page (video segment
+;	vidseg + 100h * console) and keeps its own cursor, so a hidden
+;	console keeps its screen. Handles CR LF BS TAB FF; BEL is ignored.
 
-	mov al,cl
-	cmp al,0ch		; form feed clears the screen
-	jne conout1
-	call bios10cls
+	push ax ! push bx ! push cx ! push dx ! push si ! push di ! push es
+	pushf
+	mov dh,cl			;DH = character
+	mov bl,dl ! mov bh,0
+	cmp bx,nconsoles ! jb co_ok
+	mov bx,0			;(init may not know its console yet)
+co_ok:	mov si,bx
+	mov ax,bx ! mov cl,8 ! shl ax,cl ! add ax,vidseg ! mov es,ax
+	shl si,1			;SI = word index of this console
+	mov ax,cur[si]			;AX = cursor cell (0..1999)
+	cmp dh,0dh ! je co_cr
+	cmp dh,0ah ! je co_lf
+	cmp dh,08h ! je co_bs
+	cmp dh,09h ! je co_tab
+	cmp dh,07h ! je co_store
+	cmp dh,0ch ! je co_form
+	mov di,ax ! shl di,1
+	mov al,dh ! mov ah,07h
+	mov es:[di],ax
+	mov ax,cur[si] ! inc ax
+	cmp ax,2000 ! jb co_store
+	call scroll ! mov ax,1920 ! jmps co_store
+co_cr:	mov cx,80 ! xor dx,dx ! div cx	;AX = row
+	mul cx				;AX = first cell of the row
+	jmps co_store
+co_lf:	add ax,80
+	cmp ax,2000 ! jb co_store
+	call scroll ! sub ax,80 ! jmps co_store
+co_bs:	mov di,ax
+	mov cx,80 ! xor dx,dx ! div cx	;DX = column
+	mov ax,di
+	or dx,dx ! jz co_store
+	dec ax ! jmps co_store
+co_tab:	mov di,ax
+	mov cx,80 ! xor dx,dx ! div cx
+	mov ax,di
+	and dx,7 ! mov cx,8 ! sub cx,dx ! add ax,cx
+	cmp ax,2000 ! jb co_store
+	call scroll ! mov ax,1920 ! jmps co_store
+co_form:	mov bx,si ! shr bx,1 ! call clrpage
+	xor ax,ax
+co_store:
+	mov cur[si],ax
+	mov bx,si ! shr bx,1
+	cmp bl,active ! jne co_end
+	call hwcursor
+co_end:	popf
+	pop es ! pop di ! pop si ! pop dx ! pop cx ! pop bx ! pop ax
 	ret
-conout1:
-	call bios10out
+
+scroll:		; scroll the page at ES up one row, blank the last row
+	push ax ! push cx ! push si ! push di ! push ds
+	mov ax,es ! mov ds,ax
+	mov si,160 ! xor di,di ! mov cx,1920
+	cld ! rep movsw
+	pop ds
+	mov ax,0720h ! mov cx,80
+	rep stosw
+	pop di ! pop si ! pop cx ! pop ax
 	ret
+
+clrpage:	; BX = console: blank its page and home its cursor
+	push ax ! push cx ! push di ! push es
+	mov ax,bx ! mov cl,8 ! shl ax,cl ! add ax,vidseg ! mov es,ax
+	xor di,di ! mov cx,2000 ! mov ax,0720h
+	cld ! rep stosw
+	shl bx,1 ! mov cur[bx],0 ! shr bx,1
+	pop es ! pop di ! pop cx ! pop ax
+	ret
+
+hwcursor:	; show console 'active': display start = its page, cursor at its cursor
+	pushf ! cli
+	push ax ! push bx ! push cx ! push dx
+	mov bl,active ! mov bh,0
+	mov ax,bx
+	mov cl,11 ! shl ax,cl		;AX = page start (cells)
+	shl bx,1
+	mov cx,ax			;CX = start address
+	add ax,cur[bx]
+	mov bx,ax			;BX = cursor address
+	mov dx,crtc
+	mov al,0ch ! out dx,al ! inc dx ! mov al,ch ! out dx,al ! dec dx
+	mov al,0dh ! out dx,al ! inc dx ! mov al,cl ! out dx,al ! dec dx
+	mov al,0eh ! out dx,al ! inc dx ! mov al,bh ! out dx,al ! dec dx
+	mov al,0fh ! out dx,al ! inc dx ! mov al,bl ! out dx,al
+	pop dx ! pop cx ! pop bx ! pop ax
+	popf
+	ret
+
+switchcons:	; AL = console to show (ignored if there is no such console)
+	cmp al,nconsoles ! jae sw_ret
+	mov active,al
+	call hwcursor
+sw_ret:	ret
+
+kbdint:		; keyboard interrupt (INT 09h): the BIOS handler first; then, if the key
+		; it just stored is Alt-F1..Alt-F8 (BIOS code AL = 0, AH = 68h..6Fh), take it
+		; back out of the buffer and show that console
+	pushf
+	callf cs:dword ptr old9
+	push ax ! push bx ! push di ! push ds ! push es
+	mov ax,cs ! mov ds,ax
+	mov ax,40h ! mov es,ax
+	mov di,1ah
+	mov ax,es:[di]			;head
+	mov bx,es:2[di]			;tail: next free slot
+	cmp ax,bx ! je ks_ret		;buffer empty
+	sub bx,2			;the key stored last
+	cmp bx,kbstart ! jae ks_k
+	mov bx,kbend-2
+ks_k:	mov ax,es:[bx]
+	cmp al,0 ! jne ks_ret
+	sub ah,68h ! jb ks_ret
+	cmp ah,nconsoles ! jae ks_ret
+	mov es:2[di],bx			;drop the key (tail back by one)
+	mov al,ah
+	call switchcons
+ks_ret:	pop es ! pop ds ! pop di ! pop bx ! pop ax
+	iret
 
 ;=====
 plist:	    ; Function 3: List Output (no printer; data discarded)
@@ -839,8 +1003,12 @@ pllret:	ret
 polldev:    ; Function 17:  Poll Device
 ;=======
 	mov bh,0 ! mov bl,cl
-	shl bx,1
-	jmp polltbl[bx]
+	cmp bl,2*nconsoles ! jb pd_con
+pd_ready:				;list devices: always ready
+	jmp outready
+pd_con:	test bl,1 ! jnz pd_ready		;console output: always ready
+	mov dl,bl ! shr dl,1			;console input device 2n: console n
+	jmp const_pollx
 
 ;=======
 strtclk:    ; Function 18:  Start Clock
@@ -922,10 +1090,6 @@ functab	dw	const		; 0-console status
 	dw	flushbuf	;24-flush buffer
 
 ;-----------------------------------------------------
-polltbl		dw	const_poll	;00-con 0 in
-		dw	outready	;01-con 0 out
-		dw	outready	;02-list 0 out
-
 signon	db	cr,lf
 	db	'MP/M-86 V2.0 for Amstrad PC1640',cr,lf,0
 
@@ -972,6 +1136,8 @@ secarea	rs 1024
 ;*****************************************************
 ;*	SUP/RTM DATA AREA
 ;*****************************************************
+active		db	0		;console shown on the screen (and reading the keyboard)
+cur		dw	0,0		;cursor cell of each console (nconsoles words)
 stoppoll	dw	false	;disallows poll_device
 				;for internal printing
 				;of strings when true
@@ -984,6 +1150,7 @@ tick_count	db	ticks_per_sec
 ;	Autotype (test builds): AUTOTYPE.LIB defines autostr, text that is fed
 ;	to the console as if typed, once tickw reaches autodelay.
 tickw		dw	0
+autotgt		db	0		;console the autotype text is for
 autowait	dw	0		;no autotype before this tick count
 autoptr		dw	offset autostr
 

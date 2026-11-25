@@ -1,5 +1,5 @@
 # Type text into the running 86Box window using hardware scancodes.
-# emukey.ps1 "dir@"   ('@' is sent as Enter; PowerShell/bash quoting makes CR awkward)
+# emukey.ps1 "dir@"   ('~2' = Alt+F2: switch to console 1; '@' is sent as Enter; PowerShell/bash quoting makes CR awkward)
 param([string]$Text, [int]$DelayMs = 60)
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -26,7 +26,16 @@ function Press([byte]$vk, [int]$ms) {
   [K]::keybd_event($vk, $sc, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds $ms
   [K]::keybd_event($vk, $sc, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds $ms
 }
-foreach ($ch in $Text.ToCharArray()) {
+$chars = $Text.ToCharArray()
+for ($i = 0; $i -lt $chars.Length; $i++) {
+  $ch = $chars[$i]
+  if ($ch -eq "~" -and $i + 1 -lt $chars.Length) {   # ~n = Alt+Fn (switch console)
+    $i++; $f = [byte](0x6F + [int][string]$chars[$i])
+    [K]::keybd_event(0x12, 0x38, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds $DelayMs
+    Press $f $DelayMs
+    [K]::keybd_event(0x12, 0x38, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds $DelayMs
+    continue
+  }
   if ($ch -eq '@') { Press 0x0D $DelayMs; continue }
   $v = [K]::VkKeyScan($ch); $vk = [byte]($v -band 0xFF); $shift = (($v -shr 8) -band 1) -ne 0
   if ($shift) { [K]::keybd_event(0x10, 0x2A, 0, [IntPtr]::Zero) }

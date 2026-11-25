@@ -9,6 +9,7 @@ timeout), stops 86Box, and judges the files.
 
   concurrency (default)  CTEST A/B/C: two processes at once; verdict in RESULT.TXT, exit 0 only on PASS
   utils                  every rebuilt utility is run; one PASS/FAIL line each, exit 0 only if all pass
+  consoles               two consoles: console 1 works while console 0 is held; screens stay apart
 
 Usage: test86.py [--suite concurrency|utils] [--image PATH] [--timeout S] [--keep-open]
 """
@@ -129,8 +130,43 @@ def check_utils(img):
     return res
 
 
+def check_consoles(img):
+    """-> list of (check, ok, detail). Console 0 runs SCR S (15 s, console attached, writes SLEEP.TXT with the
+    timer words at start and end); meanwhile console 1 types a file and dumps its screen (c1a); later both
+    consoles dump their screens again (c0a, c1b). Every dump starts with 'TICK xxxx' (BIOS timer word)."""
+    res = []
+
+    def add(name, ok, detail=""):
+        res.append((name, bool(ok), detail))
+
+    def tick(dump):
+        t = screen(img, dump)
+        m = re.match(r"TICK ([0-9A-F]{4})", t or "")
+        return int(m.group(1), 16) if m else None
+
+    c1a, c0a, c1b = screen(img, "c1a"), screen(img, "c0a"), screen(img, "c1b")
+    sl = text_of(read_file(img, "SLEEP.TXT")) if read_file(img, "SLEEP.TXT") else None
+    m = re.match(r"S ([0-9A-F]{4}) E ([0-9A-F]{4})", sl or "")
+    add("console 1 shows TYPE output", c1a is not None and "HELLO FROM MPM-86" in c1a,
+        "no c1a dump (console 1 never ran the command)" if c1a is None else "text missing")
+    add("console 0 held by SCR S", m is not None, "SLEEP.TXT missing: SCR S did not finish")
+    if m and tick("c1a") is not None:
+        s0, s1, t = int(m.group(1), 16), int(m.group(2), 16), tick("c1a")
+        add("console 1 ran while console 0 was busy", s0 < t < s1, f"timer words: sleep {s0:04X}..{s1:04X}, c1a at {t:04X}")
+        add("SCR S really slept", s1 - s0 > 100, f"only {s1 - s0} timer words")
+    else:
+        add("console 1 ran while console 0 was busy", False, "no timing data")
+    add("console 0 screen has its own text", c0a is not None and "SLEPT" in c0a and "HELLO" not in c0a.upper(),
+        "no c0a dump" if c0a is None else "SLEPT missing or console 1 text leaked in")
+    add("console 1 screen kept its text", c1b is not None and "HELLO FROM MPM-86" in c1b and "SLEPT" not in c1b,
+        "no c1b dump" if c1b is None else "HELLO missing or console 0 text leaked in")
+    add("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran")
+    return res
+
+
 SUITES = {
     "concurrency": {"image": "mpm86-pc1640-test.img", "marker": "RESULT.TXT", "timeout": 200},
+    "consoles": {"image": "mpm86-pc1640-consoles.img", "marker": "DONE.TXT", "timeout": 400},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
 }
 
@@ -192,7 +228,7 @@ def main():
     if not img:
         print("FAIL: could not read the disk image")
         sys.exit(1)
-    results = check_utils(img)
+    results = check_consoles(img) if a.suite == "consoles" else check_utils(img)
     print(f"[{elapsed:.0f} s] {'suite finished' if finished else 'TIMED OUT after %d s' % timeout}")
     for name, ok, detail in results:
         print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f"  - {detail}" if not ok and detail else ""))

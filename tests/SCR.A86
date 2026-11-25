@@ -2,9 +2,15 @@
 
 ;*********************************************
 ;* SCR C        clear the screen (form feed) *
-;* SCR D name   write the text on the screen  *
-;*              (80x25, trailing blanks cut)  *
-;*              to NAME.TXT                   *
+;* SCR D name [n]  write the text on the screen *
+;*              of this console (80x25,       *
+;*              trailing blanks cut) to       *
+;*              NAME.TXT, after a first line  *
+;*              'TICK xxxx' (BIOS timer word) *
+;* SCR S        sleep 15 s holding the        *
+;*              console, then write the start *
+;*              and end timer words to        *
+;*              SLEEP.TXT as 'S xxxx E xxxx'  *
 ;*                                            *
 ;* Lets the host test see what a program      *
 ;* printed on the console: run the program,   *
@@ -14,6 +20,8 @@
 
 mpmint		equ	224
 c_write		equ	2
+c_getdefcon	equ	153
+f_delay		equ	141
 b_close		equ	16
 b_delete	equ	19
 b_write		equ	21
@@ -30,11 +38,16 @@ start:
 	mov ds,ax
 	mov ss,ax
 	mov sp,offset stk
-	mov bx,82h			;command tail: ' C' or ' D name'
+	mov cl,c_getdefcon		;which console are we on?
+	int mpmint
+	mov con,bl
+	mov bx,82h			;command tail: ' C', ' S' or ' D name'
 	mov al,[bx]
 	and al,0dfh
 	cmp al,'C'
 	je do_clear
+	cmp al,'S'
+	je do_sleep
 	cmp al,'D'
 	je do_dump
 	jmp finish
@@ -66,7 +79,93 @@ nmpad:	mov byte ptr [di],' '
 	inc di
 	loop nmpad
 nmdone:
+	mov si,84h			;optional console number after the name
+	mov bx,80h
+	mov bl,[bx]
+	mov bh,0
+	add bx,81h			;end of the command tail
+sc1:	cmp si,bx
+	jae scdone
+	cmp byte ptr [si],' '
+	jbe sc2
+	inc si
+	jmp sc1
+sc2:	cmp si,bx
+	jae scdone
+	cmp byte ptr [si],' '
+	jne sc3
+	inc si
+	jmp sc2
+sc3:	mov al,[si]
+	sub al,'0'
+	cmp al,8
+	jae scdone
+	mov con,al
+scdone:
 	call grab			;screen text -> outbuf, length in outlen
+	jmp writeit
+
+do_sleep:
+	call ticks
+	mov t0,ax
+	mov dx,750			;15 s
+	mov cl,f_delay
+	int mpmint
+	call ticks
+	mov t1,ax
+	mov si,offset m_slept		;tell the console
+sl1:	mov dl,[si]
+	or dl,dl
+	jz sl2
+	push si
+	mov cl,c_write
+	int mpmint
+	pop si
+	inc si
+	jmp sl1
+sl2:
+	mov di,offset fcb+1
+	mov si,offset n_sleep
+	mov cx,11
+sl3:	mov al,[si]
+	mov [di],al
+	inc si
+	inc di
+	loop sl3
+	mov di,offset outbuf
+	mov al,'S'
+	mov [di],al
+	inc di
+	mov al,' '
+	mov [di],al
+	inc di
+	mov ax,t0
+	call puthex
+	mov al,' '
+	mov [di],al
+	inc di
+	mov al,'E'
+	mov [di],al
+	inc di
+	mov al,' '
+	mov [di],al
+	inc di
+	mov ax,t1
+	call puthex
+	mov al,13
+	mov [di],al
+	inc di
+	mov al,10
+	mov [di],al
+	inc di
+	mov al,1ah
+	mov [di],al
+	inc di
+	mov ax,di
+	sub ax,offset outbuf
+	mov outlen,ax
+
+writeit:
 	mov dx,offset fcb		;replace any old file
 	mov cl,b_delete
 	int mpmint
@@ -101,11 +200,58 @@ finish:
 	int mpmint
 halt:	jmp halt
 
+ticks:				;AX = BIOS timer word (40:6C)
+	push es
+	mov ax,40h
+	mov es,ax
+	mov bx,6ch
+	mov ax,es:[bx]
+	pop es
+	ret
+
+puthex:				;AX -> 4 hex digits at DI
+	mov cx,4
+ph1:	rol ax,1
+	rol ax,1
+	rol ax,1
+	rol ax,1
+	push ax
+	and al,0fh
+	add al,'0'
+	cmp al,'9'
+	jbe ph2
+	add al,7
+ph2:	mov [di],al
+	inc di
+	pop ax
+	loop ph1
+	ret
+
 grab:				;copy the 25 text rows from video memory
 	push es
-	mov ax,0b800h
+	mov al,con			;this console's text page
+	mov ah,0
+	mov cl,8
+	shl ax,cl
+	add ax,0b800h
 	mov es,ax
 	mov di,offset outbuf
+	mov si,offset m_tick		;first line: 'TICK xxxx'
+gb1:	mov al,[si]
+	or al,al
+	jz gb2
+	mov [di],al
+	inc di
+	inc si
+	jmp gb1
+gb2:	call ticks
+	call puthex
+	mov al,13
+	mov [di],al
+	inc di
+	mov al,10
+	mov [di],al
+	inc di
 	mov bx,0			;video offset of the row
 	mov rows,25
 rowloop:
@@ -142,6 +288,12 @@ trimmed:
 fcb	db	0,'        TXT',0,0,0,0
 	rb	20
 recs	dw	0
+con	db	0
+t0	dw	0
+t1	dw	0
+m_tick	db	'TICK ',0
+m_slept	db	'SLEPT',13,10,0
+n_sleep	db	'SLEEP   TXT'
 rows	db	0
 outlen	dw	0
 outbuf	rb	2200
