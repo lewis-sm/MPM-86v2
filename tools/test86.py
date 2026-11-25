@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unattended tests on the 86Box PC1640.
 
-Build a test image first (`python tools/build_pc1640.py --kernel 20 --test [suite]`). The XIOS of that
+Build a test image first (`python tools/build_pc1640.py --test [suite]`). The XIOS of that
 image types the suite's commands itself (AUTOTYPE.LIB), so no keystrokes are injected and no window
 focus is needed. Programs leave their results as files on the floppy; this script boots a throwaway
 copy of the image in 86Box, polls the copy until the suite's end marker file appears (or the

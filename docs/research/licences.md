@@ -46,7 +46,7 @@ No Intel licence or statement about its old DOS-era tools was found. The cpm86-c
 - Our own work (build scripts, tests, docs, `BOOT.A86`, `tests/CTEST.A86`, tools): ours to license; nothing in it copies the sources above except as noted.
 - **`xios/XIOS.A86` and `xios/LDBIOS.A86` are derived from DRI example source that carries its own permission** in the file header: "Copyright (C) 1980, 1981 Digital Research, Inc. ... (Permission is hereby granted to use or abstract the following program in the implementation of CP/M, MP/M or CP/NET for the 8086 or 8088 Microprocessor)". An XIOS for MP/M-86 is exactly that use, so these two files rest on an explicit grant in the code itself, independent of the Caldera/Lineo wording. Both files now keep DRI's copyright line and the full permission text (restored 2026-11-25; an earlier version of our headers only paraphrased it). The same header appears in the other DRI example sources, which we do not copy. They are DRI-derived works. `xios/PC360.LIB.generated` is GENDEF output.
 - Docs quote small amounts of DRI documentation (System Guide notes) and Concurrent CP/M-86 XIOS ideas.
-- `vendor/` and `build/` are git-ignored, so no DRI binary, Intel tool, ROM or built image is committed. A built floppy image contains DRI kernel modules (and 2.1 utilities for `--kernel 21`), so published images would redistribute DRI binaries.
+- `vendor/` and `build/` are git-ignored, so no DRI binary, Intel tool, ROM or built image is committed. A built floppy image contains DRI kernel modules, so published images would redistribute DRI binaries.
 
 ## Recommendations
 1. Keep the repository private until the owner decides. The grey area is the DRI-derived XIOS/LDBIOS and any published images.

@@ -1,11 +1,10 @@
 # First boot on the PC1640 (86Box), 2026-11-23
 
-`python tools/build_stock.py` then `python tools/build_pc1640.py [--kernel 20|21]` produces `build/pc1640/mpm86-pc1640.img` (360K pure CP/M-86 floppy), which boots in 86Box (`[8086] Amstrad PC1640`, ROMs from the 86Box roms repo fetched to `vendor/86box-roms`, config `build/86box/86box.cfg`) to the MP/M-86 prompt `0A>` and runs DIR (loaded from disk as a transient process).
+`python tools/build_stock.py` then `python tools/build_pc1640.py` produces `build/pc1640/mpm86-pc1640.img` (360K pure CP/M-86 floppy), which boots in 86Box (`[8086] Amstrad PC1640`, ROMs from the 86Box roms repo fetched to `vendor/86box-roms`, config `build/86box/86box.cfg`) to the MP/M-86 prompt `0A>` and runs DIR (loaded from disk as a transient process).
 
 ## Evidence
 - Boot chain: PC1640 BIOS -> `xios/BOOT.A86` (one sector, 0000:7C00) -> MPMLDR (17 sectors, tracks 0-1, loaded at 0400:0000) -> `MPM.SYS` (code 1008, data 153F) -> our XIOS init banner -> TMP `0A>`.
-- `--kernel 20` (rebuilt DRI 2.0 modules): prompt, `dir` works. 2.1 utilities (`mpmstat`, `stat`) fail or hang against it ("Not Enough Memory" / no output): version mismatch, not investigated.
-- `--kernel 21` (prebuilt MP/M-86 2.1 modules, same XIOS): prompt, `mpmstat` works and shows Ready/Flag Waiting/Queue lists with the Tick flag, so the scheduler and the 50 Hz tick work.
+- Rebuilt DRI 2.0 modules: prompt, `dir` works. (History: 2.1 utilities failed against the 2.0 kernel and a prebuilt 2.1 kernel was used for a while; that path was removed in ticket 03, see ADR 0001.)
 
 ## What was needed beyond the plan (lessons)
 - Underscores are ignored in A86 symbols (`rd_err` collides with `rderr`).

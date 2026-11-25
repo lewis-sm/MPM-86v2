@@ -2,7 +2,8 @@
 """Build the PC1640 floppy image: boot sector + MPMLDR + MPM.SYS (our XIOS) + a few utilities.
 
 Needs: docker image mpm86-cpm86host, vendor/ fetched, and `python tools/build_stock.py` run
-first (provides the rebuilt kernel modules and TMP.RSP in build/stock).
+first (rebuilt kernel modules and TMP.RSP in build/stock) and `python tools/build_utils.py`
+(rebuilt utilities in build/utils20).
 Output: build/pc1640/mpm86-pc1640.img (360K) plus intermediate files.
 """
 import os, shutil, subprocess, sys
@@ -68,9 +69,6 @@ def main():
         suite = sys.argv[sys.argv.index("--test") + 1]
     if test and suite not in SUITES:
         sys.exit("unknown test suite %r (known: %s)" % (suite, ", ".join(SUITES)))
-    kernel = "20"
-    if "--kernel" in sys.argv:
-        kernel = sys.argv[sys.argv.index("--kernel") + 1]   # "20" rebuilt 2.0, "21" prebuilt 2.1 (D2)
     work = os.path.join(OUT, "work")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
@@ -112,25 +110,15 @@ def main():
     mods = os.path.join(OUT, "gensys-in")
     shutil.rmtree(mods, ignore_errors=True)
     os.makedirs(mods)
-    if kernel == "20":
-        for n, d in (("bdos", "01"), ("sup", "02"), ("rtm", "02"), ("mem", "02"), ("cio", "02"), ("sysdat", "02")):
-            shutil.copyfile(os.path.join(STOCK, d, n + ".mpm"), os.path.join(mods, n.upper() + ".MPM"))
-        shutil.copyfile(os.path.join(STOCK, "05", "tmp.rsp"), os.path.join(mods, "TMP.RSP"))
-        shutil.copyfile(os.path.join(STOCK, "05", "clock.rsp"), os.path.join(mods, "CLOCK.RSP"))
-        rsps = ["CLOCK", "TMP"]
-        own_rsp = os.path.join(ROOT, "build", "utils20", "mpmstat.rsp")   # rebuilt 2.0 MPMSTAT RSP (tools/build_utils.py)
-        if os.path.exists(own_rsp):
-            shutil.copyfile(own_rsp, os.path.join(mods, "MPMSTAT.RSP"))
-            rsps = ["CLOCK", "MPMSTAT", "TMP"]
-        rsps = ",".join(rsps)
-    else:
-        d2 = os.path.join(V, "mpm86-21", "D2")
-        for n in ("BDOS", "SUP", "RTM", "MEM", "CIO", "SYSDAT"):
-            shutil.copyfile(os.path.join(d2, n + ".MPM"), os.path.join(mods, n + ".MPM"))
-        for r in ("MPMSTAT.RSP", "SHELL.RSP"):
-            shutil.copyfile(os.path.join(d2, r), os.path.join(mods, r))
-        shutil.copyfile(os.path.join(STOCK, "05", "clock.rsp"), os.path.join(mods, "CLOCK.RSP"))
-        rsps = "CLOCK,MPMSTAT,SHELL"
+    for n, d in (("bdos", "01"), ("sup", "02"), ("rtm", "02"), ("mem", "02"), ("cio", "02"), ("sysdat", "02")):
+        shutil.copyfile(os.path.join(STOCK, d, n + ".mpm"), os.path.join(mods, n.upper() + ".MPM"))
+    shutil.copyfile(os.path.join(STOCK, "05", "tmp.rsp"), os.path.join(mods, "TMP.RSP"))
+    shutil.copyfile(os.path.join(STOCK, "05", "clock.rsp"), os.path.join(mods, "CLOCK.RSP"))
+    own_rsp = os.path.join(ROOT, "build", "utils20", "mpmstat.rsp")   # rebuilt MPMSTAT RSP (tools/build_utils.py)
+    if not os.path.exists(own_rsp):
+        sys.exit("build/utils20/mpmstat.rsp missing: run tools/build_utils.py first")
+    shutil.copyfile(own_rsp, os.path.join(mods, "MPMSTAT.RSP"))
+    rsps = "CLOCK,MPMSTAT,TMP"
     shutil.copyfile(os.path.join(work, "xios.mpm"), os.path.join(mods, "XIOS.MPM"))
     shutil.copyfile(os.path.join(V, "mpm86-21", "D2", "GENSYS.CMD"), os.path.join(mods, "GENSYS.CMD"))
     mpmsys = os.path.join(OUT, "MPM.SYS")
@@ -144,15 +132,11 @@ def main():
     print([l for l in r.stdout.split("\n") if "Operating System" in l])
 
     files = [("MPM.SYS", open(mpmsys, "rb").read())]
-    d1 = os.path.join(V, "mpm86-21", "D1")
     for u in UTILS:
-        p = os.path.join(d1, u + ".CMD")
-        own = os.path.join(ROOT, "build", "utils20", u.lower() + ".cmd")   # rebuilt 2.0 utilities (tools/build_utils.py)
-        if kernel == "20" and os.path.exists(own):
-            p = own
-            print("  using rebuilt 2.0", u)
-        if os.path.exists(p):
-            files.append((u + ".CMD", open(p, "rb").read()))
+        p = os.path.join(ROOT, "build", "utils20", u.lower() + ".cmd")   # rebuilt utilities (tools/build_utils.py)
+        if not os.path.exists(p):
+            sys.exit("build/utils20/%s.cmd missing: run tools/build_utils.py first" % u.lower())
+        files.append((u + ".CMD", open(p, "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
     if test and suite == "utils":
