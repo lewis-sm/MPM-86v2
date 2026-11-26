@@ -8,7 +8,7 @@ One command takes a clean checkout to passing tests (`python tools/rebuild.py`, 
 Not done: more than two consoles, printing, other machines, everything in tickets 10-24.
 
 ## Work list
-One ticket per file in `.scratch/mpm86-rebuild/issues/` (01-24). Statuses and blockers are at the top of each file: `grep -H "Status" .scratch/mpm86-rebuild/issues/*.md`. Done: 01-09 and 13 (research). Ready now: 10, 11, 12, 15, and 14 (needs the owner). 16-24 are later quality-of-life and platform work.
+One ticket per file in `.scratch/mpm86-rebuild/issues/` (01-24). Statuses and blockers are at the top of each file: `grep -H "Status" .scratch/mpm86-rebuild/issues/*.md`. Done: 01-09 and 13 (research). In progress: 20 (WordStar edits and saves, `docs/research/wordstar.md`; SuperCalc, dBASE and two programs at once remain, waiting for the owner's copies). Ready now: 10, 11, 12, 15, and 14 (needs the owner). 16-24 are later quality-of-life and platform work.
 
 ## Rebuild (needs Python 3, git, Docker Desktop running, 86Box; developed on Windows)
 1. Put the manual download in place: `vendor/Intel PLM Compiler 2.7 for DOS.7z` (WinWorld, needs a browser). `python tools/fetch.py --list` shows every vendor item and where it comes from.
@@ -21,8 +21,9 @@ Run an image by hand: `86Box.exe -P build/86box -R vendor/86box-roms` for the fl
 ## Checks and tests
 - `python tools/check.py` (about 15 s, no emulator): tools parse, test and build suites agree, floppy and HD images build. The pre-commit hook runs it (`python tools/check.py --install` once per clone). `--full` builds every suite image.
 - 86Box suites, each unattended (the XIOS types the commands itself, results are read back out of the image): `python tools/test86.py --build --suite <name>`, add `--hd` for the hard disk.
-  - floppy: `concurrency` (default, about 90 s), `consoles` (about 2 min), `utils` (every utility, about 3.5 min; GENCMD is only checked for running, ticket 15)
+  - floppy: `concurrency` (default, about 90 s), `terminal` (console control codes), `consoles` (about 2 min), `utils` (every utility, about 3.5 min; GENCMD is only checked for running, ticket 15)
   - hard disk: `hdboot`, `hdfull` (concurrency plus file writes, about 1 min), `hdpersist` (two boots, about 2 min)
+  - `wordstar` (`--hd`, not part of `rebuild.py`): run `python tools/install_wordstar.py` first, it needs the owner's WordStar archive
   - `switch` is a visual-only text for looking at the 86Box window.
 - Details of each suite and what it proves: `docs/research/pc1640-first-boot.md` (boot, floppy, HD), `docs/research/consoles.md`, `docs/research/utilities-rebuild.md`.
 

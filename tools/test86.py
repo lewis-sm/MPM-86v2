@@ -10,6 +10,8 @@ timeout), stops 86Box, and judges the files.
   concurrency (default)  CTEST A/B/C: two processes at once; verdict in RESULT.TXT, exit 0 only on PASS
   utils                  every rebuilt utility is run; one PASS/FAIL line each, exit 0 only if all pass
   consoles               two consoles: console 1 works while console 0 is held; screens stay apart
+  terminal               the console's VT52 / H19 control codes leave the expected screen
+  wordstar (--hd)        WordStar edits and saves a file (needs tools/install_wordstar.py)
 
 Usage: test86.py [--suite concurrency|utils] [--image PATH] [--timeout S] [--keep-open]
 """
@@ -282,6 +284,49 @@ def check_hdfull(img):
     return res
 
 
+# row -> text the "terminal" suite's TERM.TXT must leave on the screen (build_pc1640.py TERM)
+TERM_ROWS = {3: "     POS35", 5: "KEEP|", 7: "ROW7", 8: "ROW9", 9: "", 11: "", 12: "ROW11", 13: "ROW12",
+             14: "AxC", 16: "DOWN  c", 17: "    b", 18: "JU", 19: "REVNORM."}
+
+
+def check_terminal(img):
+    t = screen(img, "t1")
+    res = []
+    if t is None:
+        res.append(("screen dump of the terminal codes", False, "no t1 dump"))
+    else:
+        rows = [l.rstrip() for l in t.split("\r\n")][1:]        # the dump starts with its TICK line
+        for n, want in sorted(TERM_ROWS.items()):
+            got = rows[n] if n < len(rows) else None
+            res.append(("screen row %d" % n, got == want, "expected %r, got %r" % (want, got)))
+    res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
+
+
+def check_wordstar(img):
+    """-> list of (check, ok, detail): the screen while WordStar edits, and the file it saved."""
+    t = screen(img, "wsedit")
+    shown = "" if t is None else " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-600:]
+    res = [("editing screen shows the typed text", t is not None and "The quick brown fox." in t and "Second line." in t,
+            "no wsedit dump" if t is None else "screen: " + shown),
+           ("editing screen shows the status line", t is not None and "TEST.TXT" in t.split("\r\n")[1],
+            "screen: " + shown)]
+    f = read_file(img, "TEST.TXT")
+    body = text_of(f) if f is not None else None
+    # from column 12 (0-based) of line 2: up, 3 left, "1"; 2 right, "2"; 11 left, down, "3"
+    want = "The quick1 b2rown fox.\r\nXe3cond line.5\r\n"
+    res.append(("saved file shows arrows, Home, End, Del and Insert worked", body is not None and body.startswith(want),
+                "no TEST.TXT" if body is None else "expected %r, got %r" % (want, body.split("\x1a")[0][:120])))
+    # 30 new lines and "last" follow (lines 2..31, 0-based).  Page Up from the end puts "U" on line 20,
+    # Page Down returns to the last line, where "D" lands inside "last"
+    lines = body.split("\x1a")[0].split("\r\n") if body else []
+    shown = {n: l for n, l in enumerate(lines) if n > 1 and l}
+    res.append(("Page Up moved back up the file", shown.get(20) == "U", "lines with text: %s" % shown))
+    res.append(("Page Down moved forward again", shown.get(31) == "lDast" and len(lines) == 32, "lines with text: %s" % shown))
+    res.append(("(back at the prompt)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
+
+
 def check_consoles(img):
     """-> list of (check, ok, detail). Console 0 runs SCR S (15 s, console attached, writes SLEEP.TXT with the
     timer words at start and end); meanwhile console 1 types a file and dumps its screen (c1a); later both
@@ -323,6 +368,9 @@ SUITES = {
     "hdfull": {"image": "mpm86-pchd-hdfull.img", "marker": "DONE.TXT", "timeout": 400},
     # two boots: hdp1 changes files; its MPM.SYS is then replaced by hdp2's and the disk is booted again
     "hdpersist": {"image": "mpm86-pchd-hdp1.img", "image2": "mpm86-pchd-hdp2.img", "marker": "DONE.TXT", "marker2": "DONE2.TXT", "timeout": 400},
+    "terminal": {"image": "mpm86-pc1640-terminal.img", "marker": "DONE.TXT", "timeout": 300},
+    # needs the user's WordStar: python tools/install_wordstar.py
+    "wordstar": {"image": "mpm86-pchd-wordstar.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
 }
 
@@ -341,13 +389,15 @@ def main():
         tests = {"hdpersist": ["hdp1", "hdp2"], "concurrency": [""]}.get(a.suite, [a.suite])
         for t in tests:
             cmd = [sys.executable, os.path.join(ROOT, "tools", "build_pc1640.py")] + (["--hd"] if a.hd else []) + ["--test"] + ([t] if t else [])
+            if "add" in suite:
+                cmd += ["--add", os.path.join(ROOT, suite["add"])]
             if subprocess.run(cmd).returncode:
                 sys.exit("build failed")
     global TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK
     if a.hd:
         TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = 8704, 4096, 4 * 8704, 2, 512, 1, 5200
-    elif a.suite == "hdpersist":
-        sys.exit("--suite hdpersist needs --hd")
+    elif a.suite in ("hdpersist", "wordstar"):
+        sys.exit("--suite %s needs --hd" % a.suite)
     bdir = os.path.join(ROOT, "build", "pchd" if a.hd else "pc1640")
     image = a.image or os.path.join(bdir, suite["image"].replace("pc1640", "pchd") if a.hd else suite["image"])
     timeout = a.timeout or suite["timeout"]
@@ -416,7 +466,9 @@ def main():
     if not img:
         print("FAIL: could not read the disk image")
         sys.exit(1)
-    results = (check_consoles(img) if a.suite == "consoles" else check_hdboot(img) if a.suite == "hdboot" else check_hdfull(img) if a.suite == "hdfull" else check_utils(img))
+    checks = {"consoles": check_consoles, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
+              "terminal": check_terminal, "wordstar": check_wordstar}
+    results = checks[a.suite](img)
     print(f"[{elapsed:.0f} s] {'suite finished' if finished else 'TIMED OUT after %d s' % timeout}")
     for name, ok, detail in results:
         print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f"  - {detail}" if not ok and detail else ""))

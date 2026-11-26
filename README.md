@@ -18,6 +18,8 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **Several things at once.** Background programs and the system clock run while you use the prompt. An automatic test starts three programs and checks from the timestamps that they really overlapped.
 - **Two consoles.** Each has its own screen page and prompt, with Alt-F1/Alt-F2 to switch. Console 1 can work while console 0 is busy.
 - **Writes persist.** Copying, deleting and renaming files on the hard disk survive a reboot, and the host checks the disk's directory and allocation afterwards.
+- **Terminal control codes.** The console understands a VT52 / Heath H19 subset (cursor position, clear, insert and delete line, reverse video), so full-screen programs can be set up for it.
+- **WordStar.** A user-supplied copy of WordStar 3.30 for CP/M-86 can be installed for this terminal; creating, editing and saving a new file works ([notes](docs/research/wordstar.md)). WordStar is not part of this project.
 - **Unattended tests.** The test machine types its own commands (so no keystrokes need to be sent from outside), and results are read back out of the disk image after the run.
 
 ## Limitations (please read)
@@ -31,6 +33,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
   - A program that starts another program a second time can fail (error 0x20), not yet investigated.
   - The MP/M GENCMD utility cannot read the Intel hex files that this build's toolchain produces, so it is only tested for running.
   - The Alt-F1/Alt-F2 keys are recognised only when typed on the keyboard, not when sent by other means.
+  - The arrow keys, Home, End, Page Up, Page Down, Insert and Del send WordStar's commands, and only to programs that read the keyboard directly; at the command prompt they do nothing. The function keys do nothing.
 - **The build needs software this repository cannot give you.** Intel's PL/M-86 compiler, the Amstrad BIOS ROMs and some disk images are not redistributable. You download them yourself (see "Building").
 - **Licence position of the Digital Research parts is not fully settled** (see "Licences").
 - **Built disk images are not published.** They contain Digital Research and other third-party binaries, so each user builds their own.

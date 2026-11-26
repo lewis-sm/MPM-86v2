@@ -6,8 +6,9 @@ first (rebuilt kernel modules and TMP.RSP in build/stock) and `python tools/buil
 (rebuilt utilities in build/utils20).
 Output: build/pc1640/mpm86-pc1640.img (360K) plus intermediate files.
 --hd builds the 20 MB hard-disk image instead (build/pchd/mpm86-pchd.img; A: is the hard disk, B: the floppy).
+--add FOLDER also puts the folder's files on the image (user area 0).
 """
-import os, shutil, subprocess, sys
+import os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cpm86, mkfloppy, mkhd
 
@@ -22,6 +23,13 @@ UTILS = ["DIR", "TYPE", "STAT", "SDIR", "ERA", "PIP", "TOD", "SET", "ABORT", "SH
 # AUTOTYPE.LIB). "\r" is Enter, "\x1a" is ^Z, "\x01" a 3 s pause, "\x02" + digit: the text that
 # follows is typed on that console, "\x03" + digit: show that console on the screen.
 # tools/test86.py --suite <name> checks the result.
+def _keys(scans):
+    """Autotype text pressing the extended keys with these BIOS scan codes, each written as its ASCII letter
+    (H up, P down, K left, M right, G home, O end, I page up, Q page down, R insert, S delete), a 3 s pause
+    after each."""
+    return "".join("\x05" + c + "\x01" for c in scans)
+
+
 SUITES = {
     "concurrency": ["ctest a\r", "ctest b\r", "ctest c\r"],
     # one block per utility: clear the screen, run it, dump the screen to a file (scr d NAME)
@@ -46,6 +54,25 @@ SUITES = {
              "scr c\r", "type new1.txt\r", "scr d p2c\r", "era copy.txt\r", "scr d done2\r"],
     # hard-disk acceptance (ticket 06): the concurrency test, then file writes whose result the host verifies
     "hdfull": ["ctest a\r", "ctest b\r", "ctest c\r", "pip copy.txt=hello.txt\r", "pip bigcopy.dat=mpm.sys\r", "scr d done\r"],
+    # the console's terminal codes: TYPE a file full of them, dump the screen
+    "terminal": ["type term.txt\r", "scr d t1\r", "scr d done\r"],
+    # WordStar (build with --hd --add build/apps/wordstar, see tools/install_wordstar.py): console 0 edits a file,
+    # console 1 dumps console 0's screen meanwhile. \x04: WordStar polls the status before it reads.
+    "wordstar": [
+        "\x020", "\x04", "ws test.txt\r", "\x01\x01\x01\x01\x01",
+        "The quick brown fox.\r", "Second line.", "\x01\x01\x01",
+        "\x021", "user 0\r", "scr d wsedit 0\r", "\x01\x01",
+        # arrow keys (typed as BIOS extended keys); the digits show where the cursor went
+        "\x020", _keys("H"), _keys("KKK"), "1\x01", _keys("MM"), "2\x01",
+        _keys("K" * 11), _keys("P"), "3\x01",
+        # Home, "4"; End, "5"; Home, Del (removes the 4); Ins (overwrite), Home, "X", Ins
+        _keys("G"), "4\x01", _keys("O"), "5\x01", _keys("GS"), _keys("RG"), "X\x01", _keys("R"),
+        # 30 more lines, then Page Up, "U", Page Down, "D": the letters show the lines reached
+        _keys("O"), "\r" * 30, "last\x01\x01", _keys("I"), "U\x01\x01", _keys("Q"), "D\x01\x01",
+        "\x0bd", "\x01\x01\x01\x01", "x", "\x01\x01\x01",
+        # these keys at the prompt must do nothing (left would be ^S and hang the console)
+        _keys("KMQGS"), "scr d done\r",
+    ],
     "utils": [
         "scr c\r", "type hello.txt\r", "scr d s01\r",                   # TYPE
         "scr c\r", "console\r", "scr d s02\r",                         # CONSOLE
@@ -70,6 +97,22 @@ SUITES = {
 }
 
 
+def _at(row, col):
+    return b"\x1bY" + bytes([32 + row, 32 + col])
+
+
+# what the "terminal" suite types out; tools/test86.py has the screen it must leave
+TERM = (b"\x1bE"
+        + _at(3, 5) + b"POS35"
+        + _at(5, 0) + b"KEEP|ERASED" + _at(5, 5) + b"\x1bK"
+        + _at(7, 0) + b"ROW7" + _at(8, 0) + b"ROW8" + _at(9, 0) + b"ROW9" + _at(8, 2) + b"\x1bM"
+        + _at(11, 0) + b"ROW11" + _at(12, 0) + b"ROW12" + _at(11, 3) + b"\x1bL"
+        + _at(14, 0) + b"ABC" + b"\x1bD\x1bDx"
+        + _at(16, 0) + b"DOWN" + b"\x1bBb\x1bA\x1bCc"
+        + _at(18, 0) + b"JUNK" + _at(19, 0) + b"MORE" + _at(18, 2) + b"\x1bJ"
+        + _at(19, 0) + b"\x1bpREV\x1bqNORM\x1bx5\x1by5\x1bZ.")
+
+
 def utils_suite_files(work, have, defn="PC360"):
     """Extra files for the utilities suite: every rebuilt utility plus the fixtures the commands work on."""
     names = {n for n, _ in have}
@@ -82,13 +125,36 @@ def utils_suite_files(work, have, defn="PC360"):
     pad = lambda b: b + b"\x1a" * (-len(b) % 128 or 128)
     out += [("HELLO.TXT", pad(text)), ("DELE.TXT", pad(b"DELETE ME\r\n")), ("DELE2.TXT", pad(b"DELETE ME TOO\r\n")),
             ("OLD1.TXT", pad(b"RENAME ME\r\n")), ("SETA.TXT", pad(b"ATTRIBUTES\r\n"))]
+    out.append(("TERM.TXT", pad(TERM)))
     out.append((defn + ".DEF", pad(open(os.path.join(work, defn + ".DEF"), "rb").read())))
+    return out
+
+
+def local_files(folder, taken):
+    """(NAME.EXT, contents) of every file in FOLDER, to go in user area 0 of the image."""
+    out = []
+    for f in sorted(os.listdir(folder)):
+        path = os.path.join(folder, f)
+        if not os.path.isfile(path):
+            continue
+        name = f.upper()
+        if not re.fullmatch(r"[A-Z0-9$#@!%&'()\-{}~^_]{1,8}(\.[A-Z0-9$#@!%&'()\-{}~^_]{0,3})?", name):
+            sys.exit("--add: %s is not a CP/M file name (8.3)" % f)
+        if name in taken:
+            sys.exit("--add: %s is already on the image" % name)
+        taken.add(name)
+        out.append((name, open(path, "rb").read()))
     return out
 
 
 def main():
     global OUT
     hd = "--hd" in sys.argv
+    add = None
+    if "--add" in sys.argv:
+        if sys.argv.index("--add") + 1 >= len(sys.argv) or not os.path.isdir(sys.argv[sys.argv.index("--add") + 1]):
+            sys.exit("--add needs an existing folder")
+        add = sys.argv[sys.argv.index("--add") + 1]
     if hd:
         OUT = os.path.join(ROOT, "build", "pchd")
     os.makedirs(OUT, exist_ok=True)
@@ -102,7 +168,7 @@ def main():
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     text = "".join(SUITES[suite]) if test else ""
-    items = [{"\r": "13", "\x1a": "26", "\x01": "1", "\x02": "2", "\x03": "3"}.get(c) or "'%s'" % c for c in text]
+    items = [str(ord(c)) if ord(c) < 32 or c == "'" else "'%s'" % c for c in text]
     auto = "autostr\tdb\t" + "".join(x + "," for x in items) + "0\r\n"
     if test and suite.startswith("hdp"):
         # both persistence phases must produce an MPM.SYS of the same size (the host swaps it into the disk
@@ -179,8 +245,10 @@ def main():
         files.append((u + ".CMD", open(p, "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
-    if test and ((suite in ("utils", "consoles") and not hd) or suite.startswith("hdp") or suite == "hdfull"):
+    if test and ((suite in ("utils", "consoles", "terminal") and not hd) or suite.startswith("hdp") or suite == "hdfull"):
         files += utils_suite_files(work, files, defn)
+    if add:
+        files += local_files(add, {n for n, _ in files})
     tag = "pchd" if hd else "pc1640"
     img = os.path.join(OUT, "mpm86-%s-test.img" % tag if test and suite == "concurrency"
                        else "mpm86-%s-%s.img" % (tag, suite) if test else "mpm86-%s.img" % tag)

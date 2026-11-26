@@ -10,7 +10,7 @@ build/pc1640 and build/pchd are removed first, so nothing from an earlier build 
 The first failing preparation step ends the run; the tests all run. The last line is PASS or FAIL, and
 the exit status is 0 only for PASS.
 """
-import argparse, os, shutil, subprocess, sys, time
+import argparse, os, shutil, stat, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -18,7 +18,7 @@ import cpm86, test86
 
 # (suite, needs the hard disk): the first two prove "boots and runs concurrent processes" on both media
 ACCEPTANCE = [("concurrency", False), ("hdfull", True)]
-EXTRA = [("consoles", False), ("utils", False), ("hdboot", True), ("hdpersist", True)]
+EXTRA = [("consoles", False), ("terminal", False), ("utils", False), ("hdboot", True), ("hdpersist", True)]
 START = time.time()
 
 
@@ -55,6 +55,14 @@ def hand_run_configs():
             test86.write_config(vmdir, os.path.join(ROOT, "build", *image), hd)
 
 
+def remove_tree(path):
+    """rmtree that also removes read-only files (Windows refuses to delete them as they are)."""
+    for d, _, files in os.walk(path):
+        for f in files:
+            os.chmod(os.path.join(d, f), stat.S_IREAD | stat.S_IWRITE)
+    shutil.rmtree(path)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Fetch, build and test everything")
     ap.add_argument("--full", action="store_true", help="run every 86Box suite, not just the acceptance tests")
@@ -63,7 +71,7 @@ def main():
     for d in ("stock", "utils20", "pc1640", "pchd"):
         path = os.path.join(ROOT, "build", d)
         if os.path.exists(path):
-            shutil.rmtree(path)
+            remove_tree(path)
 
     steps = [
         ("fetch the vendor material", tool("fetch.py", "--required")),

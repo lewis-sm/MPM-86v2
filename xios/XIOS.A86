@@ -92,6 +92,7 @@ f_flagset   equ	133	; MPM flagset func #
 p_flag  equ     word ptr 06H	; PD flag field
 p_name	equ	byte ptr 08H	; PD Name field
 p_cns	equ	byte ptr 020H	; PD console field
+ufunc	equ	byte ptr .6	; UDA: number of the system call in progress
 pf_keep	equ	02H		; KEEP bit in p_flag
 
 tick_flag   equ	1
@@ -499,7 +500,12 @@ const:	    ; Function 0:  Console Status (also poll device 0)
 ;	so no BIOS call is needed in the poll path.
 
 	mov dl,cl
+	cmp autostat,0 ! jne const_pollx
 const_dl:			;DL = console
+	mov bl,dl ! mov bh,0
+	cmp ckpend[bx],0		;rest of a key command waiting
+	mov al,0ffh
+	jne const_ret
 	mov al,0
 	cmp dl,active
 	jne const_ret
@@ -519,19 +525,29 @@ const_ret:
 autoready:	; DL = console. AL = 0ffh if autotype text for it is available now.
 		; Control bytes in the text are used up here:
 		;   01h = pause 3 s, 02h n = following text is for console n,
-		;   03h n = switch the screen to console n.
+		;   03h n = switch the screen to console n,
+;   04h = from now on the plain status call sees the text too (programs
+;   that poll the status before they read),
+;   05h n = the extended key with scan code n is pressed (as the keyboard
+;   would store it in the BIOS buffer).
 	mov al,0
 	cmp tickw,autodelay
-	jb ar_ret
+	jae ar_on
+	    ret
+ar_on:
 	mov ax,tickw
 	cmp ax,autowait
-	jb ar_none
+	jae ar_loop
+	    mov al,0
+	    ret
 ar_loop:
 	mov bx,autoptr
 	mov al,[bx]
 	cmp al,1 ! je ar_pause
 	cmp al,2 ! je ar_tgt
 	cmp al,3 ! je ar_sw
+	cmp al,4 ! je ar_st
+	cmp al,5 ! je ar_key
 	cmp al,0 ! je ar_none
 	cmp dl,autotgt ! jne ar_none
 	mov al,0ffh
@@ -552,9 +568,30 @@ ar_sw:	mov al,1[bx]
 	add autoptr,2
 	call switchcons
 	jmps ar_loop
+ar_st:	mov autostat,1
+	inc autoptr
+	jmps ar_loop
+ar_key:	call putkey
+	add autoptr,2
+	jmps ar_loop
 ar_none:
 	mov al,0
 ar_ret:	ret
+
+putkey:		; BX -> 05h n: the key goes into the BIOS keyboard buffer
+	push es ! push di		;put extended key n in the BIOS buffer
+	mov di,40h ! mov es,di
+	mov ah,1[bx] ! mov al,0
+	pushf ! cli
+	mov di,es:word ptr .1ch		;tail
+	mov es:[di],ax
+	add di,2
+	cmp di,kbend ! jb pk1
+	    mov di,kbstart
+pk1:	mov es:word ptr .1ch,di
+	popf
+	pop di ! pop es
+	ret
 
 autoget:	; DL = console. AL = next autotype character, CF set; CF clear if none
 	call autoready
@@ -578,10 +615,16 @@ outready:   ; poll device for console/list output: always ready
 conin:	    ; Function 1:  Console Input
 ;=====
 ;	input:	CL = console device number
-;	output:	AL = character
+;	output:	AL = character (cursor-pad keys: see curskey)
 
 	mov dl,cl ! mov dh,0
 conin_wait:
+	mov si,dx			;second character of a key command?
+	mov al,ckpend[si]
+	cmp al,0 ! je conin_poll
+	    mov ckpend[si],0
+	    ret
+conin_poll:
 	mov bx,dx ! shl bx,1	;poll device = 2 * console
 	push dx
 	call rtm_poll		;wait until a key is waiting
@@ -590,11 +633,37 @@ conin_wait:
 	jc conin_got
 	cmp dl,active		;only the visible console reads the keyboard
 	jne conin_wait
-	call bios16get
-	cmp al,0		;ignore extended keys
+	call bios16get		;AL = ASCII, AH = scan code
+	call curskey
+	cmp al,0		;ignore the other extended keys
 	je conin_wait
 conin_got:
 	ret
+
+;	curskey: a cursor-pad key (AL = 0 or 0E0h, AH = its scan code, listed in
+;	curstab) becomes the WordStar command for it, but only for a program that
+;	reads the keyboard directly: a direct BIOS call (function 50) or direct
+;	console I/O (function 6).  At a line-editing prompt ^S would hold the
+;	console until ^Q and ^D would detach it, so the key is dropped there.
+;	A two-character command returns the first and leaves the second in
+;	ckpend for the console's next read.  DX = console, kept; every other key
+;	is returned unchanged.
+curskey:
+	cmp al,0 ! je ck_ext
+	cmp al,0e0h ! jne ck_ret
+ck_ext:	mov bx,offset curstab
+ck_find:
+	cmp byte ptr [bx],0 ! je ck_ret
+	cmp ah,[bx] ! je ck_hit
+	add bx,3 ! jmps ck_find
+ck_hit:	cmp es:ufunc,50 ! je ck_map	;ES = user data area: which call is it?
+	cmp es:ufunc,6 ! jne ck_drop
+ck_map:	    mov si,dx
+	    mov al,2[bx] ! mov ckpend[si],al
+	    mov al,1[bx]
+	    ret
+ck_drop: mov al,0
+ck_ret:	ret
 
 ;======
 conout:	    ; Function 2:  Console Output
@@ -603,7 +672,13 @@ conout:	    ; Function 2:  Console Output
 ;		DL = console device #
 ;	Writes straight into the console's own text page (video segment
 ;	vidseg + 100h * console) and keeps its own cursor, so a hidden
-;	console keeps its screen. Handles CR LF BS TAB FF; BEL is ignored.
+;	console keeps its screen. Handles CR LF BS TAB FF (BEL is ignored)
+;	and these VT52 / Heath H19 sequences (anything else after ESC is
+;	swallowed):  ESC A B C D cursor up down right left; ESC H home;
+;	ESC E clear and home; ESC J erase to end of screen; ESC K erase to
+;	end of line; ESC Y row col (each + 32); ESC L insert line; ESC M
+;	delete line; ESC p / q reverse video on / off; ESC x n, ESC y n
+;	(H19 modes) are swallowed with their parameter.
 
 	push ax ! push bx ! push cx ! push dx ! push si ! push di ! push es
 	pushf
@@ -615,6 +690,12 @@ co_ok:	mov si,bx
 	mov ax,bx ! mov cl,8 ! shl ax,cl ! add ax,vidseg ! mov es,ax
 	shl si,1			;SI = word index of this console
 	mov ax,cur[si]			;AX = cursor cell (0..1999)
+	cmp estate[bx],0 ! je co_plain	;inside an escape sequence?
+	jmp co_esc
+co_plain:
+	cmp dh,1bh ! jne co_ctl
+	mov estate[bx],1 ! jmp co_store
+co_ctl:
 	cmp dh,0dh ! je co_cr
 	cmp dh,0ah ! je co_lf
 	cmp dh,08h ! je co_bs
@@ -622,7 +703,7 @@ co_ok:	mov si,bx
 	cmp dh,07h ! je co_store
 	cmp dh,0ch ! je co_form
 	mov di,ax ! shl di,1
-	mov al,dh ! mov ah,07h
+	mov al,dh ! mov ah,eattr[bx]
 	mov es:[di],ax
 	mov ax,cur[si] ! inc ax
 	cmp ax,2000 ! jb co_store
@@ -653,6 +734,109 @@ co_store:
 	call hwcursor
 co_end:	popf
 	pop es ! pop di ! pop si ! pop dx ! pop cx ! pop bx ! pop ax
+	ret
+
+;	escape sequences: BX = console, DH = character, AX = cursor cell
+co_esc:	mov cl,estate[bx]
+	cmp cl,2 ! je co_row
+	cmp cl,3 ! je co_col
+	mov estate[bx],0
+	cmp cl,4 ! je co_done		;parameter of ESC x / ESC y
+	mov di,offset esctab		;the command letter
+co_find:
+	mov cl,[di]
+	cmp cl,0 ! je co_done
+	cmp cl,dh ! je co_run
+	add di,3 ! jmps co_find
+co_run:	call word ptr 1[di]		;AX = new cursor cell; BX, SI, ES kept
+co_done:
+	jmp co_store
+co_row:	sub dh,32			;ESC Y: row, then column
+	cmp dh,24 ! jbe co_rowok
+	    mov dh,24
+co_rowok:
+	mov erow[bx],dh
+	mov estate[bx],3
+	jmp co_store
+co_col:	sub dh,32
+	cmp dh,79 ! jbe co_colok
+	    mov dh,79
+co_colok:
+	mov estate[bx],0
+	mov al,erow[bx] ! mov cl,80 ! mul cl
+	mov cl,dh ! mov ch,0 ! add ax,cx
+	jmp co_store
+
+ecolumn:	; DX = column of cell AX; AX kept
+	push ax
+	mov cl,80 ! div cl		;AH = column
+	mov dl,ah ! mov dh,0
+	pop ax
+	ret
+eup:	cmp ax,80 ! jb eup1
+	    sub ax,80
+eup1:	ret
+edown:	cmp ax,1920 ! jae edown1
+	    add ax,80
+edown1:	ret
+eright:	call ecolumn
+	cmp dx,79 ! jae eright1
+	    inc ax
+eright1: ret
+eleft:	call ecolumn
+	or dx,dx ! jz eleft1
+	    dec ax
+eleft1:	ret
+ehome:	xor ax,ax
+	ret
+eclear:	call clrpage
+	xor ax,ax
+	ret
+eeos:	mov cx,2000 ! sub cx,ax
+	jmps eblank
+eeol:	call ecolumn
+	mov cx,80 ! sub cx,dx
+eblank:	; blank CX cells from cell AX
+	push ax
+	mov di,ax ! shl di,1
+	mov ax,0720h
+	cld ! rep stosw
+	pop ax
+	ret
+einsline:	; rows from the cursor's move down, blank row at the cursor
+	call ecolumn ! sub ax,dx	;AX = first cell of the row
+	push ax ! push si ! push ds
+	mov dx,ax ! shl dx,1		;DX = byte offset of the cursor row
+	mov cx,es ! mov ds,cx
+	mov si,23*160			;copy row by row, from the bottom up
+einl1:	cmp si,dx ! jb einl2
+	    push si
+	    mov di,si ! add di,160
+	    mov cx,80 ! cld ! rep movsw
+	    pop si
+	    sub si,160 ! jnc einl1
+einl2:	pop ds ! pop si ! pop ax
+	mov cx,80
+	jmps eblank
+edelline:	; rows below the cursor's move up, blank last row
+	call ecolumn ! sub ax,dx
+	push ax ! push si ! push ds
+	mov di,ax ! shl di,1
+	mov si,di ! add si,160
+	mov cx,1920 ! sub cx,ax
+	mov dx,es ! mov ds,dx
+	cld ! rep movsw
+	mov ax,0720h ! mov cx,80
+	rep stosw
+	pop ds ! pop si ! pop ax
+	ret
+epos:	mov estate[bx],2
+	ret
+emode:	mov estate[bx],4
+	ret
+erevon:	mov eattr[bx],70h
+	ret
+erevoff: mov eattr[bx],07h
 	ret
 
 scroll:		; scroll the page at ES up one row, blank the last row
@@ -1103,6 +1287,38 @@ functab	dw	const		; 0-console status
 signon	db	cr,lf
 	db	'MP/M-86 V2.0 for Amstrad PC1640',cr,lf,0
 
+;	cursor-pad keys: BIOS scan code, then the one or two characters of the
+;	WordStar command (second = 0 if there is none)
+curstab	db	48h,05h,0	;up		^E
+	db	50h,18h,0	;down		^X
+	db	4bh,13h,0	;left		^S
+	db	4dh,04h,0	;right		^D
+	db	49h,12h,0	;page up	^R
+	db	51h,03h,0	;page down	^C
+	db	47h,11h,'S'	;home		^Q S  start of line
+	db	4fh,11h,'D'	;end		^Q D  end of line
+	db	52h,16h,0	;insert		^V    insert on/off
+	db	53h,07h,0	;delete		^G    character at the cursor
+	db	0
+
+;	escape command letters and their routines; ends with 0
+esctab	db	'A' ! dw eup
+	db	'B' ! dw edown
+	db	'C' ! dw eright
+	db	'D' ! dw eleft
+	db	'H' ! dw ehome
+	db	'E' ! dw eclear
+	db	'J' ! dw eeos
+	db	'K' ! dw eeol
+	db	'L' ! dw einsline
+	db	'M' ! dw edelline
+	db	'Y' ! dw epos
+	db	'p' ! dw erevon
+	db	'q' ! dw erevoff
+	db	'x' ! dw emode
+	db	'y' ! dw emode
+	db	0
+
 int_trp	db	' Uninitialized Interrupt',cr,lf,0
 msgrd	db	cr,lf,'Disk read error',0
 msgwr	db	cr,lf,'Disk write error',0
@@ -1152,6 +1368,9 @@ secarea	rs 1024
 ;*****************************************************
 active		db	0		;console shown on the screen (and reading the keyboard)
 cur		dw	0,0		;cursor cell of each console (nconsoles words)
+estate		db	0,0,0,0,0,0,0,0	;escape sequence state of each console
+erow		db	0,0,0,0,0,0,0,0	;row of a pending ESC Y
+eattr		db	7,7,7,7,7,7,7,7	;character attribute (7 normal, 70h reverse)
 stoppoll	dw	false	;disallows poll_device
 				;for internal printing
 				;of strings when true
@@ -1166,6 +1385,8 @@ tick_count	db	ticks_per_sec
 tickw		dw	0
 autotgt		db	0		;console the autotype text is for
 autowait	dw	0		;no autotype before this tick count
+ckpend		db	0,0,0,0,0,0,0,0	;second character of a key command, per console
+autostat	db	0		;nonzero: status calls see the autotype text
 autoptr		dw	offset autostr
 
 include autotype.lib
