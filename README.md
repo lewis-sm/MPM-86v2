@@ -39,15 +39,15 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 
 You need Windows (the scripts are developed there; Linux has not been tried), Python 3, Docker, and [86Box](https://86box.net/). The Digital Research CP/M-86 tools run under the `emu2` emulator inside a small Docker image.
 
-1. `docker build -t mpm86-cpm86host tools/docker` builds the helper image.
-2. `python tools/fetch.py` downloads and checks the third-party material into `vendor/` (git-ignored). Some items need a browser download or your own copy; `python tools/fetch.py --list` shows what is missing and where to get it.
-3. `python tools/build_stock.py`, then `python tools/build_utils.py`, then `python tools/build_pc1640.py` for the floppy image (`build/pc1640/mpm86-pc1640.img`), or `python tools/build_pc1640.py --hd` for the hard-disk image (`build/pchd/mpm86-pchd.img`).
-4. Start 86Box with the configuration in `build/86box` (the test scripts write one for you). Boot takes about a minute.
+1. Download the Intel PL/M-86 compiler in a browser and save it under `vendor/`; `python tools/fetch.py --list` gives the page and the exact file name.
+2. `python tools/rebuild.py` does the rest: downloads and checks the other third-party material into `vendor/` (git-ignored), builds the helper image, rebuilds MP/M-86, builds the floppy image (`build/pc1640/mpm86-pc1640.img`) and the hard-disk image (`build/pchd/mpm86-pchd.img`), tests both in 86Box and ends with `PASS` or `FAIL` (about 4 minutes).
+3. To use an image yourself, start `86Box.exe -P build/86box -R vendor/86box-roms` (floppy) or with `-P build/86box-hd` (hard disk). Boot takes about a minute.
 
-Everything about building, testing and the remaining work is also in [`docs/NEXT.md`](docs/NEXT.md). A single command that does the whole thing from a clean checkout is planned (ticket 08).
+The individual steps and the remaining work are described in [`docs/NEXT.md`](docs/NEXT.md).
 
 ## Testing
 
+- `python tools/rebuild.py --full` rebuilds everything and runs every suite below (about 11 minutes).
 - `python tools/check.py` is the fast check (about 15 seconds, no emulator): the scripts parse, and the floppy and hard-disk images build. It runs automatically before each commit once you run `python tools/check.py --install`.
 - `python tools/test86.py --build --suite concurrency` boots the floppy image in 86Box and checks that processes overlapped. Other suites: `consoles`, `utils` (every utility is run); with `--hd`: `hdboot`, `hdfull`, `hdpersist` (boots twice and checks the changes survive).
 

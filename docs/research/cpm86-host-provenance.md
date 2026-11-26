@@ -1,7 +1,7 @@
 # CP/M-86 host: provenance and smoke test
 
 ## Tools
-- **emu2 (emu2-cpm86 fork)**: https://github.com/johnsonjh/emu2-cpm86, built in `tools/docker/Dockerfile` (Alpine 3.20, `build-base`, `git`), commit `c49b535c2a69686eb6c2006e30dbded468960198` (as cloned on 2026-11-23, recorded from the image's `/EMU2_COMMIT`). Image tag: `mpm86-cpm86host`.
+- **emu2 (emu2-cpm86 fork)**: https://github.com/johnsonjh/emu2-cpm86, built in `tools/docker/Dockerfile` (Alpine 3.20, `build-base`, `git`), commit `c49b535c2a69686eb6c2006e30dbded468960198` (as cloned on 2026-11-23, recorded from the image's `/EMU2_COMMIT`). Image tag: `mpm86-cpm86host`. The Dockerfile pins that commit.
 - **DRI tools** (`asm86.cmd`, `gencmd.cmd`, `pip.cmd`, `ddt86.cmd`, `link86`, `rasm86`) and **Intel tools** (`plm86.exe`, `asm86.exe`, `loc86.exe`, `oh86.exe`): taken from https://github.com/tsupplis/cpm86-crossdev (`src/drtools`, `src/inteltools`; MIT for the repo; DRI tools carry a DRI licence letter, see `src/drtools/LICENSE.md`). Cloned to `vendor/cpm86-crossdev` (git-ignored).
 - The crossdev project's `bin/cpm86` (cpm86.exe) is marked obsolete by its author; we use `emu2` directly.
 

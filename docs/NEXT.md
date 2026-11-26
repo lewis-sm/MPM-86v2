@@ -1,18 +1,22 @@
-# Handoff: where we stopped (2026-11-25)
+# Handoff: where we stopped (2026-11-26)
 
 ## State
 MP/M-86 2.0, rebuilt from the Digital Research source with our own PC1640 XIOS, boots to the `0A>` prompt from a 360 KB floppy image and from a 20 MB hard-disk image under 86Box, runs concurrent processes on two consoles (Alt-F1/Alt-F2), and persists file writes on the hard disk across a reboot. Every claim is backed by an unattended 86Box suite (below). `README.md` is the public description (features, limits); keep it in step with this file.
 
-Not done: the one-command clean-checkout flow (ticket 08), more than two consoles, printing, other machines, everything in tickets 10-24.
+One command takes a clean checkout to passing tests (`python tools/rebuild.py`, below).
+
+Not done: more than two consoles, printing, other machines, everything in tickets 10-24.
 
 ## Work list
-One ticket per file in `.scratch/mpm86-rebuild/issues/` (01-24). Statuses and blockers are at the top of each file: `grep -H "Status" .scratch/mpm86-rebuild/issues/*.md`. Done: 01-07, 09, and 13 (research). Ready now: 08 (critical path: one command from a clean checkout to passing tests), 10, 11, 12, 15, and 14 (needs the owner). 16-24 are later quality-of-life and platform work, mostly waiting for 08.
+One ticket per file in `.scratch/mpm86-rebuild/issues/` (01-24). Statuses and blockers are at the top of each file: `grep -H "Status" .scratch/mpm86-rebuild/issues/*.md`. Done: 01-09 and 13 (research). Ready now: 10, 11, 12, 15, and 14 (needs the owner). 16-24 are later quality-of-life and platform work.
 
-## Rebuild from the current checkout (needs Docker Desktop, Python 3, 86Box; developed on Windows)
-1. Docker image: `docker build -t mpm86-cpm86host tools/docker` (emu2-cpm86 fork).
-2. `python tools/fetch.py` fills `vendor/` (git-ignored) from the manifest `tools/vendor.json`: downloads with SHA-256 checks, the pinned cpm86-crossdev clone, and verifies/unpacks the items that need a browser or come from the project owner. `--list` shows the state, `--required` limits it to what the build needs. Manual items: `vendor/Intel PLM Compiler 2.7 for DOS.7z` (WinWorld, browser download; unpacked automatically to `vendor/plm86-27`), `docs/mpm86sg.pdf`, `cpm86-11.td0` (optional), `compupro21/compupro21.7z` (optional, reference). Optional `86box-src` (`--only 86box-src`) is the 86Box source for reference in `vendor/ref/86box`. To add a vendor file, add an entry to the manifest (see its `_comment`). `MPM_VENDOR=<dir>` points the script at another directory, handy for testing a from-scratch fetch.
-3. `python tools/build_stock.py` (rebuilds the stock 2.0 modules into `build/stock`), `python tools/build_utils.py` (rebuilds the 2.0 utilities and MPMSTAT.RSP into `build/utils20`, see `docs/research/utilities-rebuild.md`; needs `vendor/plm86-27`: `tar -xf` unpacks the 7z, the inner zip and FAT12 image need Python), then `python tools/build_pc1640.py` -> `build/pc1640/mpm86-pc1640.img` (floppy) or `python tools/build_pc1640.py --hd` -> `build/pchd/mpm86-pchd.img` (hard disk).
-4. Run by hand: `86Box.exe -P build/86box -R vendor/86box-roms` (config `build/86box/86box.cfg`; the hard-disk configuration is described in `docs/research/pc1640-first-boot.md`). Boot takes about a minute. Drive it with `tools/run86.ps1` or `tools/emukey.ps1` (`~1`/`~2` send Alt-F1/Alt-F2) and `tools/screenshot.ps1` (PrintWindow of the 86Box window only; never capture the desktop).
+## Rebuild (needs Python 3, git, Docker Desktop running, 86Box; developed on Windows)
+1. Put the manual download in place: `vendor/Intel PLM Compiler 2.7 for DOS.7z` (WinWorld, needs a browser). `python tools/fetch.py --list` shows every vendor item and where it comes from.
+2. `python tools/rebuild.py`. It fetches the rest of `vendor/`, builds the Docker image, rebuilds the stock modules and utilities, builds the floppy image (`build/pc1640/mpm86-pc1640.img`) and the hard-disk image (`build/pchd/mpm86-pchd.img`), and runs the `concurrency` and `hdfull` tests; the last line is PASS or FAIL. about 4 minutes; `--full` runs every suite, about 11 minutes. Set `MPM_86BOX` if 86Box is not found.
+
+The steps can be run one at a time (`tools/rebuild.py` lists them in order). Vendor notes: the manifest is `tools/vendor.json` (add an entry per new file, see its `_comment`); optional manual items are the project owner's documents, `cpm86-11.td0` and the CompuPro disk; `--only 86box-src` fetches the 86Box source into `vendor/ref/86box`; `MPM_VENDOR=<dir>` points `fetch.py` at another directory.
+
+Run an image by hand: `86Box.exe -P build/86box -R vendor/86box-roms` for the floppy, `-P build/86box-hd` for the hard disk (`rebuild.py` writes a config there if none exists). Boot takes about a minute. Drive it with `tools/run86.ps1` or `tools/emukey.ps1` (`~1`/`~2` send Alt-F1/Alt-F2) and `tools/screenshot.ps1` (PrintWindow of the 86Box window only; never capture the desktop).
 
 ## Checks and tests
 - `python tools/check.py` (about 15 s, no emulator): tools parse, test and build suites agree, floppy and HD images build. The pre-commit hook runs it (`python tools/check.py --install` once per clone). `--full` builds every suite image.

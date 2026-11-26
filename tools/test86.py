@@ -33,6 +33,51 @@ def find_86box():
     sys.exit("86Box.exe not found; set MPM_86BOX")
 
 
+# ------------------------------------------------------------ the emulated machine
+
+CONFIG = """[General]
+confirm_exit = 0
+vid_renderer = qt_software
+
+[Machine]
+cpu_family = 8086
+cpu_multi = 1
+cpu_speed = 7159092
+cpu_use_dynarec = 0
+machine = pc1640
+mem_size = 640
+
+[Video]
+gfxcard = internal
+
+[Floppy and CD-ROM drives]
+fdd_01_check_bpb = 0
+{floppy}fdd_02_type = none
+
+[Input devices]
+keyboard_type = keyboard_pc_xt
+mouse_type = none
+"""
+HD_CONFIG = """
+[Storage controllers]
+hdc = st506_xt_wd1002a_wx1
+
+[Hard disks]
+hdd_01_parameters = 17, 4, 615, 0, mfm
+hdd_01_mfm_channel = 0
+hdd_01_fn = {image}
+"""
+
+
+def write_config(vmdir, image, hd):
+    """Write VMDIR/86box.cfg: a PC1640 that boots IMAGE from drive A:, or (HD) from the hard disk with no floppy."""
+    os.makedirs(vmdir, exist_ok=True)
+    image = os.path.abspath(image).replace("\\", "/")
+    floppy = "" if hd else f"fdd_01_fn = {image}\n"
+    text = CONFIG.format(floppy=floppy) + (HD_CONFIG.format(image=image) if hd else "")
+    open(os.path.join(vmdir, "86box.cfg"), "w").write(text)
+
+
 # ------------------------------------------------------------ reading the CP/M image
 
 def dir_entries(img, name):
@@ -315,14 +360,7 @@ def main():
         os.makedirs(work, exist_ok=True)
         img_path = os.path.join(work, "test.img")
         shutil.copyfile(image, img_path)
-        cfg = open(os.path.join(ROOT, "build", "86box", "86box.cfg")).read()
-        if a.hd:      # no floppy; the hard disk is on a WD1002A controller
-            cfg = re.sub(r"(?m)^fdd_01_fn\s*=.*\n", "", cfg)
-            cfg += ("\n[Storage controllers]\nhdc = st506_xt_wd1002a_wx1\n\n[Hard disks]\n"
-                    "hdd_01_parameters = 17, 4, 615, 0, mfm\nhdd_01_mfm_channel = 0\nhdd_01_fn = " + img_path.replace("\\", "/") + "\n")
-        else:
-            cfg = re.sub(r"(?m)^fdd_01_fn\s*=.*$", "fdd_01_fn = " + img_path.replace("\\", "/"), cfg)
-        open(os.path.join(work, "86box.cfg"), "w").write(cfg)
+        write_config(work, img_path, a.hd)
 
         proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms")])
         t0 = time.time()

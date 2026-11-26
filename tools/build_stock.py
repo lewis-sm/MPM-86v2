@@ -5,7 +5,7 @@ under emu2 (Docker image mpm86-cpm86host), and compare each output with the ship
 Usage: build_stock.py [--out build/stock] [--disk 01 02 04 05]
 Replaces DRI's MKALL.SUB (the vax/xref86 listing steps are dropped).
 """
-import argparse, filecmp, os, shutil, subprocess, sys, tempfile
+import argparse, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "vendor", "dri-src", "x")
@@ -39,6 +39,25 @@ DISKS = {
 
 # kernel modules include files that live on other source disks (disk 03 holds the shared ones)
 EXTRA = {"02": ["03"]}
+
+
+# The only differences from the shipped files that still count as success (docs/research/cpm86-host-provenance.md).
+# The disk 02 .MPM files in the archive are truncated stubs: only their 128-byte CMD header can be compared.
+STUBS = {"sup.mpm", "rtm.mpm", "mem.mpm", "cio.mpm", "sysdat.mpm"}
+# offset: (our byte, shipped byte); the shipped file has CP/M filler in uninitialised padding
+PADDING = {"mpmldr.cmd": {0xF8B: (0x00, 0xE5)}}
+
+
+def verdict(name, built, shipped):
+    """-> (ok, description) for the bytes of one rebuilt file against the shipped one."""
+    if built == shipped:
+        return True, "identical to shipped"
+    if name in STUBS and len(built) > len(shipped) and built[:128] == shipped[:128]:
+        return True, "same header as the shipped stub (no complete 2.0 reference)"
+    diff = {i: (x, y) for i, (x, y) in enumerate(zip(built, shipped)) if x != y}
+    if len(built) == len(shipped) and diff == PADDING.get(name):
+        return True, "differs only in known padding from shipped"
+    return False, f"DIFFERS ({len(built)} vs {len(shipped)} bytes, {len(diff)} differing) from shipped"
 
 
 def docker(*a, **kw):
@@ -82,12 +101,10 @@ def build(disk, outdir):
         b, s = os.path.join(dest, built), os.path.join(SRC, disk, shipped)
         if not os.path.exists(b):
             print(f"  {built}: NOT BUILT"); ok = False
-        elif filecmp.cmp(b, s, shallow=False):
-            print(f"  {built}: identical to shipped {shipped}")
         else:
-            n = sum(x != y for x, y in zip(open(b, "rb").read(), open(s, "rb").read()))
-            print(f"  {built}: DIFFERS from {shipped} ({os.path.getsize(b)} vs {os.path.getsize(s)} bytes, {n} differing)")
-            ok = False
+            good, what = verdict(built, open(b, "rb").read(), open(s, "rb").read())
+            print(f"  {built}: {what} {shipped}")
+            ok &= good
     return ok
 
 
