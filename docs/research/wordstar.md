@@ -9,7 +9,7 @@ It is the generic, uninstalled release (`WSU.CMD`, serial `WS9999XX`) with Micro
 
 ## Use it
 1. `python tools/install_wordstar.py` runs `WINSTALL.CMD` under emu2 and writes `build/apps/wordstar/` (`WS.CMD` and the overlays).
-2. `python tools/build_pc1640.py --hd --add build/apps/wordstar` puts them on the hard-disk image.
+2. `python tools/build_pc1640.py --hd` puts them on the hard-disk image (installed applications are included without being asked for).
 3. Boot it (`docs/NEXT.md`) and type `ws myfile.txt`, on either console or both. Each console keeps its documents in its own user area (console 0 in user 0, console 1 in user 1).
 4. Test: `python tools/test86.py --hd --suite wordstar --build`, and `--suite wsshare` for two copies at once.
 

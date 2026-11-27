@@ -18,7 +18,7 @@ import ast, glob, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-BUILD_INPUTS = ("xios/", "tests/", "tools/build_", "tools/mk", "tools/cpm86.py", "tools/gensys.py", "tools/check.py")
+BUILD_INPUTS = ("xios/", "tests/", "tools/build_", "tools/mk", "tools/cpm86.py", "tools/cpmimage.py", "tools/gensys.py", "tools/check.py")
 fails = []
 
 
@@ -89,6 +89,32 @@ def check_sources():
         ok("assembler sources are plain 7-bit text")
 
 
+def check_keep():
+    """A disk image built again keeps the user's files (tools/cpmimage.py)."""
+    import tempfile, cpmimage, mkfloppy, test86
+    doc = bytes(range(256)) * 150               # 38400 bytes: several directory extents
+    with tempfile.TemporaryDirectory() as tmp:
+        def image(files):
+            path = os.path.join(tmp, "x.img")
+            mkfloppy.build(path, bytes(128), bytes(128), files)
+            return bytearray(open(path, "rb").read())
+        old = image([("SYS.CMD", b"old system" * 100), ("MINE.TXT", doc)])
+        for i in range(64):                     # put the document in user area 1
+            o = mkfloppy.DIR_OFF + i * 32
+            if old[o + 1:o + 5] == b"MINE":
+                old[o] = 1
+        new = image([("SYS.CMD", b"new system" * 900), ("OTHER.CMD", b"x" * 5000)])
+        kept = cpmimage.carry_over(bytes(old), new, cpmimage.Layout(mkfloppy, 64, 1))
+    got = test86.read_file(bytes(new), "MINE.TXT", 1)
+    problems = test86.check_alloc(bytes(new))
+    if kept != [(1, "MINE.TXT")] or got is None or got[:len(doc)] != doc:
+        fail("rebuilding an image loses or changes the user's files")
+    elif problems or not test86.read_file(bytes(new), "SYS.CMD").startswith(b"new system"):
+        fail("rebuilding an image damages it: %s" % "; ".join(problems[:3]))
+    else:
+        ok("a rebuilt disk image keeps the user's files")
+
+
 def toolchain_missing():
     for p in ("vendor/dri-src/x/04/XIOS.A86", "build/stock", "build/utils20/mpmstat.rsp"):
         if not os.path.exists(os.path.join(ROOT, p)):
@@ -100,11 +126,14 @@ def builds(extra_suites):
     why = toolchain_missing()
     if why:
         return note("builds: %s is missing (run tools/fetch.py, tools/build_stock.py, tools/build_utils.py)" % why) or False
-    jobs = [([], "floppy image"), (["--hd"], "HD image"), (["--hd", "--test", "hdfull"], "HD image with the test text")]
+    # into build/check: the images in build/pc1640 and build/pchd are the user's and are not touched
+    scratch = lambda name: ["--image", os.path.join(ROOT, "build", "check", name)]
+    jobs = [(scratch("floppy.img"), "floppy image"), (["--hd"] + scratch("hd.img"), "HD image"),
+            (["--hd", "--test", "hdfull"], "HD image with the test text")]
     if extra_suites:
         import build_pc1640
-        jobs += [(["--test", s], "floppy suite %s" % s) for s in build_pc1640.SUITES if s not in ("hdp1", "hdp2", "hdfull", "hdboot", "wordstar", "wsshare", "hddrives")]
-        jobs += [(["--hd", "--test", s], "HD suite %s" % s) for s in ("hdboot", "hdp1", "hdp2", "wordstar", "wsshare", "hddrives")]
+        jobs += [(["--test", s], "floppy suite %s" % s) for s in build_pc1640.SUITES if s not in ("hdp1", "hdp2", "hdfull", "hdboot", "wordstar", "wsshare", "hddrives", "dbase")]
+        jobs += [(["--hd", "--test", s], "HD suite %s" % s) for s in ("hdboot", "hdp1", "hdp2", "wordstar", "wsshare", "hddrives", "dbase")]
     for args, what in jobs:
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build_pc1640.py")] + args, capture_output=True, text=True, cwd=ROOT)
         out = r.stdout + r.stderr
@@ -131,6 +160,7 @@ def main():
     check_python()
     check_suites()
     check_sources()
+    check_keep()
     changed = staged_files() if "--staged" in a else []
     if force or any(f.startswith(BUILD_INPUTS) for f in changed) or ("--staged" not in a):
         builds(full)

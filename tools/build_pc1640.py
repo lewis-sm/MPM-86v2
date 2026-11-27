@@ -7,17 +7,24 @@ first (rebuilt kernel modules and TMP.RSP in build/stock) and `python tools/buil
 Output: build/pc1640/mpm86-pc1640.img (360K) plus intermediate files.
 --hd builds the 20 MB hard-disk image instead (build/pchd/mpm86-pchd.img; A: and B: are the floppy drives,
 C: is the hard disk and the system drive).
---add FOLDER also puts the folder's files on the image (user area 0; see local_files for ".shared").
+Every image carries all the rebuilt utilities. The hard-disk image also gets every installed application
+(build/apps/*). --add FOLDER (may be repeated) also puts that folder's files on (user area 0; see
+local_files for ".shared").
+The default images (no --test, no --image) are yours: building again keeps the files you saved on them and
+leaves the old image as *.previous.img. --fresh starts a clean disk. --image FILE writes somewhere else,
+without keeping anything.
 """
 import os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cpm86, mkfloppy, mkhd
+import cpm86, cpmimage, mkfloppy, mkhd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V = os.path.join(ROOT, "vendor")
 OUT = os.path.join(ROOT, "build", "pc1640")
 STOCK = os.path.join(ROOT, "build", "stock")
+# on every image, first and in this order; the other rebuilt utilities follow
 UTILS = ["DIR", "TYPE", "STAT", "SDIR", "ERA", "PIP", "TOD", "SET", "ABORT", "SHOW", "MPMSTAT"]
+APPS = os.path.join(ROOT, "build", "apps")      # one folder for each installed application (tools/install_*.py)
 
 
 # --test [suite]: the XIOS feeds the suite's text to the console 20 s after the timer starts (see
@@ -96,6 +103,18 @@ SUITES = {
         "scr d ws0 0\r", "\x01\x01",
         "\x020", "\x0bd", "\x01\x01\x01\x01", "x", "\x01\x01\x01",
         "scr d done\r",
+    ],
+    # dBASE II (build with --hd --add build/apps/dbase, see tools/install_dbase.py): create a database, add two
+    # records on the full-screen form, list, index, list again; console 1 dumps console 0's screen
+    "dbase": [
+        "\x020", "dbase\r", "\x04", "\x01\x01\x01\x01", "\r", "\x01\x01",
+        "create people\r", "\x01\x01", "name,c,10\r", "\x01", "age,n,3\r", "\x01", "\r", "\x01\x01", "n", "\x01\x01",
+        "use people\r", "\x01\x01", "append\r", "\x01\x01\x01",
+        "Zoe\r", "\x01", "30\r", "\x01", "Adam\r", "\x01", "25\r", "\x01\x01", "\r", "\x01\x01",
+        "list\r", "\x01\x01", "\x021", "user 0\r", "scr d db1 0\r", "\x01\x01",
+        "\x020", "index on name to byname\r", "\x01\x01\x01", "list\r", "\x01\x01",
+        "\x021", "scr d db2 0\r", "\x01\x01",
+        "\x020", "quit\r", "\x01\x01\x01", "scr d done\r",
     ],
     "utils": [
         "scr c\r", "type hello.txt\r", "scr d s01\r",                   # TYPE
@@ -183,11 +202,15 @@ def local_files(folder, taken):
 def main():
     global OUT
     hd = "--hd" in sys.argv
-    add = None
-    if "--add" in sys.argv:
-        if sys.argv.index("--add") + 1 >= len(sys.argv) or not os.path.isdir(sys.argv[sys.argv.index("--add") + 1]):
-            sys.exit("--add needs an existing folder")
-        add = sys.argv[sys.argv.index("--add") + 1]
+    add = [sys.argv[i + 1] if i + 1 < len(sys.argv) else "" for i, x in enumerate(sys.argv) if x == "--add"]
+    if not all(os.path.isdir(d) for d in add):
+        sys.exit("--add needs an existing folder")
+    custom = None
+    if "--image" in sys.argv:
+        if sys.argv.index("--image") + 1 >= len(sys.argv):
+            sys.exit("--image needs a file name")
+        custom = os.path.abspath(sys.argv[sys.argv.index("--image") + 1])
+    fresh = "--fresh" in sys.argv
     if hd:
         OUT = os.path.join(ROOT, "build", "pchd")
     os.makedirs(OUT, exist_ok=True)
@@ -281,7 +304,9 @@ def main():
     print([l for l in r.stdout.split("\n") if "Operating System" in l])
 
     files = [("MPM.SYS", open(mpmsys, "rb").read())]
-    for u in UTILS:
+    others = sorted(f[:-4].upper() for f in os.listdir(os.path.join(ROOT, "build", "utils20"))
+                    if f.lower().endswith(".cmd") and f[:-4].upper() not in UTILS)
+    for u in UTILS + others:
         p = os.path.join(ROOT, "build", "utils20", u.lower() + ".cmd")   # rebuilt utilities (tools/build_utils.py)
         if not os.path.exists(p):
             sys.exit("build/utils20/%s.cmd missing: run tools/build_utils.py first" % u.lower())
@@ -290,16 +315,50 @@ def main():
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
     if test and ((suite in ("utils", "consoles", "terminal") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
         files += utils_suite_files(work, files, defn)
+    # the user's disk (the default image): installed applications go on the hard disk without being asked for
+    yours = not test and not custom
+    if hd and not test and os.path.isdir(APPS):
+        installed = [os.path.join(APPS, d) for d in sorted(os.listdir(APPS)) if os.path.isdir(os.path.join(APPS, d))]
+        add += [d for d in installed if os.path.abspath(d) not in map(os.path.abspath, add)]
     shared = set()
-    if add:
-        added, shared = local_files(add, {n for n, _ in files})
+    for folder in add:
+        added, more = local_files(folder, {n for n, _ in files})
         files += added
+        shared |= more
     tag = "pchd" if hd else "pc1640"
-    img = os.path.join(OUT, "mpm86-%s-test.img" % tag if test and suite == "concurrency"
-                       else "mpm86-%s-%s.img" % (tag, suite) if test else "mpm86-%s.img" % tag)
-    used = (mkhd if hd else mkfloppy).build(img, open(os.path.join(work, "boot.cmd"), "rb").read(),
-                          open(os.path.join(work, "mpmldr.cmd"), "rb").read(), files, shared)
-    print("wrote", img, "blocks used", used, "of", (mkhd if hd else mkfloppy).NBLOCKS)
+    default = os.path.join(OUT, "mpm86-%s.img" % tag)
+    suite_img = os.path.join(OUT, "mpm86-%s-%s.img" % (tag, "test" if suite == "concurrency" else suite))
+    img = custom or (suite_img if test else default)
+    os.makedirs(os.path.dirname(os.path.abspath(img)), exist_ok=True)
+    maker = mkhd if hd else mkfloppy
+    used = maker.build(img + ".new", open(os.path.join(work, "boot.cmd"), "rb").read(),
+                       open(os.path.join(work, "mpmldr.cmd"), "rb").read(), files, shared)
+    if yours:
+        keep_files(img, cpmimage.Layout(maker, 512 if hd else 64, 2 if hd else 1), fresh)
+    try:
+        os.replace(img + ".new", img)
+    except PermissionError:
+        sys.exit("cannot replace %s: close 86Box (or whatever has the image open) and build again" % img)
+    print("wrote", img, "blocks used", used, "of", maker.NBLOCKS)
+
+
+def keep_files(img, layout, fresh):
+    """Before IMG is replaced by IMG.new: save a copy of it, and carry the user's files into the new one."""
+    if not os.path.exists(img):
+        return
+    old = open(img, "rb").read()
+    shutil.copyfile(img, img[:-4] + ".previous.img")
+    if fresh:
+        print("--fresh: your files stay only on", img[:-4] + ".previous.img")
+        return
+    new = bytearray(open(img + ".new", "rb").read())
+    try:
+        kept = cpmimage.carry_over(old, new, layout)
+    except ValueError as e:
+        sys.exit("%s was left as it is: %s. Use --fresh to start a clean disk." % (img, e))
+    open(img + ".new", "wb").write(new)
+    if kept:
+        print("kept your files:", ", ".join("%d:%s" % f for f in kept))
 
 
 if __name__ == "__main__":

@@ -27,3 +27,5 @@
 2026-11-27: two copies of WordStar at once failed with "File Currently Open" on WSMSGS.OVR (owner). Fixed by giving the program files the read-only and system attributes (`.shared`); `wsshare` suite passes. The "two different programs" box still needs a second program.
 
 2026-11-27: "Disk reset denied" when a second WordStar opened a document (owner): the hard disk was classed as removable. `PCHD.DEF` marks it permanent; `wsshare` checks it.
+
+2026-11-27: dBASE II/86 2.41 installs and starts; database operations fail on the BDOS file control block checksum (works with it disabled in an experiment). Owner's decision: no change for now; recorded as ticket 26 (`docs/research/dbase.md`).

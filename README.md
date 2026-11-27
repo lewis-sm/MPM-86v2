@@ -30,6 +30,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **No printing or serial support, no graphics.** Text mode only. There is no printer output, no serial file transfer, no colour graphics.
 - **Dates.** The system has not been checked for Year 2000 and later dates.
 - **Known bugs and gaps.**
+  - Some single-user CP/M-86 programs may not work with their files: dBASE II cannot use the databases it creates, because MP/M checks open files more strictly than CP/M did (ticket 26).
   - Under 86Box with a modern keyboard, after Num Lock has been toggled a separate cursor key can type a number-pad digit. A loadable keyboard driver is planned (ticket 25).
   - A program that starts another program a second time can fail (error 0x20), not yet investigated.
   - The MP/M GENCMD utility cannot read the Intel hex files that this build's toolchain produces, so it is only tested for running.
@@ -45,6 +46,7 @@ You need Windows (the scripts are developed there; Linux has not been tried), Py
 
 1. Download the Intel PL/M-86 compiler in a browser and save it under `vendor/`; `python tools/fetch.py --list` gives the page and the exact file name.
 2. `python tools/rebuild.py` does the rest: downloads and checks the other third-party material into `vendor/` (git-ignored), builds the helper image, rebuilds MP/M-86, builds the floppy image (`build/pc1640/mpm86-pc1640.img`) and the hard-disk image (`build/pchd/mpm86-pchd.img`), tests both in 86Box and ends with `PASS` or `FAIL` (about 4 minutes).
+   The two images are your disks: they hold all the utilities (and, on the hard disk, any applications you have installed), and building again keeps the files you saved on them.
 3. To use an image yourself, start `86Box.exe -P build/86box -R vendor/86box-roms` (floppy) or with `-P build/86box-hd` (hard disk). Boot takes about a minute.
 
 The individual steps and the remaining work are described in [`docs/NEXT.md`](docs/NEXT.md).

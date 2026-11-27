@@ -6,11 +6,13 @@
 
 Needs Python 3, git, a running Docker, 86Box (set MPM_86BOX if it is not in a standard place), network
 access, and the manual download that `python tools/fetch.py --list` describes. build/stock, build/utils20,
-build/pc1640 and build/pchd are removed first, so nothing from an earlier build can pass for a new one.
+build/pc1640 and build/pchd are emptied first, so nothing from an earlier build can pass for a new one,
+except your own disk images, which are built again keeping the files you saved on them. Applications whose
+archive is in vendor/apps are installed and put on the hard-disk image.
 The first failing preparation step ends the run; the tests all run. The last line is PASS or FAIL, and
 the exit status is 0 only for PASS.
 """
-import argparse, os, shutil, stat, subprocess, sys, time
+import argparse, glob, os, shutil, stat, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -55,12 +57,20 @@ def hand_run_configs():
             test86.write_config(vmdir, os.path.join(ROOT, "build", *image), hd)
 
 
-def remove_tree(path):
-    """rmtree that also removes read-only files (Windows refuses to delete them as they are)."""
-    for d, _, files in os.walk(path):
+# (install script, the archive the user supplies)
+APPS = [("install_wordstar.py", "vendor/apps/wordstar/*.7z"), ("install_dbase.py", "vendor/apps/dbaseii/*.zip")]
+
+
+def empty_tree(path, keep=()):
+    """Remove everything in PATH (read-only files too, which Windows refuses to delete as they are), except the
+    files directly in it that are named in KEEP."""
+    for d, dirs, files in os.walk(path, topdown=False):
         for f in files:
-            os.chmod(os.path.join(d, f), stat.S_IREAD | stat.S_IWRITE)
-    shutil.rmtree(path)
+            if d != path or f not in keep:
+                os.chmod(os.path.join(d, f), stat.S_IREAD | stat.S_IWRITE)
+                os.remove(os.path.join(d, f))
+        for sub in dirs:
+            os.rmdir(os.path.join(d, sub))
 
 
 def main():
@@ -69,15 +79,17 @@ def main():
     a = ap.parse_args()
     preflight()
     for d in ("stock", "utils20", "pc1640", "pchd"):
-        path = os.path.join(ROOT, "build", d)
-        if os.path.exists(path):
-            remove_tree(path)
+        tag = "mpm86-%s" % d
+        empty_tree(os.path.join(ROOT, "build", d), (tag + ".img", tag + ".previous.img"))
+    installs = [("install " + script[8:-3], tool(script)) for script, archive in APPS
+                if glob.glob(os.path.join(ROOT, archive))]
 
     steps = [
         ("fetch the vendor material", tool("fetch.py", "--required")),
         ("build the Docker image", ["docker", "build", "-t", cpm86.IMAGE, os.path.join(ROOT, "tools", "docker")]),
         ("rebuild the stock MP/M-86 modules", tool("build_stock.py")),
         ("rebuild the utilities", tool("build_utils.py")),
+        *installs,
         ("build the floppy image", tool("build_pc1640.py")),
         ("build the hard-disk image", tool("build_pc1640.py", "--hd")),
     ]

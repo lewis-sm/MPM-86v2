@@ -14,6 +14,7 @@ timeout), stops 86Box, and judges the files.
   wordstar (--hd)        WordStar edits and saves a file (needs tools/install_wordstar.py)
   wsshare (--hd)         WordStar on both consoles at once (needs the same)
   hddrives (--hd)        drive letters: floppies A: and B:, hard disk C:
+  dbase (--hd)           dBASE II creates, lists and indexes a database (needs tools/install_dbase.py)
 
 Usage: test86.py [--suite concurrency|utils] [--image PATH] [--timeout S] [--keep-open]
 """
@@ -25,7 +26,7 @@ import mkfloppy
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRACK, BLOCK, DIR_OFF = 4608, 2048, 2 * 4608      # floppy; --hd switches to the hard-disk layout (tools/mkhd.py)
 PTR, NDIR = 1, 64                                 # bytes per block pointer, directory entries
-EXM, NBLK = 0, 175                                # extent mask (records of the upper half), blocks on the volume
+EXM, NBLK = 1, 175                                # extent mask (records of the upper half), blocks on the volume
 
 
 def find_86box():
@@ -362,6 +363,28 @@ def check_hddrives(img):
     return res
 
 
+def check_dbase(img):
+    """-> list of (check, ok, detail): dBASE II creates, fills, lists and indexes a database."""
+    res = []
+
+    def rows(name):
+        t = screen(img, name)
+        return None if t is None else [l.rstrip() for l in t.split("\r\n") if l.strip()]
+
+    for label, name, order in (("LIST shows the records as entered", "db1", ("Zoe", "Adam")),
+                               ("LIST after INDEX shows them by name", "db2", ("Adam", "Zoe"))):
+        r = rows(name)
+        at = [None, None] if r is None else [max([i for i, l in enumerate(r) if who in l], default=None) for who in order]
+        res.append((label, None not in at and at[0] < at[1],
+                    "no %s dump" % name if r is None else "screen: " + " | ".join(r)[-400:]))
+    dbf = read_file(img, "PEOPLE.DBF")
+    res.append(("database file holds both records", dbf is not None and b"Zoe" in dbf and b"Adam" in dbf,
+                "no PEOPLE.DBF" if dbf is None else "records missing"))
+    res.append(("index file written", read_file(img, "BYNAME.NDX") is not None, "no BYNAME.NDX"))
+    res.append(("(back at the prompt)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
+
+
 def check_wsshare(img):
     """-> list of (check, ok, detail): two copies of WordStar at once, one per console."""
     t = screen(img, "ws0")
@@ -428,6 +451,7 @@ SUITES = {
     "wordstar": {"image": "mpm86-pchd-wordstar.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
     "wsshare": {"image": "mpm86-pchd-wsshare.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
     "hddrives": {"image": "mpm86-pchd-hddrives.img", "marker": "DONE.TXT", "timeout": 400, "floppy_b": True},
+    "dbase": {"image": "mpm86-pchd-dbase.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/dbase"},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
 }
 
@@ -446,14 +470,14 @@ def main():
         tests = {"hdpersist": ["hdp1", "hdp2"], "concurrency": [""]}.get(a.suite, [a.suite])
         for t in tests:
             cmd = [sys.executable, os.path.join(ROOT, "tools", "build_pc1640.py")] + (["--hd"] if a.hd else []) + ["--test"] + ([t] if t else [])
-            if "add" in suite:
-                cmd += ["--add", os.path.join(ROOT, suite["add"])]
+            for folder in suite.get("add", "").split():
+                cmd += ["--add", os.path.join(ROOT, folder)]
             if subprocess.run(cmd).returncode:
                 sys.exit("build failed")
     global TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK
     if a.hd:
         TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = 8704, 4096, 4 * 8704, 2, 512, 1, 5200
-    elif a.suite in ("hdpersist", "wordstar", "wsshare", "hddrives"):
+    elif a.suite in ("hdpersist", "wordstar", "wsshare", "hddrives", "dbase"):
         sys.exit("--suite %s needs --hd" % a.suite)
     bdir = os.path.join(ROOT, "build", "pchd" if a.hd else "pc1640")
     image = a.image or os.path.join(bdir, suite["image"].replace("pc1640", "pchd") if a.hd else suite["image"])
@@ -529,7 +553,7 @@ def main():
         sys.exit(1)
     checks = {"consoles": check_consoles, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
               "terminal": check_terminal, "wordstar": check_wordstar,
-              "wsshare": check_wsshare, "hddrives": check_hddrives}
+              "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase}
     results = checks[a.suite](img)
     print(f"[{elapsed:.0f} s] {'suite finished' if finished else 'TIMED OUT after %d s' % timeout}")
     for name, ok, detail in results:
