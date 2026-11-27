@@ -30,6 +30,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **No printing or serial support, no graphics.** Text mode only. There is no printer output, no serial file transfer, no colour graphics.
 - **Dates.** The system has not been checked for Year 2000 and later dates.
 - **Known bugs and gaps.**
+  - Under 86Box with a modern keyboard, after Num Lock has been toggled a separate cursor key can type a number-pad digit. A loadable keyboard driver is planned (ticket 25).
   - A program that starts another program a second time can fail (error 0x20), not yet investigated.
   - The MP/M GENCMD utility cannot read the Intel hex files that this build's toolchain produces, so it is only tested for running.
   - The Alt-F1/Alt-F2 keys are recognised only when typed on the keyboard, not when sent by other means.

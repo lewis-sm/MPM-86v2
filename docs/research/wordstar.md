@@ -42,6 +42,11 @@ The installer's menu has, among others, ADM-3A, DEC VT-100, Hazeltine and Heath/
 
 For a two-character command the second one is held per console (`ckpend`) and reported as a waiting key. It does so only when the system call in progress (byte 6 of the user data area) is 50 (direct BIOS) or 6 (direct console I/O). In MP/M's line input ^S holds the console until ^Q, ^D detaches it and ^C asks to abort, so there the keys are dropped. A program that reads with BDOS function 1, 10 or 11 gets none of them. The mapping is the same for every program; one that expects other codes needs its own setting.
 
+### Known problem: Num Lock and the separate cursor keys (2026-11-27)
+After toggling Num Lock, a separate cursor key can type its number-pad digit (Down types `2`). From the 86Box source (not reproduced by us): 86Box sends those keys as E0 + the keypad code and adds a "fake shift" only when **its own** Num Lock flag is on (`kbd_adddata_process`, `device/kbc_xt.c`; table `scancode_pc200`). The PC1640 BIOS keeps a second flag, and when the two disagree the BIOS stores the digit.
+
+**Do not read port 60h from our INT 09h handler** to spot the E0. In 86Box's PC1640 every read of port 60h takes the next byte off the keyboard queue (`kbd_read`, `machine/m_amstrad.c`), so the key after the E0 is lost and the separate keys stop working. Tried and removed. Telling the two sets of keys apart therefore needs our own INT 09h driver that replaces the BIOS one and reads each byte once. Planned as a separately loaded driver, ticket 25.
+
 The `wordstar` suite presses every one of them (autotype byte 05h puts the key in the BIOS keyboard buffer) and checks the saved file, then presses some at the prompt and checks the console still works.
 
 ## Not tried

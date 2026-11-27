@@ -5,10 +5,10 @@ MP/M-86 2.0, rebuilt from the Digital Research source with our own PC1640 XIOS, 
 
 One command takes a clean checkout to passing tests (`python tools/rebuild.py`, below).
 
-Not done: more than two consoles, printing, other machines, everything in tickets 10-24.
+Not done: more than two consoles, printing, other machines, everything in tickets 10-25.
 
 ## Work list
-One ticket per file in `.scratch/mpm86-rebuild/issues/` (01-24). Statuses and blockers are at the top of each file: `grep -H "Status" .scratch/mpm86-rebuild/issues/*.md`. Done: 01-09 and 13 (research). In progress: 20 (WordStar edits and saves, `docs/research/wordstar.md`; SuperCalc, dBASE and two programs at once remain, waiting for the owner's copies). Ready now: 10, 11, 12, 15, and 14 (needs the owner). 16-24 are later quality-of-life and platform work.
+One ticket per file in `.scratch/mpm86-rebuild/issues/` (01-25). Statuses and blockers are at the top of each file: `grep -H "Status" .scratch/mpm86-rebuild/issues/*.md`. Done: 01-09 and 13 (research). In progress: 20 (WordStar edits and saves, `docs/research/wordstar.md`; SuperCalc, dBASE and two programs at once remain, waiting for the owner's copies). Ready now: 10, 11, 12, 15, and 14 (needs the owner). 16-25 are later quality-of-life and platform work.
 
 ## Rebuild (needs Python 3, git, Docker Desktop running, 86Box; developed on Windows)
 1. Put the manual download in place: `vendor/Intel PLM Compiler 2.7 for DOS.7z` (WinWorld, needs a browser). `python tools/fetch.py --list` shows every vendor item and where it comes from.
