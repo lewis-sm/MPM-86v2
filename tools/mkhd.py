@@ -6,7 +6,7 @@ Cylinder 0 is outside the CP/M volume: sector 1 is the boot sector with the part
 1-614 and holds the CP/M-86 volume: a CP/M "track" T is one head of one cylinder (17 sectors = 68 records
 of 128 bytes), so image offset = T * 8704; tracks 0-3 (cylinder 0) are the reserved system tracks. 4K
 blocks, 5200 blocks, 512 directory entries (blocks 0-3), 2-byte block pointers.
-Matches xios/PCHD.DEF; the 86Box drive is 17,4,615.
+Matches the hard disk in xios/PCHD.DEF (C:) and PCHDLD.DEF (the loader); the 86Box drive is 17,4,615.
 """
 import os, sys
 

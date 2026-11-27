@@ -18,6 +18,7 @@ Rebuild MP/M-86 (Multi-Programming Monitor for the 8086) 2.0 from the Digital Re
 - DRI's CP/M-86-only tools (ASM86, GENCMD, GENSYS, PIP, MPMLDR, RASM86, LINK86) run under emu2 (emu2-cpm86 fork) in the Docker image `mpm86-cpm86host` (`tools/docker/Dockerfile`); tools come from tsupplis/cpm86-crossdev. emu2 needs a TTY (`docker exec -t`). Replaces the earlier cpm86.exe plan. Fallback: a CP/M-86 image in 86Box. See `docs/research/cpm86-host-provenance.md`.
 - Milestones: (1) CP/M-86 host running GENCMD/GENSYS; (2) rebuilt, unmodified MP/M-86 with the stock sample XIOS, covering the kernel, XIOS and a core utility set; (3) PC1640 XIOS booting on 86Box.
 - If Intel PLM86 cannot be obtained, use prebuilt kernel modules (CompuPro MP/M 2.1) and rebuild only what we can, documenting each exception.
+- Drive letters (owner, 2026-11-27): on the hard-disk system A: and B: are floppies, C: the hard disk and system drive.
 - Disks use the pure CP/M-86 format. A custom minimal boot sector loads MPMLDR from reserved sectors, with a partition table entry on the HD image.
 - Two-stage boot (boot sector -> MPMLDR -> MPM.SYS). First XIOS is the 8080 model (code and data in the SYSDAT segment). First GENSYS settings: OS at paragraph 1008, 2 consoles, 1 printer, 0x32 (50) ticks/sec, one TPA partition below A0000.
 - Source findings: kernel, XIOS, loader and RSPs (disks 1-5) are assembly, so PLM86 is only needed for utilities; GENSYS is not in the source archive and must be obtained as a binary. See `docs/research/mpm862sr-contents.md`.

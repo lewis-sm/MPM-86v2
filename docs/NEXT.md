@@ -1,7 +1,7 @@
 # Handoff: where we stopped (2026-11-26)
 
 ## State
-MP/M-86 2.0, rebuilt from the Digital Research source with our own PC1640 XIOS, boots to the `0A>` prompt from a 360 KB floppy image and from a 20 MB hard-disk image under 86Box, runs concurrent processes on two consoles (Alt-F1/Alt-F2), and persists file writes on the hard disk across a reboot. Every claim is backed by an unattended 86Box suite (below). `README.md` is the public description (features, limits); keep it in step with this file.
+MP/M-86 2.0, rebuilt from the Digital Research source with our own PC1640 XIOS, boots to the prompt from a 360 KB floppy image (`0A>`) and from a 20 MB hard-disk image (`0C>`; A: and B: are the floppies) under 86Box, runs concurrent processes on two consoles (Alt-F1/Alt-F2), and persists file writes on the hard disk across a reboot. Every claim is backed by an unattended 86Box suite (below). `README.md` is the public description (features, limits); keep it in step with this file.
 
 One command takes a clean checkout to passing tests (`python tools/rebuild.py`, below).
 
@@ -22,7 +22,7 @@ Run an image by hand: `86Box.exe -P build/86box -R vendor/86box-roms` for the fl
 - `python tools/check.py` (about 15 s, no emulator): tools parse, test and build suites agree, floppy and HD images build. The pre-commit hook runs it (`python tools/check.py --install` once per clone). `--full` builds every suite image.
 - 86Box suites, each unattended (the XIOS types the commands itself, results are read back out of the image): `python tools/test86.py --build --suite <name>`, add `--hd` for the hard disk.
   - floppy: `concurrency` (default, about 90 s), `terminal` (console control codes), `consoles` (about 2 min), `utils` (every utility, about 3.5 min; GENCMD is only checked for running, ticket 15)
-  - hard disk: `hdboot`, `hdfull` (concurrency plus file writes, about 1 min), `hdpersist` (two boots, about 2 min)
+  - hard disk: `hddrives` (drive letters, with a test floppy in B:), `hdboot`, `hdfull` (concurrency plus file writes, about 1 min), `hdpersist` (two boots, about 2 min)
   - `wordstar` and `wsshare` (two consoles; `--hd`, not part of `rebuild.py`): run `python tools/install_wordstar.py` first, it needs the owner's WordStar archive
   - `switch` is a visual-only text for looking at the 86Box window.
 - Details of each suite and what it proves: `docs/research/pc1640-first-boot.md` (boot, floppy, HD), `docs/research/consoles.md`, `docs/research/utilities-rebuild.md`.

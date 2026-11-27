@@ -4,7 +4,7 @@ The [MIT Licence](LICENSE) covers the **original work** of this project only. Th
 
 ## Covered by the MIT Licence
 
-Our build and test scripts (`tools/`), test programs (`tests/CTEST.A86`, `tests/SCR.A86`), the boot sector (`xios/BOOT.A86`), the disk definitions (`xios/PC360.DEF`, `xios/PCHD.DEF`), the documents (`docs/`, `README.md`, `GLOSSARY.md`, `CLAUDE.md`, the tickets in `.scratch/`) and the parts of the XIOS and loader BIOS that are the project's own additions for the Amstrad PC1640.
+Our build and test scripts (`tools/`), test programs (`tests/CTEST.A86`, `tests/SCR.A86`), the boot sector (`xios/BOOT.A86`), the disk definitions (`xios/PC360.DEF`, `xios/PCHD.DEF`, `xios/PCHDLD.DEF`), the documents (`docs/`, `README.md`, `GLOSSARY.md`, `CLAUDE.md`, the tickets in `.scratch/`) and the parts of the XIOS and loader BIOS that are the project's own additions for the Amstrad PC1640.
 
 ## Digital Research material (not under the MIT Licence)
 

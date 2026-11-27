@@ -955,7 +955,7 @@ SELDSK:	    ; Function 7:  Select Disk
 
 	xor ax,ax
 	mov bx,ax
-	cmp cl,2 ! jae sel_ret		;A: and B: only
+	cmp cl,ndisks ! jae sel_ret	;no such drive
 	    mov disk,cl
 	    mov ch,0
 	    mov ax,cx
@@ -1357,7 +1357,7 @@ secbuf	 dw 0		;offset of the DMA-safe 512 byte buffer
 
 	drvtmp	db 0
 
-		include drives.lib	;bdrv, nhead: BIOS drive and heads of each disk
+		include drives.lib	;ndisks; bdrv, nhead: BIOS drive and heads of each disk
 
 	include disks.lib ;disk definitions (GENDEF output)
 

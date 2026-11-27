@@ -147,7 +147,7 @@ SETIOBF:
 
 SELDSK:		;select disk given by CL
 	mov bx,0000h
-	cmp cl,2	;A: and B: only
+	cmp cl,ndisks	;no such drive
 	jnb return
 	mov disk,cl
 	mov ch,0
@@ -353,9 +353,9 @@ segtable db 1
 
 	drvtmp	db 0
 
-		include drives.lib	;bdrv, nhead: BIOS drive and heads of each disk
+		include ldrives.lib	;ndisks; bdrv, nhead of the loader's drives
 
-	include disks.lib
+	include ldisks.lib
 
 secbuf	rs 512
 loc_stk	rw 128		;local stack (BIOS calls need room)

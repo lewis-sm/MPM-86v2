@@ -5,7 +5,8 @@ Needs: docker image mpm86-cpm86host, vendor/ fetched, and `python tools/build_st
 first (rebuilt kernel modules and TMP.RSP in build/stock) and `python tools/build_utils.py`
 (rebuilt utilities in build/utils20).
 Output: build/pc1640/mpm86-pc1640.img (360K) plus intermediate files.
---hd builds the 20 MB hard-disk image instead (build/pchd/mpm86-pchd.img; A: is the hard disk, B: the floppy).
+--hd builds the 20 MB hard-disk image instead (build/pchd/mpm86-pchd.img; A: and B: are the floppy drives,
+C: is the hard disk and the system drive).
 --add FOLDER also puts the folder's files on the image (user area 0; see local_files for ".shared").
 """
 import os, re, shutil, subprocess, sys
@@ -35,6 +36,11 @@ SUITES = {
     # one block per utility: clear the screen, run it, dump the screen to a file (scr d NAME)
     # hard-disk boot (build with --hd): DIR must list the system files; SCR writes the dump to the disk
     "hdboot": ["scr c\r", "dir\r", "scr d hd1\r", "scr d done\r"],
+    # hard-disk drive letters (build with --hd): C: is the hard disk and the prompt starts there; the test floppy
+    # is in drive B:; drive A: is empty, and selecting it must leave the system running
+    "hddrives": ["scr c\r", "dir\r", "scr d c1\r", "scr c\r", "dir b:\r", "\x01\x01", "scr d b1\r",
+                 "pip c:fromb.txt=b:onfloppy.txt\r", "\x01\x01", "pip b:tob.txt=c:hello.txt\r", "\x01\x01\x01",
+                 "scr c\r", "dir a:\r", "\x01\x01\x01\x01", "scr d a1\r", "scr d done\r"],
     # screen switch only (look at the 86Box window: console 1 is shown from 20 s to about 40 s)
     "switch": ["\x031", "\x01\x01\x01\x01\x01\x01\x01", "\x030"],
     # console 0 is kept busy by SCR S (15 s, console attached) while console 1 runs commands
@@ -86,7 +92,7 @@ SUITES = {
         "Gamma text.", "\x01\x01\x01", "\x0bd", "\x01\x01\x01\x01", "x", "\x01\x01\x01",
         # while console 0 is still editing: a disk reset from here (the same call WordStar makes when it opens a
         # document) must be allowed on the hard disk; then dump both screens
-        "user 0\r", "scr c\r", "dskreset a:\r", "\x01\x01", "scr d dr\r", "\x01",
+        "user 0\r", "scr c\r", "dskreset c:\r", "\x01\x01", "scr d dr\r", "\x01",
         "scr d ws0 0\r", "\x01\x01",
         "\x020", "\x0bd", "\x01\x01\x01\x01", "x", "\x01\x01\x01",
         "scr d done\r",
@@ -204,11 +210,18 @@ def main():
         auto += "\tdb\t0\r\n" * (600 - len(items))
     open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
     defn = "PCHD" if hd else "PC360"
-    for f in ("XIOS.A86", "LDBIOS.A86", "BOOT.A86", defn + ".DEF"):
+    lddefn = "PCHDLD" if hd else defn       # the loader knows only the drive it boots from, as its A:
+    for f in sorted({"XIOS.A86", "LDBIOS.A86", "BOOT.A86", defn + ".DEF", lddefn + ".DEF"}):
         cpm86.crlf(os.path.join(ROOT, "xios", f), os.path.join(work, f))
     # per-medium parameters used by XIOS, LDBIOS and the boot sector
-    open(os.path.join(work, "drives.lib"), "w", newline="").write(
-        ("bdrv\tdb\t80h,0\r\nnhead\tdb\t4,2\r\n" if hd else "bdrv\tdb\t0,1\r\nnhead\tdb\t2,2\r\n"))
+    # drive letters in order: BIOS drive number and heads of each (drives.lib: XIOS, ldrives.lib: loader)
+    floppies = [(0, 2), (1, 2)]
+    harddisk = [(0x80, 4)]
+    for lib, drives in (("drives.lib", floppies + harddisk if hd else floppies),
+                        ("ldrives.lib", harddisk if hd else floppies)):
+        open(os.path.join(work, lib), "w", newline="").write(
+            "ndisks\tdb\t%d\r\nbdrv\tdb\t%s\r\nnhead\tdb\t%s\r\n" % (
+                len(drives), ",".join("0%02xh" % d for d, _ in drives), ",".join(str(h) for _, h in drives)))
     open(os.path.join(work, "bootcfg.lib"), "w", newline="").write("spt1\tequ\t%d\r\n" % (18 if hd else 10))
     cpm86.crlf(os.path.join(ROOT, "tests", "CTEST.A86"), os.path.join(work, "CTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "SCR.A86"), os.path.join(work, "SCR.A86"))
@@ -221,6 +234,8 @@ def main():
         shutil.copyfile(os.path.join(V, "cpm86-crossdev", "src", "drtools", t), os.path.join(work, t))
     shutil.copyfile(os.path.join(V, "mpm86-21", "D1", "GENDEF.CMD"), os.path.join(work, "gendef.cmd"))
     steps = [
+        "emu2 gendef.cmd %s" % lddefn.lower(),
+        "cp %s.lib ldisks.lib" % lddefn.lower(),
         "emu2 gendef.cmd %s" % defn.lower(),
         "cp %s.lib disks.lib" % defn.lower(),
         "emu2 asm86.cmd boot", "emu2 gencmd.cmd boot",
@@ -255,9 +270,10 @@ def main():
     shutil.copyfile(os.path.join(work, "xios.mpm"), os.path.join(mods, "XIOS.MPM"))
     shutil.copyfile(os.path.join(V, "mpm86-21", "D2", "GENSYS.CMD"), os.path.join(mods, "GENSYS.CMD"))
     mpmsys = os.path.join(OUT, "MPM.SYS")
+    sysdrive = "C" if hd else "A"       # consoles start there, and commands are looked for there
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gensys.py"), "--modules", mods,
                         "--rsps", rsps, "--start", "1008", "--consoles", "2", "--printers", "1",
-                        "--ticks", "32", "--sysdrive", "A", "--tmpdrive", "A", "--partition", "2000:1000", "--partition", "3000:1000", "--partition", "4000:1000", "--partition", "5000:1000", "--partition", "6000:1000", "--partition", "7000:1000", "--partition", "8000:1000", "--partition", "9000:1000", "--out", mpmsys],
+                        "--ticks", "32", "--sysdrive", sysdrive, "--tmpdrive", sysdrive, "--partition", "2000:1000", "--partition", "3000:1000", "--partition", "4000:1000", "--partition", "5000:1000", "--partition", "6000:1000", "--partition", "7000:1000", "--partition", "8000:1000", "--partition", "9000:1000", "--out", mpmsys],
                        capture_output=True, text=True)
     open(os.path.join(OUT, "gensys.log"), "w").write(r.stdout + r.stderr)
     if r.returncode:
@@ -272,7 +288,7 @@ def main():
         files.append((u + ".CMD", open(p, "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
-    if test and ((suite in ("utils", "consoles", "terminal") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare")):
+    if test and ((suite in ("utils", "consoles", "terminal") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
         files += utils_suite_files(work, files, defn)
     shared = set()
     if add:

@@ -18,7 +18,7 @@ import cpm86, test86
 
 # (suite, needs the hard disk): the first two prove "boots and runs concurrent processes" on both media
 ACCEPTANCE = [("concurrency", False), ("hdfull", True)]
-EXTRA = [("consoles", False), ("terminal", False), ("utils", False), ("hdboot", True), ("hdpersist", True)]
+EXTRA = [("consoles", False), ("terminal", False), ("utils", False), ("hdboot", True), ("hddrives", True), ("hdpersist", True)]
 START = time.time()
 
 

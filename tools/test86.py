@@ -13,10 +13,14 @@ timeout), stops 86Box, and judges the files.
   terminal               the console's VT52 / H19 control codes leave the expected screen
   wordstar (--hd)        WordStar edits and saves a file (needs tools/install_wordstar.py)
   wsshare (--hd)         WordStar on both consoles at once (needs the same)
+  hddrives (--hd)        drive letters: floppies A: and B:, hard disk C:
 
 Usage: test86.py [--suite concurrency|utils] [--image PATH] [--timeout S] [--keep-open]
 """
 import argparse, glob, os, re, shutil, subprocess, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mkfloppy
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRACK, BLOCK, DIR_OFF = 4608, 2048, 2 * 4608      # floppy; --hd switches to the hard-disk layout (tools/mkhd.py)
@@ -72,12 +76,16 @@ hdd_01_fn = {image}
 """
 
 
-def write_config(vmdir, image, hd):
-    """Write VMDIR/86box.cfg: a PC1640 that boots IMAGE from drive A:, or (HD) from the hard disk with no floppy."""
+def write_config(vmdir, image, hd, floppy_b=None):
+    """Write VMDIR/86box.cfg: a PC1640 that boots IMAGE from drive A:, or (HD) from the hard disk with drive A:
+    empty. FLOPPY_B puts that image in a second 360K drive."""
     os.makedirs(vmdir, exist_ok=True)
     image = os.path.abspath(image).replace("\\", "/")
     floppy = "" if hd else f"fdd_01_fn = {image}\n"
     text = CONFIG.format(floppy=floppy) + (HD_CONFIG.format(image=image) if hd else "")
+    if floppy_b:
+        floppy_b = os.path.abspath(floppy_b).replace("\\", "/")
+        text = text.replace("fdd_02_type = none\n", "fdd_02_type = 525_2dd\nfdd_02_fn = %s\n" % floppy_b)
     open(os.path.join(vmdir, "86box.cfg"), "w").write(text)
 
 
@@ -328,11 +336,37 @@ def check_wordstar(img):
     return res
 
 
+FLOPPY_TEXT = b"READ FROM THE FLOPPY\r\n"
+
+
+def check_hddrives(img):
+    """-> list of (check, ok, detail): A: and B: are the floppy drives, C: the hard disk (test floppy in B:)."""
+    res = []
+
+    def shows(label, dump, *needles):
+        t = screen(img, dump)
+        low = "" if t is None else t.lower()
+        miss = [n for n in needles if n.lower() not in low]
+        res.append((label, t is not None and not miss, "no %s dump" % dump if t is None else
+                    "missing %s; screen: %s" % (miss, " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-300:])))
+
+    shows("prompt and DIR are on C:, the hard disk", "c1", "0C>", "mpm", "dir")
+    shows("DIR B: lists the floppy", "b1", "onfloppy")
+    got = read_file(img, "FROMB.TXT")
+    res.append(("PIP read a file from B:", got is not None and got.startswith(FLOPPY_TEXT), "no or wrong FROMB.TXT on C:"))
+    f = os.path.join(ROOT, "build", "test86", "floppyb.img")
+    b = open(f, "rb").read() if os.path.exists(f) else b""
+    res.append(("PIP wrote a file to B:", b"HELLO FROM MPM-86" in b and b"TOB     TXT" in b, "TOB.TXT not on the floppy"))
+    shows("empty drive A: is reported, system still running", "a1", "dir a:", "0C>")
+    res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
+
+
 def check_wsshare(img):
     """-> list of (check, ok, detail): two copies of WordStar at once, one per console."""
     t = screen(img, "ws0")
     shown = "" if t is None else " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-600:]
-    res = [("console 0 still editing after console 1 finished", t is not None and "A:A.TXT" in t and "Alpha text." in t
+    res = [("console 0 still editing after console 1 finished", t is not None and "C:A.TXT" in t and "Alpha text." in t
             and "Beta" not in t, "no ws0 dump" if t is None else "screen: " + shown)]
     for who, name, user, want in (("console 0", "A.TXT", 0, "Alpha text."), ("console 1", "B.TXT", 1, "Beta text."),
                                   ("console 1 second document", "C.TXT", 1, "Gamma text.")):
@@ -393,6 +427,7 @@ SUITES = {
     # needs the user's WordStar: python tools/install_wordstar.py
     "wordstar": {"image": "mpm86-pchd-wordstar.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
     "wsshare": {"image": "mpm86-pchd-wsshare.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
+    "hddrives": {"image": "mpm86-pchd-hddrives.img", "marker": "DONE.TXT", "timeout": 400, "floppy_b": True},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
 }
 
@@ -418,7 +453,7 @@ def main():
     global TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK
     if a.hd:
         TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = 8704, 4096, 4 * 8704, 2, 512, 1, 5200
-    elif a.suite in ("hdpersist", "wordstar", "wsshare"):
+    elif a.suite in ("hdpersist", "wordstar", "wsshare", "hddrives"):
         sys.exit("--suite %s needs --hd" % a.suite)
     bdir = os.path.join(ROOT, "build", "pchd" if a.hd else "pc1640")
     image = a.image or os.path.join(bdir, suite["image"].replace("pc1640", "pchd") if a.hd else suite["image"])
@@ -432,7 +467,11 @@ def main():
         os.makedirs(work, exist_ok=True)
         img_path = os.path.join(work, "test.img")
         shutil.copyfile(image, img_path)
-        write_config(work, img_path, a.hd)
+        floppy_b = None
+        if suite.get("floppy_b"):
+            floppy_b = os.path.join(work, "floppyb.img")
+            mkfloppy.build(floppy_b, bytes(128), bytes(128), [("ONFLOPPY.TXT", FLOPPY_TEXT.ljust(128, b"\x1a"))])
+        write_config(work, img_path, a.hd, floppy_b)
 
         proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms")])
         t0 = time.time()
@@ -490,7 +529,7 @@ def main():
         sys.exit(1)
     checks = {"consoles": check_consoles, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
               "terminal": check_terminal, "wordstar": check_wordstar,
-              "wsshare": check_wsshare}
+              "wsshare": check_wsshare, "hddrives": check_hddrives}
     results = checks[a.suite](img)
     print(f"[{elapsed:.0f} s] {'suite finished' if finished else 'TIMED OUT after %d s' % timeout}")
     for name, ok, detail in results:

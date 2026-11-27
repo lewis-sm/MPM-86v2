@@ -14,7 +14,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **A new XIOS for the PC1640.** MP/M-86 asks the machine-specific layer (the XIOS) to do all hardware work. Ours drives disks through the PC BIOS, runs the system tick at 50 Hz, writes straight to the video memory for fast screens, and takes keyboard input through the BIOS.
 - **Two boot media.**
   - A 360 KB floppy-disk image (drive A: and B:).
-  - A 20 MB hard-disk image (615 cylinders, 4 heads, 17 sectors), with a boot sector, a partition table entry and a CP/M-86 file system. On the hard disk image A: is the hard disk and B: the floppy drive.
+  - A 20 MB hard-disk image (615 cylinders, 4 heads, 17 sectors), with a boot sector, a partition table entry and a CP/M-86 file system. On the hard-disk system A: and B: are the floppy drives and C: is the hard disk, where each console starts (`0C>`, `1C>`). The PC tries drive A: first when it starts, so put a data floppy there only after booting.
 - **Several things at once.** Background programs and the system clock run while you use the prompt. An automatic test starts three programs and checks from the timestamps that they really overlapped.
 - **Two consoles.** Each has its own screen page and prompt, with Alt-F1/Alt-F2 to switch. Console 1 can work while console 0 is busy.
 - **Writes persist.** Copying, deleting and renaming files on the hard disk survive a reboot, and the host checks the disk's directory and allocation afterwards.

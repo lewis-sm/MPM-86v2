@@ -103,8 +103,8 @@ def builds(extra_suites):
     jobs = [([], "floppy image"), (["--hd"], "HD image"), (["--hd", "--test", "hdfull"], "HD image with the test text")]
     if extra_suites:
         import build_pc1640
-        jobs += [(["--test", s], "floppy suite %s" % s) for s in build_pc1640.SUITES if s not in ("hdp1", "hdp2", "hdfull", "hdboot", "wordstar", "wsshare")]
-        jobs += [(["--hd", "--test", s], "HD suite %s" % s) for s in ("hdboot", "hdp1", "hdp2", "wordstar", "wsshare")]
+        jobs += [(["--test", s], "floppy suite %s" % s) for s in build_pc1640.SUITES if s not in ("hdp1", "hdp2", "hdfull", "hdboot", "wordstar", "wsshare", "hddrives")]
+        jobs += [(["--hd", "--test", s], "HD suite %s" % s) for s in ("hdboot", "hdp1", "hdp2", "wordstar", "wsshare", "hddrives")]
     for args, what in jobs:
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build_pc1640.py")] + args, capture_output=True, text=True, cwd=ROOT)
         out = r.stdout + r.stderr
