@@ -19,7 +19,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **Two consoles.** Each has its own screen page and prompt, with Alt-F1/Alt-F2 to switch. Console 1 can work while console 0 is busy.
 - **Writes persist.** Copying, deleting and renaming files on the hard disk survive a reboot, and the host checks the disk's directory and allocation afterwards.
 - **Terminal control codes.** The console understands a VT52 / Heath H19 subset (cursor position, clear, insert and delete line, reverse video), so full-screen programs can be set up for it.
-- **WordStar.** A user-supplied copy of WordStar 3.30 for CP/M-86 can be installed for this terminal; creating, editing and saving a new file works ([notes](docs/research/wordstar.md)). WordStar is not part of this project.
+- **WordStar.** A user-supplied copy of WordStar 3.30 for CP/M-86 can be installed for this terminal; creating, editing and saving a new file works, also on both consoles at once ([notes](docs/research/wordstar.md)). WordStar is not part of this project.
 - **Unattended tests.** The test machine types its own commands (so no keystrokes need to be sent from outside), and results are read back out of the disk image after the run.
 
 ## Limitations (please read)

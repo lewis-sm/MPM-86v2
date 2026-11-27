@@ -6,7 +6,7 @@ first (rebuilt kernel modules and TMP.RSP in build/stock) and `python tools/buil
 (rebuilt utilities in build/utils20).
 Output: build/pc1640/mpm86-pc1640.img (360K) plus intermediate files.
 --hd builds the 20 MB hard-disk image instead (build/pchd/mpm86-pchd.img; A: is the hard disk, B: the floppy).
---add FOLDER also puts the folder's files on the image (user area 0).
+--add FOLDER also puts the folder's files on the image (user area 0; see local_files for ".shared").
 """
 import os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -73,6 +73,24 @@ SUITES = {
         # these keys at the prompt must do nothing (left would be ^S and hang the console)
         _keys("KMQGS"), "scr d done\r",
     ],
+    # WordStar on both consoles at once (build as for "wordstar"). Console 1 stays in user area 1, so it runs
+    # the program files from user 0 and saves its own document in user 1.
+    "wsshare": [
+        "\x020", "\x04", "ws a.txt\r", "\x01\x01\x01\x01\x01",
+        "\x021", "ws b.txt\r", "\x01\x01\x01\x01\x01\x01",
+        "Beta text.", "\x01\x01\x01",
+        "\x020", "Alpha text.", "\x01\x01\x01",
+        # console 1 saves, then opens a second new document from the opening menu (D): WordStar resets the
+        # disk there, while console 0 has files open on it
+        "\x021", "\x0bd", "\x01\x01\x01\x01", "d", "\x01\x01", "c.txt\r", "\x01\x01\x01\x01\x01",
+        "Gamma text.", "\x01\x01\x01", "\x0bd", "\x01\x01\x01\x01", "x", "\x01\x01\x01",
+        # while console 0 is still editing: a disk reset from here (the same call WordStar makes when it opens a
+        # document) must be allowed on the hard disk; then dump both screens
+        "user 0\r", "scr c\r", "dskreset a:\r", "\x01\x01", "scr d dr\r", "\x01",
+        "scr d ws0 0\r", "\x01\x01",
+        "\x020", "\x0bd", "\x01\x01\x01\x01", "x", "\x01\x01\x01",
+        "scr d done\r",
+    ],
     "utils": [
         "scr c\r", "type hello.txt\r", "scr d s01\r",                   # TYPE
         "scr c\r", "console\r", "scr d s02\r",                         # CONSOLE
@@ -131,11 +149,13 @@ def utils_suite_files(work, have, defn="PC360"):
 
 
 def local_files(folder, taken):
-    """(NAME.EXT, contents) of every file in FOLDER, to go in user area 0 of the image."""
+    """-> (files, shared). files: (NAME.EXT, contents) of every file in FOLDER, to go in user area 0 of the
+    image. A file ".shared" in the folder lists names, one a line, that get the read-only and system
+    attributes: MP/M then lets several programs have them open at once, from any user area."""
     out = []
     for f in sorted(os.listdir(folder)):
         path = os.path.join(folder, f)
-        if not os.path.isfile(path):
+        if not os.path.isfile(path) or f.startswith("."):
             continue
         name = f.upper()
         if not re.fullmatch(r"[A-Z0-9$#@!%&'()\-{}~^_]{1,8}(\.[A-Z0-9$#@!%&'()\-{}~^_]{0,3})?", name):
@@ -144,7 +164,14 @@ def local_files(folder, taken):
             sys.exit("--add: %s is already on the image" % name)
         taken.add(name)
         out.append((name, open(path, "rb").read()))
-    return out
+    shared = set()
+    listing = os.path.join(folder, ".shared")
+    if os.path.exists(listing):
+        shared = {l.strip().upper() for l in open(listing) if l.strip()}
+        unknown = shared - {n for n, _ in out}
+        if unknown:
+            sys.exit("--add: .shared names files that are not in the folder: " + ", ".join(sorted(unknown)))
+    return out, shared
 
 
 def main():
@@ -245,15 +272,17 @@ def main():
         files.append((u + ".CMD", open(p, "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
-    if test and ((suite in ("utils", "consoles", "terminal") and not hd) or suite.startswith("hdp") or suite == "hdfull"):
+    if test and ((suite in ("utils", "consoles", "terminal") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare")):
         files += utils_suite_files(work, files, defn)
+    shared = set()
     if add:
-        files += local_files(add, {n for n, _ in files})
+        added, shared = local_files(add, {n for n, _ in files})
+        files += added
     tag = "pchd" if hd else "pc1640"
     img = os.path.join(OUT, "mpm86-%s-test.img" % tag if test and suite == "concurrency"
                        else "mpm86-%s-%s.img" % (tag, suite) if test else "mpm86-%s.img" % tag)
     used = (mkhd if hd else mkfloppy).build(img, open(os.path.join(work, "boot.cmd"), "rb").read(),
-                          open(os.path.join(work, "mpmldr.cmd"), "rb").read(), files)
+                          open(os.path.join(work, "mpmldr.cmd"), "rb").read(), files, shared)
     print("wrote", img, "blocks used", used, "of", (mkhd if hd else mkfloppy).NBLOCKS)
 
 

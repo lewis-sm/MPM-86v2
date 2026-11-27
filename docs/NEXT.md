@@ -23,7 +23,7 @@ Run an image by hand: `86Box.exe -P build/86box -R vendor/86box-roms` for the fl
 - 86Box suites, each unattended (the XIOS types the commands itself, results are read back out of the image): `python tools/test86.py --build --suite <name>`, add `--hd` for the hard disk.
   - floppy: `concurrency` (default, about 90 s), `terminal` (console control codes), `consoles` (about 2 min), `utils` (every utility, about 3.5 min; GENCMD is only checked for running, ticket 15)
   - hard disk: `hdboot`, `hdfull` (concurrency plus file writes, about 1 min), `hdpersist` (two boots, about 2 min)
-  - `wordstar` (`--hd`, not part of `rebuild.py`): run `python tools/install_wordstar.py` first, it needs the owner's WordStar archive
+  - `wordstar` and `wsshare` (two consoles; `--hd`, not part of `rebuild.py`): run `python tools/install_wordstar.py` first, it needs the owner's WordStar archive
   - `switch` is a visual-only text for looking at the 86Box window.
 - Details of each suite and what it proves: `docs/research/pc1640-first-boot.md` (boot, floppy, HD), `docs/research/consoles.md`, `docs/research/utilities-rebuild.md`.
 

@@ -23,3 +23,7 @@
 2026-11-26: arrow keys mapped to the WordStar cursor keys for direct readers (`docs/research/wordstar.md`).
 
 2026-11-26: Home, End, Page Up, Page Down, Insert and Del mapped as well.
+
+2026-11-27: two copies of WordStar at once failed with "File Currently Open" on WSMSGS.OVR (owner). Fixed by giving the program files the read-only and system attributes (`.shared`); `wsshare` suite passes. The "two different programs" box still needs a second program.
+
+2026-11-27: "Disk reset denied" when a second WordStar opened a document (owner): the hard disk was classed as removable. `PCHD.DEF` marks it permanent; `wsshare` checks it.

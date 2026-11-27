@@ -12,6 +12,7 @@ timeout), stops 86Box, and judges the files.
   consoles               two consoles: console 1 works while console 0 is held; screens stay apart
   terminal               the console's VT52 / H19 control codes leave the expected screen
   wordstar (--hd)        WordStar edits and saves a file (needs tools/install_wordstar.py)
+  wsshare (--hd)         WordStar on both consoles at once (needs the same)
 
 Usage: test86.py [--suite concurrency|utils] [--image PATH] [--timeout S] [--keep-open]
 """
@@ -82,23 +83,23 @@ def write_config(vmdir, image, hd):
 
 # ------------------------------------------------------------ reading the CP/M image
 
-def dir_entries(img, name):
-    """Directory entries (32-byte) of NAME.EXT for user 0, sorted by extent."""
+def dir_entries(img, name, user=0):
+    """Directory entries (32-byte) of NAME.EXT in user area USER, sorted by extent."""
     base, _, ext = name.upper().partition(".")
     want = base.ljust(8).encode() + ext.ljust(3).encode()
     ents = []
     for i in range(NDIR):
         e = img[DIR_OFF + i * 32:DIR_OFF + i * 32 + 32]
         # compare without the attribute bits (bit 7 of the name/type characters)
-        if len(e) == 32 and e[0] == 0 and bytes(c & 0x7F for c in e[1:12]) == want:
+        if len(e) == 32 and e[0] == user and bytes(c & 0x7F for c in e[1:12]) == want:
             ents.append(e)
     ents.sort(key=lambda e: e[12] + 32 * e[14])
     return ents
 
 
-def read_file(img, name):
+def read_file(img, name, user=0):
     """Contents of NAME.EXT, or None if the file is not on the disk."""
-    ents = dir_entries(img, name)
+    ents = dir_entries(img, name, user)
     if not ents:
         return None
     data = b""
@@ -327,6 +328,26 @@ def check_wordstar(img):
     return res
 
 
+def check_wsshare(img):
+    """-> list of (check, ok, detail): two copies of WordStar at once, one per console."""
+    t = screen(img, "ws0")
+    shown = "" if t is None else " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-600:]
+    res = [("console 0 still editing after console 1 finished", t is not None and "A:A.TXT" in t and "Alpha text." in t
+            and "Beta" not in t, "no ws0 dump" if t is None else "screen: " + shown)]
+    for who, name, user, want in (("console 0", "A.TXT", 0, "Alpha text."), ("console 1", "B.TXT", 1, "Beta text."),
+                                  ("console 1 second document", "C.TXT", 1, "Gamma text.")):
+        f = read_file(img, name, user)
+        body = None if f is None else text_of(f)
+        res.append(("%s saved its own file (user %d)" % (who, user), body is not None and body.startswith(want) and
+                    body.strip() == want, "no %s" % name if body is None else repr(body[:80])))
+    d = screen(img, "dr")
+    res.append(("hard disk can be reset while the other console has files open",
+                d is not None and "dskreset" in d.lower() and "denied" not in d.lower(),
+                "no dr dump" if d is None else "screen: " + " | ".join(l.rstrip() for l in d.split("\r\n") if l.strip())[-250:]))
+    res.append(("(back at the prompt)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
+
+
 def check_consoles(img):
     """-> list of (check, ok, detail). Console 0 runs SCR S (15 s, console attached, writes SLEEP.TXT with the
     timer words at start and end); meanwhile console 1 types a file and dumps its screen (c1a); later both
@@ -371,6 +392,7 @@ SUITES = {
     "terminal": {"image": "mpm86-pc1640-terminal.img", "marker": "DONE.TXT", "timeout": 300},
     # needs the user's WordStar: python tools/install_wordstar.py
     "wordstar": {"image": "mpm86-pchd-wordstar.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
+    "wsshare": {"image": "mpm86-pchd-wsshare.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
 }
 
@@ -396,7 +418,7 @@ def main():
     global TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK
     if a.hd:
         TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = 8704, 4096, 4 * 8704, 2, 512, 1, 5200
-    elif a.suite in ("hdpersist", "wordstar"):
+    elif a.suite in ("hdpersist", "wordstar", "wsshare"):
         sys.exit("--suite %s needs --hd" % a.suite)
     bdir = os.path.join(ROOT, "build", "pchd" if a.hd else "pc1640")
     image = a.image or os.path.join(bdir, suite["image"].replace("pc1640", "pchd") if a.hd else suite["image"])
@@ -467,7 +489,8 @@ def main():
         print("FAIL: could not read the disk image")
         sys.exit(1)
     checks = {"consoles": check_consoles, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
-              "terminal": check_terminal, "wordstar": check_wordstar}
+              "terminal": check_terminal, "wordstar": check_wordstar,
+              "wsshare": check_wsshare}
     results = checks[a.suite](img)
     print(f"[{elapsed:.0f} s] {'suite finished' if finished else 'TIMED OUT after %d s' % timeout}")
     for name, ok, detail in results:

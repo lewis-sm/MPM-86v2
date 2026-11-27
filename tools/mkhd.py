@@ -43,7 +43,7 @@ def make_mbr(boot_cmd):
     return body.ljust(446, b"\0") + part + bytes(48) + b"\x55\xaa"
 
 
-def build(out, boot_cmd, loader_cmd, files):
+def build(out, boot_cmd, loader_cmd, files, shared=()):
     img = bytearray(IMG_SIZE)
     img[DIR_OFF:DIR_OFF + NDIR * 32] = b"\xe5" * (NDIR * 32)
     img[0:512] = make_mbr(boot_cmd)
@@ -56,6 +56,8 @@ def build(out, boot_cmd, loader_cmd, files):
     for name, data in files:
         base, _, ext = name.upper().partition(".")
         nm = base.ljust(8).encode() + ext.ljust(3).encode()
+        if name.upper() in shared:      # read-only + system attributes (bit 7 of the first two type letters)
+            nm = nm[:8] + bytes([nm[8] | 0x80, nm[9] | 0x80]) + nm[10:]
         data = data + b"\0" * (-len(data) % 128)
         recs = len(data) // 128
         nblk = -(-len(data) // BLOCK)
