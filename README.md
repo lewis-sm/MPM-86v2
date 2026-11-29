@@ -20,6 +20,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **Writes persist.** Copying, deleting and renaming files on the hard disk survive a reboot, and the host checks the disk's directory and allocation afterwards.
 - **Terminal control codes.** The console understands a VT52 / Heath H19 subset (cursor position, clear, insert and delete line, reverse video), so full-screen programs can be set up for it.
 - **WordStar.** A user-supplied copy of WordStar 3.30 for CP/M-86 can be installed for this terminal; creating, editing and saving a new file works, also on both consoles at once ([notes](docs/research/wordstar.md)). WordStar is not part of this project.
+- **Getting files on and off.** `python tools/cpmdisk.py` creates floppy images and lists, adds, extracts and deletes files on floppy and hard-disk images, with user areas ([how to use it](docs/disk-tool.md)).
 - **Unattended tests.** The test machine types its own commands (so no keystrokes need to be sent from outside), and results are read back out of the disk image after the run.
 
 ## Limitations (please read)
@@ -42,7 +43,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 
 ## Building and running
 
-You need Windows (the scripts are developed there; Linux has not been tried), Python 3, Docker, and [86Box](https://86box.net/). The Digital Research CP/M-86 tools run under the `emu2` emulator inside a small Docker image.
+You need Windows (the scripts are developed there; of them only the disk image tool has been tried on Linux), Python 3, Docker, and [86Box](https://86box.net/). The Digital Research CP/M-86 tools run under the `emu2` emulator inside a small Docker image.
 
 1. Download the Intel PL/M-86 compiler in a browser and save it under `vendor/`; `python tools/fetch.py --list` gives the page and the exact file name.
 2. `python tools/rebuild.py` does the rest: downloads and checks the other third-party material into `vendor/` (git-ignored), builds the helper image, rebuilds MP/M-86, builds the floppy image (`build/pc1640/mpm86-pc1640.img`) and the hard-disk image (`build/pchd/mpm86-pchd.img`), tests both in 86Box and ends with `PASS` or `FAIL` (about 4 minutes).

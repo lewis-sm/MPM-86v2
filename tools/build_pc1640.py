@@ -44,9 +44,12 @@ SUITES = {
     # hard-disk boot (build with --hd): DIR must list the system files; SCR writes the dump to the disk
     "hdboot": ["scr c\r", "dir\r", "scr d hd1\r", "scr d done\r"],
     # hard-disk drive letters (build with --hd): C: is the hard disk and the prompt starts there; the test floppy
-    # is in drive B:; drive A: is empty, and selecting it must leave the system running
+    # is in drive B:; drive A: is empty, and selecting it must leave the system running. The floppy and C:'s
+    # BIG.DAT are written by tools/cpmdisk.py (user area 1, a file of two directory entries, one past 512K)
     "hddrives": ["scr c\r", "dir\r", "scr d c1\r", "scr c\r", "dir b:\r", "\x01\x01", "scr d b1\r",
                  "pip c:fromb.txt=b:onfloppy.txt\r", "\x01\x01", "pip b:tob.txt=c:hello.txt\r", "\x01\x01\x01",
+                 "pip c:fromu1.txt=b:user1.txt[g1]\r", "\x01\x01", "pip c:twoent.dat=b:twoent.dat[v]\r",
+                 "\x01\x01\x01\x01", "pip c:bigcopy.dat=c:big.dat[v]\r", "\x01" * 20,
                  "scr c\r", "dir a:\r", "\x01\x01\x01\x01", "scr d a1\r", "scr d done\r"],
     # screen switch only (look at the 86Box window: console 1 is shown from 20 s to about 40 s)
     "switch": ["\x031", "\x01\x01\x01\x01\x01\x01\x01", "\x030"],

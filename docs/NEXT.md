@@ -1,4 +1,4 @@
-# Handoff: where we stopped (2026-11-26)
+# Handoff: where we stopped (2026-11-29)
 
 ## State
 MP/M-86 2.0, rebuilt from the Digital Research source with our own PC1640 XIOS, boots to the prompt from a 360 KB floppy image (`0A>`) and from a 20 MB hard-disk image (`0C>`; A: and B: are the floppies) under 86Box, runs concurrent processes on two consoles (Alt-F1/Alt-F2), and persists file writes on the hard disk across a reboot. Every claim is backed by an unattended 86Box suite (below). `README.md` is the public description (features, limits); keep it in step with this file.
@@ -8,7 +8,7 @@ One command takes a clean checkout to passing tests (`python tools/rebuild.py`, 
 Not done: more than two consoles, printing, other machines, everything in tickets 10-26.
 
 ## Work list
-One ticket per file in `.scratch/mpm86-rebuild/issues/` (01-26). Statuses and blockers are at the top of each file: `grep -H "Status" .scratch/mpm86-rebuild/issues/*.md`. Done: 01-09 and 13 (research). In progress: 20 (WordStar edits and saves, `docs/research/wordstar.md`; SuperCalc, dBASE and two programs at once remain, waiting for the owner's copies). Ready now: 10, 11, 12, 15, and 14 (needs the owner). 16-25 are later quality-of-life and platform work. 26 is a known issue put off on purpose (dBASE II and the BDOS file checksum).
+One ticket per file in `.scratch/mpm86-rebuild/issues/` (01-26). Statuses and blockers are at the top of each file: `grep -H "Status" .scratch/mpm86-rebuild/issues/*.md`. Done: 01-09 and 13 (research). 19 (disk image tool): done except MS-DOS (FAT12) images. In progress: 20 (WordStar edits and saves, `docs/research/wordstar.md`; SuperCalc, dBASE and two programs at once remain, waiting for the owner's copies). Ready now: 10, 11, 12, 15, and 14 (needs the owner). 16-25 are later quality-of-life and platform work. 26 is a known issue put off on purpose (dBASE II and the BDOS file checksum).
 
 ## Rebuild (needs Python 3, git, Docker Desktop running, 86Box; developed on Windows)
 1. Put the manual download in place: `vendor/Intel PLM Compiler 2.7 for DOS.7z` (WinWorld, needs a browser). `python tools/fetch.py --list` shows every vendor item and where it comes from.
@@ -18,13 +18,15 @@ The steps can be run one at a time (`tools/rebuild.py` lists them in order). Ven
 
 **Your disks.** `build/pc1640/mpm86-pc1640.img` and `build/pchd/mpm86-pchd.img` carry all the utilities; the hard disk also gets every installed application (`build/apps/*`, from `tools/install_wordstar.py` and `install_dbase.py`). Building them again keeps the files you saved on them (any user area; `tools/cpmimage.py`) and leaves the old one as `*.previous.img`. A file the build itself supplies is replaced, even if you changed it; a file you deleted comes back. `build_pc1640.py [--hd] --fresh` starts a clean disk. `check.py` builds into `build/check` and tests use their own images. Close 86Box before building.
 
+**Files on and off an image:** `python tools/cpmdisk.py` (`docs/disk-tool.md`). It holds the one description of each disk format, and the image builders write their files through it.
+
 Run an image by hand: `86Box.exe -P build/86box -R vendor/86box-roms` for the floppy, `-P build/86box-hd` for the hard disk (`rebuild.py` writes a config there if none exists). Boot takes about a minute. Drive it with `tools/run86.ps1` or `tools/emukey.ps1` (`~1`/`~2` send Alt-F1/Alt-F2) and `tools/screenshot.ps1` (PrintWindow of the 86Box window only; never capture the desktop).
 
 ## Checks and tests
 - `python tools/check.py` (about 15 s, no emulator): tools parse, test and build suites agree, floppy and HD images build. The pre-commit hook runs it (`python tools/check.py --install` once per clone). `--full` builds every suite image.
 - 86Box suites, each unattended (the XIOS types the commands itself, results are read back out of the image): `python tools/test86.py --build --suite <name>`, add `--hd` for the hard disk.
   - floppy: `concurrency` (default, about 90 s), `terminal` (console control codes), `consoles` (about 2 min), `utils` (every utility, about 3.5 min; GENCMD is only checked for running, ticket 15)
-  - hard disk: `hddrives` (drive letters, with a test floppy in B:), `hdboot`, `hdfull` (concurrency plus file writes, about 1 min), `hdpersist` (two boots, about 2 min)
+  - hard disk: `hddrives` (drive letters, with a test floppy in B:; the floppy and a 600K file are written by `cpmdisk.py`), `hdboot`, `hdfull` (concurrency plus file writes, about 1 min), `hdpersist` (two boots, about 2 min)
   - `wordstar` and `wsshare` (two consoles; `--hd`, not part of `rebuild.py`): run `python tools/install_wordstar.py` first, it needs the owner's WordStar archive
   - `dbase` (`--hd`, needs `tools/install_dbase.py`): fails until ticket 26 is fixed
   - `switch` is a visual-only text for looking at the 86Box window.

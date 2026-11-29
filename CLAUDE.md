@@ -34,6 +34,7 @@ Rebuild MP/M-86 (Multi-Programming Monitor for the 8086) 2.0 from the Digital Re
 - `python tools/check.py` - fast checks before every commit (the pre-commit hook runs it after `python tools/check.py --install`): sources and tools parse, test and build suites agree, floppy and HD images build. The 86Box suites (`tools/test86.py --build [--hd] --suite <name>`) are the slow second line.
 - `vendor/ref/86box` - 86Box source (optional, `python tools/fetch.py --only 86box-src`): read it for how the emulator models the floppy/hard-disk controllers, timers and machines before guessing.
 
+- `docs/disk-tool.md` - user manual for `tools/cpmdisk.py`. A change to what any script does that the manual describes (the disk tool, the image builders, the install scripts) updates the manual in the same commit.
 - `docs/NEXT.md` - handoff: current state, how to rebuild and run, ordered to-do list. Read this first when resuming.
 
 - `docs/research/` - source/toolchain research and System Guide notes (the original build outline in this file was found to contain errors; the corrections are listed there).

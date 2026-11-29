@@ -21,7 +21,7 @@ Usage: test86.py [--suite concurrency|utils] [--image PATH] [--timeout S] [--kee
 import argparse, glob, os, re, shutil, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import mkfloppy
+import cpmdisk
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRACK, BLOCK, DIR_OFF = 4608, 2048, 2 * 4608      # floppy; --hd switches to the hard-disk layout (tools/mkhd.py)
@@ -338,6 +338,10 @@ def check_wordstar(img):
 
 
 FLOPPY_TEXT = b"READ FROM THE FLOPPY\r\n"
+USER1_TEXT = b"FROM USER AREA ONE\r\n"
+# no two records alike, so a block or extent in the wrong place shows
+TWOENT = b"".join(b"%-126d\r\n" % i for i in range(320))      # 40K: two directory entries on a floppy
+BIG = b"".join(b"%-126d\r\n" % i for i in range(4800))        # 600K: extent numbers past 31
 
 
 def check_hddrives(img):
@@ -357,6 +361,13 @@ def check_hddrives(img):
     res.append(("PIP read a file from B:", got is not None and got.startswith(FLOPPY_TEXT), "no or wrong FROMB.TXT on C:"))
     f = os.path.join(ROOT, "build", "test86", "floppyb.img")
     b = open(f, "rb").read() if os.path.exists(f) else b""
+    for label, name, want in (("PIP read user area 1 of the floppy", "FROMU1.TXT", USER1_TEXT),
+                              ("MP/M read a two-entry file written by cpmdisk", "TWOENT.DAT", TWOENT),
+                              ("MP/M read and rewrote a 600K file written by cpmdisk", "BIGCOPY.DAT", BIG)):
+        got = read_file(img, name)
+        res.append((label, got is not None and got.startswith(want),
+                    "no %s on C:" % name if got is None else "%s differs (%d bytes)" % (name, len(got))))
+    res.append(("(directory consistent)", not check_alloc(img), "; ".join(check_alloc(img)[:3])))
     res.append(("PIP wrote a file to B:", b"HELLO FROM MPM-86" in b and b"TOB     TXT" in b, "TOB.TXT not on the floppy"))
     shows("empty drive A: is reported, system still running", "a1", "dir a:", "0C>")
     res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
@@ -450,7 +461,7 @@ SUITES = {
     # needs the user's WordStar: python tools/install_wordstar.py
     "wordstar": {"image": "mpm86-pchd-wordstar.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
     "wsshare": {"image": "mpm86-pchd-wsshare.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
-    "hddrives": {"image": "mpm86-pchd-hddrives.img", "marker": "DONE.TXT", "timeout": 400, "floppy_b": True},
+    "hddrives": {"image": "mpm86-pchd-hddrives.img", "marker": "DONE.TXT", "timeout": 600, "floppy_b": True},
     "dbase": {"image": "mpm86-pchd-dbase.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/dbase"},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
 }
@@ -494,7 +505,14 @@ def main():
         floppy_b = None
         if suite.get("floppy_b"):
             floppy_b = os.path.join(work, "floppyb.img")
-            mkfloppy.build(floppy_b, bytes(128), bytes(128), [("ONFLOPPY.TXT", FLOPPY_TEXT.ljust(128, b"\x1a"))])
+            floppy = cpmdisk.Volume(cpmdisk.blank(cpmdisk.FORMATS["360"]))
+            floppy.put("ONFLOPPY.TXT", FLOPPY_TEXT)
+            floppy.put("USER1.TXT", USER1_TEXT, user=1)
+            floppy.put("TWOENT.DAT", TWOENT)
+            cpmdisk.save(floppy_b, floppy.img)
+            hd = cpmdisk.load(img_path)
+            hd.put("BIG.DAT", BIG)
+            cpmdisk.save(img_path, hd.img)
         write_config(work, img_path, a.hd, floppy_b)
 
         proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms")])

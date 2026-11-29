@@ -1,0 +1,37 @@
+# cpmtools (diskdefs) descriptions of this project's disk formats, for anyone who prefers cpmtools to
+# tools/cpmdisk.py. cpmtools reads a file called "diskdefs" in the current folder, so run it from tools/, e.g.
+#   cpmls -f mpm86-360 ../disk.img
+# mpm86-hd: cpmtools counts 5219 blocks where MP/M's volume has 5200, so do not fill that disk with it.
+
+diskdef mpm86-360
+  seclen 512
+  tracks 80
+  sectrk 9
+  blocksize 2048
+  maxdir 64
+  skew 1
+  boottrk 2
+  os 3
+end
+
+diskdef mpm86-720
+  seclen 512
+  tracks 160
+  sectrk 9
+  blocksize 2048
+  maxdir 256
+  skew 1
+  boottrk 2
+  os 3
+end
+
+diskdef mpm86-hd
+  seclen 512
+  tracks 2460
+  sectrk 17
+  blocksize 4096
+  maxdir 512
+  skew 1
+  boottrk 4
+  os 3
+end

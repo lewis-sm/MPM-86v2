@@ -18,7 +18,7 @@ import ast, glob, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-BUILD_INPUTS = ("xios/", "tests/", "tools/build_", "tools/mk", "tools/cpm86.py", "tools/cpmimage.py", "tools/gensys.py", "tools/check.py")
+BUILD_INPUTS = ("xios/", "tests/", "tools/build_", "tools/mk", "tools/cpm86.py", "tools/cpmdisk.py", "tools/cpmimage.py", "tools/gensys.py", "tools/check.py")
 fails = []
 
 
@@ -115,6 +115,78 @@ def check_keep():
         ok("a rebuilt disk image keeps the user's files")
 
 
+def check_diskimage():
+    """The disk image tool (tools/cpmdisk.py): what it writes it reads back, and so does the tests' own reader."""
+    import contextlib, io, tempfile, cpmdisk, test86
+    data = lambda n: bytes((i * 7 + i // 251) & 0xFF for i in range(n))
+    pad = lambda d: d + b"\x1a" * (-len(d) % 128)
+    # around a record, a block, the 16K logical extent and a directory entry; "hd" also passes 512K (byte S2)
+    sizes = [0, 1, 2048, 4097, 16384, 16385, 32768, 32769]
+    wrong = []
+    for name, fmt in cpmdisk.FORMATS.items():
+        vol = cpmdisk.Volume(cpmdisk.blank(fmt))
+        files = [(0, "F%d.DAT" % n, data(n)) for n in sizes] + [(3, "F1.DAT", b"user three")]
+        if name == "hd":
+            files.append((0, "BIG.DAT", data(700000)))
+        for user, f, d in files:
+            vol.put(f, d, user)
+        vol.delete("F4097.DAT")
+        vol.put("F2048.DAT", data(9000), replace=True)
+        files = [(u, f, data(9000) if f == "F2048.DAT" else d) for u, f, d in files if f != "F4097.DAT"]
+        wrong += ["%s %d:%s" % (name, u, f) for u, f, d in files if vol.read(f, u) != pad(d)]
+        wrong += ["%s %s" % (name, p) for p in vol.problems()]
+        if vol.read("F4097.DAT") is not None or len(vol.files()) != len(files):
+            wrong.append(name + " delete")
+        if name == "360":
+            img = bytes(vol.img)
+            wrong += ["test86 reads %d:%s differently" % (u, f) for u, f, d in files
+                      if d and test86.read_file(img, f, u) != pad(d)]
+            wrong += test86.check_alloc(img)
+    hole = cpmdisk.Volume(cpmdisk.blank(cpmdisk.FORMATS["360"]))
+    hole.put("SPARSE.DAT", b"a" * 6144)
+    o = hole.fmt.dir_off + 17                   # the second block pointer: unallocated, as after a random write
+    hole.img[o] = 0
+    if hole.read("SPARSE.DAT") != b"a" * 2048 + bytes(2048) + b"a" * 2048:
+        wrong.append("hole in a random-access file")
+    with tempfile.TemporaryDirectory() as tmp:  # the command line, and that a failed command changes nothing
+        img, doc = os.path.join(tmp, "d.img"), os.path.join(tmp, "doc.txt")
+        open(doc, "wb").write(b"hello\r\n")
+        open(os.path.join(tmp, "huge.dat"), "wb").write(bytes(400000))
+        with contextlib.redirect_stdout(io.StringIO()):
+            for args in (["new", img], ["put", img, doc, "--user", "2"], ["list", img], ["check", img],
+                         ["get", img, "*.TXT", "--user", "2", "--to", os.path.join(tmp, "out"), "--text"]):
+                cpmdisk.main(args)
+            before = open(img, "rb").read()
+            for args in (["put", img, doc, os.path.join(tmp, "huge.dat")], ["put", img, doc, "--user", "2"],
+                         ["rm", img, "NOSUCH.*"]):
+                try:
+                    cpmdisk.main(args)
+                    wrong.append("no error: " + args[0])
+                except SystemExit:
+                    pass
+        if open(img, "rb").read() != before:
+            wrong.append("a failed command changed the image")
+        if open(os.path.join(tmp, "out", "DOC.TXT"), "rb").read() != b"hello\r\n":
+            wrong.append("get --text")
+    if wrong:
+        fail("disk image tool: " + "; ".join(wrong[:5]))
+    else:
+        ok("the disk image tool reads back what it writes")
+
+
+def check_manual():
+    """docs/disk-tool.md names every command and option of tools/cpmdisk.py."""
+    code = open(os.path.join(ROOT, "tools", "cpmdisk.py"), encoding="utf-8").read()
+    manual = open(os.path.join(ROOT, "docs", "disk-tool.md"), encoding="utf-8").read()
+    wanted = ["### " + c for c in re.findall(r'command\("(\w+)"', code)]
+    wanted += sorted(set(re.findall(r'add_argument\("(--[a-z-]+)"', code)))
+    missing = [w for w in wanted if w not in manual]
+    if missing:
+        fail("docs/disk-tool.md does not describe: %s" % ", ".join(missing))
+    else:
+        ok("the disk tool's manual names every command and option")
+
+
 def toolchain_missing():
     for p in ("vendor/dri-src/x/04/XIOS.A86", "build/stock", "build/utils20/mpmstat.rsp"):
         if not os.path.exists(os.path.join(ROOT, p)):
@@ -161,6 +233,8 @@ def main():
     check_suites()
     check_sources()
     check_keep()
+    check_diskimage()
+    check_manual()
     changed = staged_files() if "--staged" in a else []
     if force or any(f.startswith(BUILD_INPUTS) for f in changed) or ("--staged" not in a):
         builds(full)
