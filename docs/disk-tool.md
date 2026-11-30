@@ -1,6 +1,6 @@
 # `cpmdisk.py` user guide
 
-`tools/cpmdisk.py` works on MP/M-86 disk images from your PC: it creates floppy images, and lists, adds, extracts and deletes files on floppy and hard-disk images. It needs only Python 3, on Windows or Linux.
+`tools/cpmdisk.py` works on MP/M-86 and IBM PC CP/M-86 disk images from your PC: it creates floppy images, and lists, adds, extracts and deletes files on floppy and hard-disk images. It needs only Python 3, on Windows or Linux.
 
 - [Quick start](#quick-start)
 - [Before you start](#before-you-start)
@@ -8,6 +8,7 @@
 - [Names and patterns](#names-and-patterns)
 - [User areas](#user-areas)
 - [Shared files](#shared-files)
+- [CP/M-86 320K disks](#cpm-86-320k-disks)
 - [Using an image in 86Box](#using-an-image-in-86box)
 - [Disk formats](#disk-formats)
 - [Messages and what to do](#messages-and-what-to-do)
@@ -47,12 +48,13 @@ The form is `python tools/cpmdisk.py <command> <image> ...`. Add `--help` after 
 Makes a blank, formatted data disk.
 
 ```
-python tools/cpmdisk.py new IMAGE [--format 360|720|hd]
+python tools/cpmdisk.py new IMAGE [--format 320|360|720|hd]
 ```
 
 | Option | Meaning |
 |---|---|
 | `--format 360` | 360K floppy (the default). Use this for the PC1640. |
+| `--format 320` | 320K floppy for IBM PC CP/M-86. **MP/M on this project cannot read it** ([320K disks](#cpm-86-320k-disks)). |
 | `--format 720` | 720K floppy. **MP/M on this project cannot read it yet.** |
 | `--format hd` | 20 MB hard-disk volume. |
 
@@ -194,6 +196,25 @@ Inside MP/M, **each console starts in the user area with its own number**: the s
 - `DIR` does not show it; `list` does.
 - Do not share files that a program writes to.
 
+## CP/M-86 320K disks
+
+Much CP/M-86 software comes on 320K disk images in the format of IBM PC CP/M-86: 40 cylinders, two sides, 8 sectors a track. In 86Box, MP/M gets read errors from such a disk: it expects 9 sectors a track. Copy the files to a 360K floppy or to the hard disk on your PC instead.
+
+Every command works on these images; the tool knows them by their size (327,680 bytes). To move the files of `ports1.img` to a floppy MP/M can read:
+
+```
+python tools/cpmdisk.py list ports1.img
+python tools/cpmdisk.py get ports1.img --to ports1
+python tools/cpmdisk.py new ports1-360.img
+python tools/cpmdisk.py put ports1-360.img ports1
+```
+
+Or put the folder straight onto the hard disk: `python tools/cpmdisk.py put build/pchd/mpm86-pchd.img ports1`.
+
+- `get` takes one user area at a time. `list` shows whether there is more than area 0.
+- File attributes are not kept: add `--shared` to `put` for files that need it.
+- A file copied this way is not necessarily one MP/M can run: it must be a CP/M-86 `.CMD` program, and some single-user programs do not work under MP/M.
+
 ## Using an image in 86Box
 
 - Choose the image in 86Box as the floppy for drive A: or B:. The second drive has to be set up in the machine's configuration.
@@ -207,13 +228,18 @@ Files you add to your own hard-disk image (`build/pchd/mpm86-pchd.img`) are kept
 
 | `--format` | Image size (bytes) | Cylinders x heads x sectors | Reserved tracks | Block | Room for files | Directory entries | One entry covers | MP/M definition |
 |---|---|---|---|---|---|---|---|---|
+| `320` | 327,680 | 40 x 2 x 8, [side 1 backwards](#track-order-of-the-320k-format) | 1 | 2K | 316K | 64 | 32K | none |
 | `360` | 368,640 | 40 x 2 x 9 | 2 | 2K | 348K | 64 | 32K | `xios/PC360.DEF` |
 | `720` | 737,280 | 80 x 2 x 9 | 2 | 2K | 702K | 256 | 16K | none yet |
 | `hd` | 21,411,840 | 615 x 4 x 17 | 4 | 4K | 20,784K | 512 | 32K | `xios/PCHD.DEF` |
 
-A file takes whole blocks and at least one directory entry (a bigger file takes more), so a disk can run out of entries before it runs out of space. All formats use 512-byte sectors, no skew, and the head order cylinder 0 head 0, cylinder 0 head 1, and so on. A CP/M "track" is one head of one cylinder.
+A file takes whole blocks and at least one directory entry (a bigger file takes more), so a disk can run out of entries before it runs out of space. All formats use 512-byte sectors and no skew. A CP/M "track" is one head of one cylinder. An image file holds the tracks in the order cylinder 0 head 0, cylinder 0 head 1, cylinder 1 head 0, and so on.
 
-`tools/diskdefs` describes the same formats for [cpmtools](http://www.moria.de/~michael/cpmtools/), if you prefer it.
+### Track order of the 320K format
+
+`360`, `720` and `hd` number their tracks in the order of the image file. `320` does not: it fills head 0 from cylinder 0 to 39, then head 1 from cylinder 39 back to 0. Byte 511 of the disk is 1, which marks it as double sided.
+
+`tools/diskdefs` describes the `360`, `720` and `hd` formats for [cpmtools](http://www.moria.de/~michael/cpmtools/), if you prefer it.
 
 ## Messages and what to do
 
@@ -232,7 +258,7 @@ A command that stops with an error exits with status 1, or 2 for a mistyped comm
 | `NAME is not on the disk` | As above. |
 | `... already exists` | `new`: choose another file name. `get`: add `--force` or another `--to` folder. |
 | `two files on the disk would both be written to ...` | Their names differ only in characters your PC does not allow. Get them one at a time into different folders. |
-| `N bytes is not the size of a known format` | The file is not a 360K, 720K or hard-disk image of this project. |
+| `N bytes is not the size of a known format` | The file is not a 320K, 360K or 720K floppy image or a hard-disk image of this project. |
 | `cannot read ...` | Check the image's path. |
 | `cannot replace ...: close 86Box ...` | Close 86Box, or whatever else has the image open. |
 | `the directory is damaged, nothing was changed` | Copy off what you can with `get`, then use a fresh image. |

@@ -177,6 +177,14 @@ def check_diskimage():
             wrong += ["test86 reads %d:%s differently" % (u, f) for u, f, d in files
                       if d and test86.read_file(img, f, u) != pad(d)]
             wrong += test86.check_alloc(img)
+    ibm = cpmdisk.Volume(cpmdisk.blank(cpmdisk.FORMATS["320"]))  # its track order: head 0 out, head 1 back
+    ibm.put("FILL.DAT", b"".join(bytes([b]) * 2048 for b in range(1, 158)))
+    # block: (cylinder, head, sector counted from 0); the directory is block 0, at cylinder 1, head 0
+    for b, (c, h, s) in {1: (1, 0, 4), 2: (2, 0, 0), 77: (39, 0, 4), 78: (39, 1, 0), 157: (0, 1, 4)}.items():
+        if ibm.img[((c * 2 + h) * 8 + s) * 512] != b:
+            wrong.append("320: block %d is not at cylinder %d head %d" % (b, c, h))
+    if ibm.img[511] != 1 or ibm.img[8192:8196] != b"\0FIL":
+        wrong.append("320: format byte or directory")
     hole = cpmdisk.Volume(cpmdisk.blank(cpmdisk.FORMATS["360"]))
     hole.put("SPARSE.DAT", b"a" * 6144)
     o = hole.fmt.dir_off + 17                   # the second block pointer: unallocated, as after a random write

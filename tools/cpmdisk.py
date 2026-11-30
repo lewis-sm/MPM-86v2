@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Create, list and change MP/M-86 (CP/M-86 format) disk images on the host. Python 3 only; Windows and Linux.
 
-  python tools/cpmdisk.py new IMAGE [--format 360|720|hd]     a blank, formatted data disk (default 360)
+  python tools/cpmdisk.py new IMAGE [--format 320|360|720|hd] a blank, formatted data disk (default 360)
   python tools/cpmdisk.py list IMAGE [--user N]               files of every user area, or of one
   python tools/cpmdisk.py put IMAGE FILE|FOLDER... [--user N] [--shared] [--replace] [--as NAME.EXT]
   python tools/cpmdisk.py get IMAGE [PATTERN...] [--user N] [--to FOLDER] [--text] [--force]
@@ -20,20 +20,36 @@ class DiskError(Exception):
 
 
 class Format:
-    """The shape of a volume. A CP/M "track" is one head of one cylinder; RESERVED of them precede the directory."""
+    """The shape of a volume. A CP/M "track" is one head of one cylinder; RESERVED of them precede the directory.
+    The image holds the tracks cylinder by cylinder, head 0 then head 1, and CP/M normally numbers them the same
+    way. UP_AND_OVER (two heads): CP/M fills head 0 outwards, then head 1 back from the last cylinder. ID is
+    (offset, byte) that marks the format on the disk."""
 
-    def __init__(self, name, size, track, reserved, block, nblocks, ndir, about):
+    def __init__(self, name, size, track, reserved, block, nblocks, ndir, about, up_and_over=False, id=None):
         self.name, self.size, self.track, self.reserved = name, size, track, reserved
         self.block, self.nblocks, self.ndir, self.about = block, nblocks, ndir, about
-        self.dir_off = reserved * track
+        self.up_and_over, self.id = up_and_over, id
+        self.dir_off = reserved * track                           # in CP/M's order, like every offset() takes
         self.ptr = 1 if nblocks <= 256 else 2                     # bytes per block pointer
         self.nptr = 16 // self.ptr                                # pointers per directory entry
         self.exm = self.nptr * block // 16384 - 1                 # 16K logical extents per entry, less one
         self.dir_blocks = -(-ndir * 32 // block)
 
+    def offset(self, pos):
+        """Where in the image is byte POS of the volume, counted in CP/M's track order?"""
+        if not self.up_and_over:
+            return pos
+        t, within = divmod(pos, self.track)
+        cylinders = self.size // self.track // 2
+        physical = 2 * t if t < cylinders else 2 * (2 * cylinders - 1 - t) + 1
+        return physical * self.track + within
 
-# the diskdefs in xios/*.DEF must agree with the first two; "720" has none yet (see docs/disk-tool.md)
+
+# the diskdefs in xios/*.DEF must agree with "360" and "hd"; "720" has none yet (see docs/disk-tool.md). "320" is
+# IBM PC CP/M-86's double-sided disk (the parameters in its CPM.SYS), which MP/M here cannot read
 FORMATS = {f.name: f for f in (
+    Format("320", 80 * 4096, 4096, 1, 2048, 158, 64, "320K IBM PC CP/M-86 floppy (40 x 2 x 8); MP/M here cannot read it",
+           up_and_over=True, id=(511, 1)),
     Format("360", 80 * 4608, 4608, 2, 2048, 175, 64, "360K floppy (40 x 2 x 9)"),
     Format("720", 160 * 4608, 4608, 2, 2048, 355, 256, "720K floppy (80 x 2 x 9); MP/M here cannot read it yet"),
     Format("hd", 615 * 4 * 8704, 8704, 4, 4096, 5200, 512, "20 MB hard disk (615 x 4 x 17)"),
@@ -43,8 +59,11 @@ FORMATS = {f.name: f for f in (
 def blank(fmt):
     """A freshly formatted image: empty reserved tracks and directory. Not bootable."""
     img = bytearray((b"\xe5" if fmt.name != "hd" else b"\0") * fmt.size)
-    img[:fmt.dir_off] = bytes(fmt.dir_off)
-    img[fmt.dir_off:fmt.dir_off + fmt.ndir * 32] = b"\xe5" * (fmt.ndir * 32)
+    img[:fmt.dir_off] = bytes(fmt.dir_off)                       # (the first track is first in every order)
+    if fmt.id:
+        img[fmt.id[0]] = fmt.id[1]
+    for pos in range(fmt.dir_off, fmt.dir_off + fmt.ndir * 32, 32):
+        img[fmt.offset(pos):fmt.offset(pos) + 32] = b"\xe5" * 32
     return img
 
 
@@ -91,11 +110,11 @@ class Volume:
 
     # ---- directory
     def _entry(self, i):
-        o = self.fmt.dir_off + i * 32
+        o = self.fmt.offset(self.fmt.dir_off + i * 32)
         return bytes(self.img[o:o + 32])
 
     def _set_entry(self, i, e):
-        o = self.fmt.dir_off + i * 32
+        o = self.fmt.offset(self.fmt.dir_off + i * 32)
         self.img[o:o + 32] = e
 
     def _entries(self):
@@ -161,7 +180,7 @@ class Volume:
                 o = start + k * f.block
                 n = min(f.block, len(data) - o)
                 if b and n > 0:
-                    src = f.dir_off + b * f.block
+                    src = f.offset(f.dir_off + b * f.block)       # a block never crosses a track
                     data[o:o + n] = self.img[src:src + n]
         return bytes(data)
 
@@ -192,7 +211,7 @@ class Volume:
             raise DiskError("directory full adding %s" % name)
         blocks = free[:nblocks]
         for i, b in enumerate(blocks):
-            o = f.dir_off + b * f.block
+            o = f.offset(f.dir_off + b * f.block)
             self.img[o:o + f.block] = data[i * f.block:(i + 1) * f.block].ljust(f.block, b"\0")
         for k in range(count):
             n = min(per_entry, records - k * per_entry)
