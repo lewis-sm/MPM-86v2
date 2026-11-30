@@ -35,7 +35,7 @@ For the floppy, leave off `--hd`; its file is `sysgen-floppy.ini`. Each image ha
 |---|---|---|
 | Starting paragraph of the operating system | 1008 | fixed: the boot process loads the system there |
 | System consoles | 2 | 1 to 8. The XIOS is built for the same number. Alt-F1 to Alt-F8 show them. 2 and 8 are tested. |
-| System printers | 1 | fixed: the XIOS drives one printer, on COM1 |
+| System printers | 1 | 1 or 2. Printer 0 is the parallel port; 2 adds COM1 as printer 1 ([printing](printing.md)). With 1, the system leaves COM1 alone. The XIOS is built for the same number. |
 | Total character control blocks | 5 | at least consoles + printers (8 consoles need 9) |
 | Compatibility attributes | N | Y or N |
 | Ticks per second | 32 (50) | fixed: the XIOS sets the timer to 50 a second. GENSYS's own default, 3C, would make the clock wrong. |

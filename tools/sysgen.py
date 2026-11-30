@@ -33,7 +33,8 @@ QUESTIONS = [
       fixed="the boot process loads the system there"),
     Q("consoles", "Number Of System Consoles", "2", "num", 1, 8,
       help="1-8; Alt-F1 to Alt-F8 show them. The XIOS is built for this number."),
-    Q("printers", "Number Of System Printers", "1", "num", fixed="the XIOS drives one printer, on COM1"),
+    Q("printers", "Number Of System Printers", "1", "num", 1, 2,
+      help="1 = the parallel port (printer 0); 2 = also COM1 (printer 1)"),
     Q("character_control_blocks", "Total Character Control Blocks", "5", "num", 1,
       help="at least consoles + printers"),
     Q("compatibility_attributes", "Enable Compatibility Attributes", "N", "yn"),
@@ -170,6 +171,8 @@ def validate(values, hd):
             warnings.append("%s: %X is less than the shipped %s; not tried" % (key, n(key), BY_KEY[key].default))
     if n("max_paragraphs_per_process") < 0x1000:
         warnings.append("max_paragraphs_per_process: under 1000 (64K), larger programs will not load")
+    if n("printers") > 1:
+        warnings.append("printers = 2: COM1 is set up as printer 1; use 1 to leave COM1 to your programs")
     system = drive_letter(good["system_drive"], hd)
     if system != boot_drive(hd):
         warnings.append("system_drive %s: the build puts the commands on %s: only; copy them to %s: or "

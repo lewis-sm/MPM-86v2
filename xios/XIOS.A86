@@ -62,13 +62,15 @@ include system.lib
 cr		equ	0dh
 lf		equ	0ah
 
-include sysgen.lib		;nconsoles equ 1..8, from the system settings (tools/sysgen.py);
+include sysgen.lib		;nconsoles equ 1..8, nlists equ 1..2, from the system settings;
 				;video pages 0..7, switch keys Alt-F1..Alt-F8
-nlists		equ	1
 
 vidseg		equ	0b800h		;text page 0; page n is at vidseg + n*100h
 crtc		equ	03d4h		;6845/EGA CRT controller index port
-com1		equ	03f8h		;list device 0: 8250 UART, 9600 baud 8N1, CTS handshake
+lptdata		equ	0378h		;list device 0: the parallel port (data;
+lptstat		equ	0379h		;status and
+lptctl		equ	037ah		;control follow)
+com1		equ	03f8h		;list device 1, if generated: 8250 UART, 9600 8N1, CTS
 baud9600	equ	12		;its divisor
 kbstart		equ	01eh		;BIOS keyboard ring buffer (offsets in segment 40h)
 kbend		equ	03eh
@@ -437,14 +439,21 @@ buf_ok:	mov secbuf,bx
 	mov al,pit_lo ! out 40h,al
 	mov al,pit_hi ! out 40h,al
 ;-----------------------------------------------------
-;	SERIAL PRINTER (list device 0): COM1, polled
+;	PARALLEL PRINTER (list device 0), polled
 ;-----------------------------------------------------
+	mov dx,lptctl ! mov al,0ch ! out dx,al	;selected, not initialising, no strobe, no IRQ
+;-----------------------------------------------------
+;	SERIAL PRINTER (list device 1), polled.  With one
+;	printer, COM1 is left alone for programs to use.
+;-----------------------------------------------------
+if nlists gt 1
 	mov dx,com1+3 ! mov al,80h ! out dx,al	;divisor latch
 	mov dx,com1 ! mov al,baud9600 ! out dx,al
 	inc dx ! mov al,0 ! out dx,al
 	mov dx,com1+3 ! mov al,03h ! out dx,al	;8 data, 1 stop, no parity
 	mov dx,com1+1 ! mov al,0 ! out dx,al	;no UART interrupts
 	mov dx,com1+4 ! mov al,03h ! out dx,al	;DTR and RTS
+endif
 ;-----------------------------------------------------
 ;	INITIALIZATION EXIT
 ;-----------------------------------------------------
@@ -926,18 +935,33 @@ plist:	    ; Function 3: List Output
 ;=====
 ;	input:	CL = character, DL = list device number
 ;	The caller sleeps in MP/M's poll list until the port is ready, so other
-;	processes run meanwhile.  With nothing to raise CTS it waits for ever.
+;	processes run meanwhile.  With nothing ready (parallel: busy, no paper,
+;	not selected or in error; COM1: no CTS) it waits for ever.
 
 	cmp dl,nlists ! jae pl_ret
-	push cx
-	mov bx,l0outdev ! call rtm_poll
-	pop cx
-	mov al,cl ! mov dx,com1 ! out dx,al
+	push cx ! push dx
+	mov bh,0 ! mov bl,dl ! add bx,l0outdev ! call rtm_poll
+	pop dx ! pop cx
+	mov al,cl
+	cmp dl,0 ! jne pl_ser
+	mov dx,lptdata ! out dx,al		;put the character on the data lines,
+	mov dx,lptstat ! in al,dx		;(let them settle)
+	mov dx,lptctl ! mov al,0dh ! out dx,al	;strobe on,
+	in al,dx ! in al,dx			;held for a few microseconds,
+	mov al,0ch ! out dx,al			;strobe off
 pl_ret:	ret
+pl_ser:	mov dx,com1 ! out dx,al
+	ret
 
 ;========
-serready:   ; poll list device 0: AL = 0ffh if COM1 can take a character
+listready:  ; poll list device CL: AL = 0ffh if it can take a character
 ;========
+	cmp cl,0 ! jne serready
+;	parallel status: 80h not busy, 20h paper out, 10h selected, 08h no error
+	mov dx,lptstat ! in al,dx
+	and al,0b8h ! cmp al,098h ! jne sr_no
+	mov al,0ffh ! ret
+serready:	;COM1:
 	mov dx,com1+5 ! in al,dx		;line status: transmit register empty?
 	test al,20h ! jz sr_no
 	mov dx,com1+6 ! in al,dx		;modem status: clear to send?
@@ -956,7 +980,7 @@ listst:	    ; Function 13:  List Status
 ;======
 ;	input:	CL = list device number
 	cmp cl,nlists ! jae sr_no
-	jmps serready
+	jmps listready
 
 ;==========
 maxconsole: ; Function 20:  Maximum Consoles
@@ -1230,7 +1254,8 @@ polldev:    ; Function 17:  Poll Device
 ;=======
 	mov bh,0 ! mov bl,cl
 	cmp bl,2*nconsoles ! jb pd_con
-	jmp serready				;the one list device
+	sub bl,2*nconsoles ! mov cl,bl		;list device number
+	jmp listready
 pd_ready:
 	jmp outready
 pd_con:	test bl,1 ! jnz pd_ready		;console output: always ready

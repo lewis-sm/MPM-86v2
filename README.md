@@ -22,7 +22,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **WordStar.** A user-supplied copy of WordStar 3.30 for CP/M-86 can be installed for this terminal; creating, editing and saving a new file works, also on both consoles at once ([notes](docs/research/wordstar.md)). WordStar is not part of this project.
 - **Getting files on and off.** `python tools/cpmdisk.py` creates floppy images and lists, adds, extracts and deletes files on floppy and hard-disk images, with user areas ([how to use it](docs/disk-tool.md)).
 - **System generation.** The GENSYS questions (consoles, memory partitions, day file, ...) are asked on your PC, or read from a settings file, and checked before the system is built ([how](docs/sysgen.md)).
-- **Printing.** MP/M's printer is the first serial port, which 86Box can write to a file on your PC. Two consoles share it without mixing their output ([how to set it up](docs/printing.md)).
+- **Printing.** MP/M's printer is the parallel port, which 86Box can write to a file on your PC. Consoles share it without mixing their output. The serial port can be added as a second printer ([how to set it up](docs/printing.md)).
 - **Unattended tests.** The test machine types its own commands (so no keystrokes need to be sent from outside), and results are read back out of the disk image after the run.
 
 ## Limitations (please read)
@@ -30,7 +30,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **Emulator only so far.** Everything is tested in [86Box](https://86box.net/) configured as an Amstrad PC1640. It has not been run on real hardware, on other emulators or on other machines. Testing on other machines (Olivetti M24, 286, 386) and under MAME is planned, not done.
 - **Only two consoles.** More are not yet supported or tested.
 - **Floppy size.** The boot floppy is 360 KB, as the PC1640's BIOS requires for drive A. Larger floppy formats are not supported on this target yet.
-- **Printing is serial only; no graphics.** One printer, on COM1 at 9600 baud; the parallel port is not supported yet. Text mode only, no serial file transfer, no colour graphics.
+- **No graphics or serial file transfer.** Text mode only, no colour graphics. The operating system drives the serial port only as an optional second printer, at a fixed 9600 baud.
 - **Dates.** The system has not been checked for Year 2000 and later dates.
 - **Known bugs and gaps.**
   - Some single-user CP/M-86 programs may not work with their files: dBASE II cannot use the databases it creates, because MP/M checks open files more strictly than CP/M did (ticket 26).
@@ -58,7 +58,7 @@ The individual steps and the remaining work are described in [`docs/NEXT.md`](do
 
 - `python tools/rebuild.py --full` rebuilds everything and runs every suite below (about 20 minutes).
 - `python tools/check.py` is the fast check (about 15 seconds, no emulator): the scripts parse, and the floppy and hard-disk images build. It runs automatically before each commit once you run `python tools/check.py --install`.
-- `python tools/test86.py --build --suite concurrency` boots the floppy image in 86Box and checks that processes overlapped. Other suites: `consoles`, `utils` (every utility is run), `serial` and `noprinter` (printing), `sysgen` (changed system settings); with `--hd`: `hdboot`, `hdfull`, `hdpersist` (boots twice and checks the changes survive).
+- `python tools/test86.py --build --suite concurrency` boots the floppy image in 86Box and checks that processes overlapped. Other suites: `consoles`, `utils` (every utility is run), `serial`, `parallel` and `noprinter` (printing), `sysgen` (changed system settings); with `--hd`: `hdboot`, `hdfull`, `hdpersist` (boots twice and checks the changes survive).
 
 ## Where to look
 

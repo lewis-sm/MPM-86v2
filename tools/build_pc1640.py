@@ -61,20 +61,33 @@ SUITES = {
                  "scr c\r", "dir a:\r", "\x01\x01\x01\x01", "scr d a1\r", "scr d done\r"],
     # screen switch only (look at the 86Box window: console 1 is shown from 20 s to about 40 s)
     "switch": ["\x031", "\x01\x01\x01\x01\x01\x01\x01", "\x030"],
-    # the printer on the serial port (floppy): console 0 prints with PIP; then its LPTEST holds the printer for
+    # printer 0, the parallel port (floppy): console 0 prints with PIP; then its LPTEST holds the printer for
     # 15 s while console 1 is refused by PIP and queues a second LPTEST; last, Ctrl-P echo and the spooler
-    "serial": ["pip lst:=hello.txt\r", "\x01\x01",
-               "\x021", "user 0\r", "\x020", "lptest a\r", "\x01",
-               "\x021", "scr c\r", "pip lst:=hello.txt\r", "\x01", "scr d busy\r", "lptest b\r",
-               "\x01" * 14,
-               "\x020", "\x10", "dir hello.txt\r", "\x01", "\x10", "\x01",
-               "spool hello.txt\r", "\x01\x01\x01", "scr d done\r"],
-    # nothing connected to COM1 (floppy): console 0's PIP waits for the printer; console 1 carries on, then
-    # aborts it, and console 0 comes back
+    "parallel": ["pip lst:=hello.txt\r", "\x01\x01",
+                 "\x021", "user 0\r", "\x020", "lptest a\r", "\x01",
+                 "\x021", "scr c\r", "pip lst:=hello.txt\r", "\x01", "scr d busy\r", "lptest b\r",
+                 "\x01" * 14,
+                 "\x020", "\x10", "dir hello.txt\r", "\x01", "\x10", "\x01",
+                 "spool hello.txt\r", "\x01\x01\x01", "scr d done\r"],
+    # neither printer ready (floppy, two printers): console 0's PIP waits for the printer; console 1
+    # carries on, then aborts it, and console 0 comes back
     "noprinter": ["pip lst:=hello.txt\r", "\x01\x01",
                   "\x021", "user 0\r", "scr c\r", "dir hello.txt\r", "scr d wait 0\r", "scr d one\r",
                   "abort pip 0\r", "\x01\x01",
+                  # the same on COM1 (printer 1)
+                  "\x020", "scr c\r", "printer 1\r", "pip lst:=hello.txt\r", "\x01\x01",
+                  "\x021", "scr c\r", "dir hello.txt\r", "scr d wait2 0\r", "scr d two\r",
+                  "abort pip 0\r", "\x01\x01",
                   "\x020", "scr d done\r"],
+    # two printers (floppy): console 0 on COM1 (printer 1). While its LPTEST holds that printer for 15 s,
+    # console 1 prints on the parallel port (printer 0), then is refused printer 1 by PIP and queues for it;
+    # last, Ctrl-P echo and the spooler on printer 1
+    "serial": ["printer 1\r", "pip lst:=hello.txt\r", "\x01\x01",
+               "\x021", "user 0\r", "\x020", "lptest a\r", "\x01",
+               "\x021", "pip lst:=hello.txt\r", "printer 1\r", "scr c\r", "pip lst:=hello.txt\r", "scr d busy\r",
+               "lptest c\r", "\x01" * 16,
+               "\x020", "\x10", "dir hello.txt\r", "\x01", "\x10", "\x01",
+               "spool hello.txt\r", "\x01\x01\x01", "scr d done\r"],
     # a system generated with other settings (tests/sysgen-test.ini): the eighth console works, then MPMSTAT
     "sysgen": ["\x027", "\x037", "user 0\r", "scr c\r", "dir hello.txt\r", "scr d c7\r", "\x01\x01",
                "\x020", "\x030", "scr c\r", "mpmstat\r", "\x01\x01\x01\x01", "scr d stat\r", "scr d done\r"],
@@ -179,7 +192,8 @@ SUITES = {
 
 
 # suites that are built with system settings of their own
-SUITE_SETTINGS = {"sysgen": "tests/sysgen-test.ini"}
+SUITE_SETTINGS = {"sysgen": "tests/sysgen-test.ini", "serial": "tests/two-printers-test.ini",
+                  "noprinter": "tests/two-printers-test.ini"}
 
 
 def _at(row, col):
@@ -330,7 +344,8 @@ def main():
         assert len(items) < 600, "persistence suite text too long"
         auto += "\tdb\t0\r\n" * (600 - len(items))
     open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
-    open(os.path.join(work, "sysgen.lib"), "w", newline="").write("nconsoles\tequ\t%d\r\n" % nconsoles)
+    open(os.path.join(work, "sysgen.lib"), "w", newline="").write(
+        "nconsoles\tequ\t%d\r\nnlists\t\tequ\t%d\r\n" % (nconsoles, int(settings["printers"], 16)))
     open(os.path.join(work, "curs.lib"), "w", newline="").write("cur\t\tdw\t%s\r\n" % ",".join(["0"] * nconsoles))
     defn = "PCHD" if hd else "PC360"
     lddefn = "PCHDLD" if hd else defn       # the loader knows only the drive it boots from, as its A:
@@ -423,7 +438,7 @@ def main():
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
     files.append(("LPTEST.CMD", open(os.path.join(work, "lptest.cmd"), "rb").read()))
-    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "sysgen") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
+    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
         files += utils_suite_files(work, files, defn)
     # the user's disk (the default image): installed applications go on the hard disk without being asked for
     yours = not test and not custom

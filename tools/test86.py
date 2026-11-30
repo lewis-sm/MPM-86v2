@@ -69,9 +69,15 @@ mouse_type = none
 [Ports (COM & LPT)]
 serial1_enabled = 1
 serial1_device = file
+lpt1_device = file
 
 [File (COM) #1]
 path = {serial}
+append = 0
+
+[File (LPT) #1]
+path = {parallel}
+strobe = 1
 append = 0
 """
 HD_CONFIG = """
@@ -87,13 +93,16 @@ hdd_01_fn = {image}
 
 def write_config(vmdir, image, hd, floppy_b=None, printer=True):
     """Write VMDIR/86box.cfg: a PC1640 that boots IMAGE from drive A:, or (HD) from the hard disk with drive A:
-    empty. FLOPPY_B puts that image in a second 360K drive. What MP/M prints (printer 0, on COM1) is written
-    to VMDIR/serial.txt; without PRINTER nothing is connected to COM1."""
+    empty. FLOPPY_B puts that image in a second 360K drive. What reaches the parallel port (printer 0) is
+    written to VMDIR/parallel.txt, what reaches COM1 to VMDIR/serial.txt; without PRINTER the parallel port
+    reports no paper (a file device without a file) and nothing is connected to COM1."""
     os.makedirs(vmdir, exist_ok=True)
     image = os.path.abspath(image).replace("\\", "/")
     floppy = "" if hd else f"fdd_01_fn = {image}\n"
     serial = os.path.abspath(os.path.join(vmdir, "serial.txt")).replace("\\", "/")
-    text = CONFIG.format(floppy=floppy, serial=serial) + (HD_CONFIG.format(image=image) if hd else "")
+    parallel = serial[:-len("serial.txt")] + "parallel.txt" if printer else ""
+    text = (CONFIG.format(floppy=floppy, serial=serial, parallel=parallel)
+            + (HD_CONFIG.format(image=image) if hd else ""))
     if not printer:
         text = text.replace("serial1_device = file\n", "serial1_device = none\n")
     if floppy_b:
@@ -438,8 +447,9 @@ def check_wsshare(img):
     return res
 
 
-def check_serial(img, printed):
-    """-> list of (check, ok, detail): what reached the serial port (PRINTED) from two consoles."""
+def check_parallel(img, printed, serial):
+    """-> list of (check, ok, detail): what two consoles printed on printer 0, the parallel port (PRINTED).
+    The system has one printer, so nothing may reach COM1 (SERIAL)."""
     res = []
     hello = b"HELLO FROM MPM-86\r\nSECOND LINE\r\n"
     line = lambda c, n: ("LPTEST %s line %02d %s\r\n" % (c, n, c * 26)).encode()
@@ -458,12 +468,13 @@ def check_serial(img, printed):
     res.append(("Ctrl-P copied the console to the printer", b"HELLO    TXT" in after.upper(), repr(after[:160])))
     res.append(("the spooler printed the file", hello in after, repr(after[-120:])))
     res.append(("nothing else of the refused PIP was printed", printed.count(hello) == 2, str(printed.count(hello))))
+    res.append(("nothing reached COM1", serial == b"", repr(serial[:200])))
     res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
     return res
 
 
 def check_noprinter(img):
-    """-> list of (check, ok, detail): printing with nothing on COM1 waits, and can be aborted."""
+    """-> list of (check, ok, detail): printing to a port that is not ready waits, and can be aborted."""
     res = []
 
     def shows(label, dump, want, unwanted=None):
@@ -477,6 +488,37 @@ def check_noprinter(img):
     shows("console 1 runs commands meanwhile", "one", "HELLO    TXT")
     res.append(("(suite finished) ABORT freed console 0", bool(dir_entries(img, "DONE.TXT")),
                 "console 0 never read another command"))
+    t = screen(img, "wait2") or ""
+    last = ([l for l in t.split("\r\n") if l.strip()] or [""])[-1]
+    res.append(("serial not ready: console 0 is still waiting in PIP", "PIP" in last.upper(), "last line: " + last))
+    shows("serial not ready: console 1 runs commands meanwhile", "two", "HELLO    TXT")
+    return res
+
+
+def check_serial(img, serial, parallel):
+    """-> list of (check, ok, detail): two printers; what reached COM1 (SERIAL, printer 1) and the parallel
+    port (PARALLEL, printer 0)."""
+    res = []
+    hello = b"HELLO FROM MPM-86\r\nSECOND LINE\r\n"
+    line = lambda c, n: ("LPTEST %s line %02d %s\r\n" % (c, n, c * 26)).encode()
+    block = {c: b"".join(line(c, n) for n in range(1, 41)) for c in "AC"}
+    pos = {c: serial.find(block[c]) for c in "AC"}
+    tail = repr(serial[-200:])
+    res.append(("PIP LST: printed the file on printer 1", serial.startswith(hello), repr(serial[:80])))
+    res.append(("console 0's 40 lines arrived unbroken", pos["A"] >= 0, tail))
+    res.append(("console 1's 40 lines arrived unbroken", pos["C"] >= 0, tail))
+    res.append(("console 1 waited for printer 1", 0 <= pos["A"] and pos["C"] >= pos["A"] + len(block["A"]),
+                str(pos)))
+    # PIP on printer 0 ran before the refusal below, so printer 1 was held while it printed
+    res.append(("printer 0 printed while printer 1 was held, and got nothing else", parallel == hello,
+                repr(parallel[:200])))
+    t = screen(img, "busy") or ""
+    res.append(("PIP for printer 1 on console 1 was told it is busy", "busy" in t.lower(),
+                " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-200:]))
+    after = serial[pos["C"] + len(block["C"]):] if pos["C"] >= 0 else b""
+    res.append(("Ctrl-P copied the console to printer 1", b"HELLO    TXT" in after.upper(), repr(after[:160])))
+    res.append(("the spooler printed the file on printer 1", hello in after, repr(after[-120:])))
+    res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
     return res
 
 
@@ -543,6 +585,7 @@ SUITES = {
     "serial": {"image": "mpm86-pc1640-serial.img", "marker": "DONE.TXT", "timeout": 500},
     "noprinter": {"image": "mpm86-pc1640-noprinter.img", "marker": "DONE.TXT", "timeout": 300, "printer": False},
     "sysgen": {"image": "mpm86-pc1640-sysgen.img", "marker": "DONE.TXT", "timeout": 400},
+    "parallel": {"image": "mpm86-pc1640-parallel.img", "marker": "DONE.TXT", "timeout": 500},
     "terminal": {"image": "mpm86-pc1640-terminal.img", "marker": "DONE.TXT", "timeout": 300},
     # needs the user's WordStar: python tools/install_wordstar.py
     "wordstar": {"image": "mpm86-pchd-wordstar.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
@@ -662,10 +705,12 @@ def main():
     checks = {"consoles": check_consoles, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
               "terminal": check_terminal, "sysgen": check_sysgen, "noprinter": check_noprinter, "wordstar": check_wordstar,
               "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase}
-    if a.suite == "serial":
-        capture = os.path.join(ROOT, "build", "test86", "serial.txt")
-        printed = open(capture, "rb").read() if os.path.exists(capture) else b""
-        results = check_serial(img, printed)
+    captured = lambda n: (open(os.path.join(ROOT, "build", "test86", n), "rb").read()
+                          if os.path.exists(os.path.join(ROOT, "build", "test86", n)) else b"")
+    if a.suite == "parallel":
+        results = check_parallel(img, captured("parallel.txt"), captured("serial.txt"))
+    elif a.suite == "serial":
+        results = check_serial(img, captured("serial.txt"), captured("parallel.txt"))
     else:
         results = checks[a.suite](img)
     print(f"[{elapsed:.0f} s] {'suite finished' if finished else 'TIMED OUT after %d s' % timeout}")
