@@ -13,11 +13,15 @@ this build (docs/utilities.md). The hard-disk image also gets every installed ap
 local_files for ".shared").
 The default images (no --test, no --image) are yours: building again keeps the files you saved on them and
 leaves the old image as *.previous.img. --fresh starts a clean disk. --image FILE writes somewhere else,
-without keeping anything. An option that is not listed by --help stops the script before it builds.
+without keeping anything.
+The system settings GENSYS asks for come from sysgen-hd.ini / sysgen-floppy.ini (created with the shipped values
+by the first build of your disk; docs/sysgen.md). --gensys asks for them as GENSYS does, saves them and builds.
+--settings FILE uses another file. Test images always have the shipped values unless --settings is given.
+An option that is not listed by --help stops the script before it builds.
 """
 import argparse, os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cpm86, cpmimage, mkfloppy, mkhd
+import cpm86, cpmimage, mkfloppy, mkhd, sysgen
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V = os.path.join(ROOT, "vendor")
@@ -71,6 +75,9 @@ SUITES = {
                   "\x021", "user 0\r", "scr c\r", "dir hello.txt\r", "scr d wait 0\r", "scr d one\r",
                   "abort pip 0\r", "\x01\x01",
                   "\x020", "scr d done\r"],
+    # a system generated with other settings (tests/sysgen-test.ini): the eighth console works, then MPMSTAT
+    "sysgen": ["\x027", "\x037", "user 0\r", "scr c\r", "dir hello.txt\r", "scr d c7\r", "\x01\x01",
+               "\x020", "\x030", "scr c\r", "mpmstat\r", "\x01\x01\x01\x01", "scr d stat\r", "scr d done\r"],
     # console 0 is kept busy by SCR S (15 s, console attached) while console 1 runs commands
     "consoles": [
         "\x020", "scr c\r", "scr s\r", "\x01",
@@ -171,6 +178,10 @@ SUITES = {
 }
 
 
+# suites that are built with system settings of their own
+SUITE_SETTINGS = {"sysgen": "tests/sysgen-test.ini"}
+
+
 def _at(row, col):
     return b"\x1bY" + bytes([32 + row, 32 + col])
 
@@ -245,12 +256,54 @@ def options(argv=None):
     ap.add_argument("--fresh", action="store_true", help="start a clean disk instead of keeping your files")
     ap.add_argument("--test", nargs="?", const="concurrency", metavar="SUITE",
                     help="build a test image that types the suite's commands itself")
+    ap.add_argument("--gensys", action="store_true",
+                    help="ask the system generation questions first, and save the answers")
+    ap.add_argument("--settings", metavar="FILE", help="the system settings file (default: sysgen-hd.ini or "
+                    "sysgen-floppy.ini)")
     a = ap.parse_args(argv)
+    if a.gensys and a.test is not None:
+        ap.error("--gensys does not go with --test")
     if not all(os.path.isdir(d) for d in a.add):
         ap.error("--add needs an existing folder")
     if a.test is not None and a.test not in SUITES:
         ap.error("unknown test suite %r (known: %s)" % (a.test, ", ".join(SUITES)))
     return a
+
+
+def system_settings(a):
+    """-> the system generation settings this build uses (see tools/sysgen.py)."""
+    given = a.settings
+    if not given and a.test in SUITE_SETTINGS:
+        given = os.path.join(ROOT, SUITE_SETTINGS[a.test])
+    path = given or sysgen.default_path(a.hd)
+    try:
+        if a.test is not None and not given:
+            return sysgen.defaults()
+        if os.path.exists(path):
+            values = sysgen.load(path, a.hd)
+        elif given and not a.gensys:
+            sys.exit("--settings: there is no file %s" % path)
+        else:
+            values = sysgen.defaults()
+        if a.gensys:
+            try:
+                values = sysgen.ask(values, a.hd)
+            except (EOFError, KeyboardInterrupt):
+                sys.exit("\nstopped: nothing was saved or built")
+            sysgen.save(path, values, a.hd)
+            print("saved", path)
+        elif not os.path.exists(path) and not a.image:
+            sysgen.save(path, values, a.hd)
+            print("created", path, "(the system settings, with the shipped values)")
+        errors, warnings = sysgen.validate(values, a.hd)
+        if errors:
+            sys.exit("system settings: " + "; ".join(errors))
+        for w in warnings:
+            print("warning:", w)
+        print("system settings:", path if os.path.exists(path) else "shipped values")
+        return values
+    except sysgen.SettingsError as e:
+        sys.exit(str(e))
 
 
 def main():
@@ -260,6 +313,8 @@ def main():
     custom = os.path.abspath(a.image) if a.image else None
     test = a.test is not None
     suite = a.test or "concurrency"
+    settings = system_settings(a)       # before anything slow: a mistake in them stops here
+    nconsoles = int(settings["consoles"], 16)
     if hd:
         OUT = os.path.join(ROOT, "build", "pchd")
     os.makedirs(OUT, exist_ok=True)
@@ -275,6 +330,8 @@ def main():
         assert len(items) < 600, "persistence suite text too long"
         auto += "\tdb\t0\r\n" * (600 - len(items))
     open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
+    open(os.path.join(work, "sysgen.lib"), "w", newline="").write("nconsoles\tequ\t%d\r\n" % nconsoles)
+    open(os.path.join(work, "curs.lib"), "w", newline="").write("cur\t\tdw\t%s\r\n" % ",".join(["0"] * nconsoles))
     defn = "PCHD" if hd else "PC360"
     lddefn = "PCHDLD" if hd else defn       # the loader knows only the drive it boots from, as its A:
     for f in sorted({"XIOS.A86", "LDBIOS.A86", "BOOT.A86", defn + ".DEF", lddefn + ".DEF"}):
@@ -336,20 +393,21 @@ def main():
     if not os.path.exists(own_rsp):
         sys.exit("build/utils20/mpmstat.rsp missing: run tools/build_utils.py first")
     shutil.copyfile(own_rsp, os.path.join(mods, "MPMSTAT.RSP"))
-    rsps = "CLOCK,MPMSTAT,TMP"
     shutil.copyfile(os.path.join(work, "xios.mpm"), os.path.join(mods, "XIOS.MPM"))
     shutil.copyfile(os.path.join(V, "mpm86-21", "D2", "GENSYS.CMD"), os.path.join(mods, "GENSYS.CMD"))
     mpmsys = os.path.join(OUT, "MPM.SYS")
-    sysdrive = "C" if hd else "A"       # consoles start there, and commands are looked for there
+    keys = os.path.join(OUT, "gensys.answers")
+    open(keys, "w").write("\n".join(sysgen.answers(settings, hd)) + "\n")
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gensys.py"), "--modules", mods,
-                        "--rsps", rsps, "--start", "1008", "--consoles", "2", "--printers", "1",
-                        "--ticks", "32", "--sysdrive", sysdrive, "--tmpdrive", sysdrive, "--partition", "2000:1000", "--partition", "3000:1000", "--partition", "4000:1000", "--partition", "5000:1000", "--partition", "6000:1000", "--partition", "7000:1000", "--partition", "8000:1000", "--partition", "9000:1000", "--out", mpmsys],
-                       capture_output=True, text=True)
+                        "--answers", keys, "--out", mpmsys], capture_output=True, text=True)
     open(os.path.join(OUT, "gensys.log"), "w").write(r.stdout + r.stderr)
     if r.returncode:
         print(r.stdout[-1500:], r.stderr[-500:]); sys.exit("GENSYS failed")
     print([l for l in r.stdout.split("\n") if "Operating System" in l])
 
+    if "Trimming" in r.stdout:
+        print("note: a memory partition overlapped the operating system and GENSYS shortened it "
+              "(build/%s/gensys.log)" % os.path.basename(OUT))
     files = [("MPM.SYS", open(mpmsys, "rb").read())]
     others = sorted(f[:-4].upper() for f in os.listdir(os.path.join(ROOT, "build", "utils20"))
                     if f.lower().endswith(".cmd") and f[:-4].upper() not in UTILS)
@@ -365,7 +423,7 @@ def main():
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
     files.append(("LPTEST.CMD", open(os.path.join(work, "lptest.cmd"), "rb").read()))
-    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
+    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "sysgen") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
         files += utils_suite_files(work, files, defn)
     # the user's disk (the default image): installed applications go on the hard disk without being asked for
     yours = not test and not custom

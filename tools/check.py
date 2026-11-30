@@ -18,7 +18,7 @@ import ast, glob, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-BUILD_INPUTS = ("xios/", "tests/", "tools/build_", "tools/mk", "tools/cpm86.py", "tools/cpmdisk.py", "tools/cpmimage.py", "tools/gensys.py", "tools/check.py")
+BUILD_INPUTS = ("xios/", "tests/", "tools/build_", "tools/mk", "tools/cpm86.py", "tools/cpmdisk.py", "tools/cpmimage.py", "tools/gensys.py", "tools/sysgen.py", "tools/check.py")
 fails = []
 
 
@@ -87,6 +87,41 @@ def check_sources():
             fail(b)
     else:
         ok("assembler sources are plain 7-bit text")
+
+
+def check_settings():
+    """The system generation settings (tools/sysgen.py): the files in the repository load, a saved file reads
+    back, GENSYS gets its answers in order, and values the system cannot support are refused."""
+    import tempfile, sysgen
+    problems = []
+    try:
+        for hd in (False, True):
+            v = sysgen.defaults()
+            if sysgen.validate(v, hd) != ([], []):
+                problems.append("the shipped values do not pass their own checks")
+            with tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, "s.ini")
+                sysgen.save(path, v, hd)
+                if sysgen.load(path, hd) != v:
+                    problems.append("a saved settings file reads back differently")
+            if sysgen.ask(v, hd, read=lambda p: "", say=lambda s: None) != v:
+                problems.append("pressing Enter at every question changes a value")
+            keys = sysgen.answers(v, hd)
+            drive = "C" if hd else "A"
+            if keys[:8] != ["Y", "1008", "2", "1", "5", "N", "32", drive] or keys[-4:] != ["FFFF", "Y", "Y", "Y"]:
+                problems.append("GENSYS would get the wrong answers: %s" % keys)
+            for key, bad in (("consoles", "9"), ("printers", "2"), ("ticks_per_second", "3C"), ("os_start", "800"),
+                             ("system_drive", "D"), ("partitions", "2000:2000, 3000:1000"),
+                             ("partitions", "9000:2000"), ("TMP", "N"), ("open_files_per_process", "30")):
+                if not sysgen.validate(dict(v, **{key: bad}), hd)[0]:
+                    problems.append("%s = %s is accepted" % (key, bad))
+        sysgen.load(os.path.join(ROOT, "tests", "sysgen-test.ini"), False)
+    except (sysgen.SettingsError, EOFError) as e:
+        problems.append(str(e))
+    if problems:
+        fail("system settings: " + "; ".join(sorted(set(problems))))
+    else:
+        ok("the system generation settings are read, asked and checked")
 
 
 def check_keep():
@@ -232,6 +267,7 @@ def main():
     check_python()
     check_suites()
     check_sources()
+    check_settings()
     check_keep()
     check_diskimage()
     check_manual()

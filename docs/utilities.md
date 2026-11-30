@@ -42,10 +42,10 @@ Both prepare the system before it runs. Here the PC that builds the disk image d
 
 | On a 1981 system | Here |
 |---|---|
-| `GENSYS` asks for the system's settings and writes `MPM.SYS`. | `python tools/build_pc1640.py --hd` (floppy: without `--hd`) writes `MPM.SYS` with the settings in that script (consoles, printers, clock rate, memory partitions) and puts it on the disk. It runs DRI's GENSYS on the PC (`tools/gensys.py`). |
+| `GENSYS` asks for the system's settings and writes `MPM.SYS`. | `python tools/build_pc1640.py --hd --gensys` (floppy: without `--hd`) asks the same questions, writes `MPM.SYS` and puts it on the disk ([system generation](sysgen.md)). There is no 2.0 GENSYS source to build. |
 | `MPMLDR`, the loader, is run from CP/M-86 or copied to the boot tracks. | The same build assembles the loader with our disk driver and puts it on the reserved tracks, behind our boot sector. The machine starts it at power-on. |
 
-To change a setting, edit it in `tools/build_pc1640.py`, close 86Box, and build again. Your files on the disk are kept.
+To change a setting, see [system generation](sysgen.md).
 
 ## Writing a program on the machine
 

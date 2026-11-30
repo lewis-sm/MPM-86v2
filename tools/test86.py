@@ -480,6 +480,25 @@ def check_noprinter(img):
     return res
 
 
+def check_sysgen(img):
+    """-> list of (check, ok, detail): a system generated with tests/sysgen-test.ini."""
+    res = []
+    c7, stat = screen(img, "c7") or "", screen(img, "stat") or ""
+    tail = lambda t: "screen: " + " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-300:]
+
+    def add(label, ok, text):
+        res.append((label, bool(ok), tail(text)))
+
+    add("the eighth console runs commands", "HELLO    TXT" in c7, c7)
+    add("MPMSTAT shows eight consoles", "[07]      - Tmp7" in stat, stat)
+    add("memory partitions as set", "2000   2000" in stat and "8000   2000" in stat and "9000" not in stat, stat)
+    add("day file logging is off", c7 and "A:SCR.CMD" not in c7 + stat, c7 + stat)
+    system = read_file(img, "MPM.SYS") or b""
+    res.append(("CLOCK left out of MPM.SYS", system and b"CLOCK" not in system, "MPM.SYS still names CLOCK"))
+    res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
+
+
 def check_consoles(img):
     """-> list of (check, ok, detail). Console 0 runs SCR S (15 s, console attached, writes SLEEP.TXT with the
     timer words at start and end); meanwhile console 1 types a file and dumps its screen (c1a); later both
@@ -523,6 +542,7 @@ SUITES = {
     "hdpersist": {"image": "mpm86-pchd-hdp1.img", "image2": "mpm86-pchd-hdp2.img", "marker": "DONE.TXT", "marker2": "DONE2.TXT", "timeout": 400},
     "serial": {"image": "mpm86-pc1640-serial.img", "marker": "DONE.TXT", "timeout": 500},
     "noprinter": {"image": "mpm86-pc1640-noprinter.img", "marker": "DONE.TXT", "timeout": 300, "printer": False},
+    "sysgen": {"image": "mpm86-pc1640-sysgen.img", "marker": "DONE.TXT", "timeout": 400},
     "terminal": {"image": "mpm86-pc1640-terminal.img", "marker": "DONE.TXT", "timeout": 300},
     # needs the user's WordStar: python tools/install_wordstar.py
     "wordstar": {"image": "mpm86-pchd-wordstar.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
@@ -640,7 +660,7 @@ def main():
         print("FAIL: could not read the disk image")
         sys.exit(1)
     checks = {"consoles": check_consoles, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
-              "terminal": check_terminal, "noprinter": check_noprinter, "wordstar": check_wordstar,
+              "terminal": check_terminal, "sysgen": check_sysgen, "noprinter": check_noprinter, "wordstar": check_wordstar,
               "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase}
     if a.suite == "serial":
         capture = os.path.join(ROOT, "build", "test86", "serial.txt")

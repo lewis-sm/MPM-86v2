@@ -3,10 +3,11 @@
 
 Usage: gensys.py --modules DIR --out MPM.SYS [--xios XIOS.MPM] [--start 1008]
                  [--consoles 2] [--printers 1] [--ticks 32]
-                 [--partition START:LEN ...] [--no-rsp NAME ...]
+                 [--partition START:LEN ...] [--no-rsp NAME ...] [--answers FILE]
 
 DIR holds SUP/RTM/MEM/CIO/BDOS/SYSDAT .MPM files, GENSYS.CMD and the RSPs.
 All numbers are hex, as GENSYS reads them. An empty answer keeps the default.
+--answers FILE types FILE's lines instead of building the answers from the options (tools/sysgen.py does).
 Keys go on stdin: `emu2 -s` does not feed GENSYS's console read (BDOS 0Ah).
 """
 import argparse, os, shutil, subprocess, sys, tempfile
@@ -21,6 +22,8 @@ def docker(*args, **kw):
 
 
 def answers(a):
+    if a.answers:
+        return "".join(l + "\r" for l in open(a.answers).read().split()) + "\r" * 10
     RSPS = a.rsps.split(",")
     v = ["Y",                 # delete old MPM.SYS
          a.start, a.consoles, a.printers,
@@ -54,6 +57,7 @@ def main():
     ap.add_argument("--partition", action="append", default=[])
     ap.add_argument("--no-rsp", action="append", default=[])
     ap.add_argument("--rsps", default="MPMSTAT,SHELL", help="RSPs GENSYS prompts for, in order (2.0 modules: TMP)")
+    ap.add_argument("--answers", help="file of GENSYS answers, one a line (the other settings are then unused)")
     ap.add_argument("--log")
     a = ap.parse_args()
 

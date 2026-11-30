@@ -25,7 +25,7 @@ Run an image by hand: `86Box.exe -P build/86box -R vendor/86box-roms` for the fl
 ## Checks and tests
 - `python tools/check.py` (about 15 s, no emulator): tools parse, test and build suites agree, floppy and HD images build. The pre-commit hook runs it (`python tools/check.py --install` once per clone). `--full` builds every suite image.
 - 86Box suites, each unattended (the XIOS types the commands itself, results are read back out of the image): `python tools/test86.py --build --suite <name>`, add `--hd` for the hard disk.
-  - floppy: `concurrency` (default, about 90 s), `terminal` (console control codes), `consoles` (about 2 min), `serial` and `noprinter` (printing, `docs/printing.md`), `utils` (every utility, `docs/utilities.md`)
+  - floppy: `concurrency` (default, about 90 s), `terminal` (console control codes), `consoles` (about 2 min), `serial` and `noprinter` (printing, `docs/printing.md`), `sysgen` (other system settings, `docs/sysgen.md`), `utils` (every utility, `docs/utilities.md`)
   - hard disk: `hddrives` (drive letters, with a test floppy in B:; the floppy and a 600K file are written by `cpmdisk.py`), `hdboot`, `hdfull` (concurrency plus file writes, about 1 min), `hdpersist` (two boots, about 2 min)
   - `wordstar` and `wsshare` (two consoles; `--hd`, not part of `rebuild.py`): run `python tools/install_wordstar.py` first, it needs the owner's WordStar archive
   - `dbase` (`--hd`, needs `tools/install_dbase.py`): fails until ticket 26 is fixed

@@ -2,3 +2,6 @@ vendor/
 build/
 tools/.venv/
 __pycache__/
+# your system generation settings (tools/sysgen.py)
+/sysgen-hd.ini
+/sysgen-floppy.ini

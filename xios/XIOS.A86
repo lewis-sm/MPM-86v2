@@ -62,7 +62,8 @@ include system.lib
 cr		equ	0dh
 lf		equ	0ah
 
-nconsoles	equ	2		;1..8 (video pages 0..7; switch keys Alt-F1..Alt-F8)
+include sysgen.lib		;nconsoles equ 1..8, from the system settings (tools/sysgen.py);
+				;video pages 0..7, switch keys Alt-F1..Alt-F8
 nlists		equ	1
 
 vidseg		equ	0b800h		;text page 0; page n is at vidseg + n*100h
@@ -1399,7 +1400,7 @@ secarea	rs 1024
 ;*	SUP/RTM DATA AREA
 ;*****************************************************
 active		db	0		;console shown on the screen (and reading the keyboard)
-cur		dw	0,0		;cursor cell of each console (nconsoles words)
+include curs.lib		;cur: a zero word, the cursor cell, for each console
 estate		db	0,0,0,0,0,0,0,0	;escape sequence state of each console
 erow		db	0,0,0,0,0,0,0,0	;row of a pending ESC Y
 eattr		db	7,7,7,7,7,7,7,7	;character attribute (7 normal, 70h reverse)

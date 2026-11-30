@@ -21,6 +21,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **Terminal control codes.** The console understands a VT52 / Heath H19 subset (cursor position, clear, insert and delete line, reverse video), so full-screen programs can be set up for it.
 - **WordStar.** A user-supplied copy of WordStar 3.30 for CP/M-86 can be installed for this terminal; creating, editing and saving a new file works, also on both consoles at once ([notes](docs/research/wordstar.md)). WordStar is not part of this project.
 - **Getting files on and off.** `python tools/cpmdisk.py` creates floppy images and lists, adds, extracts and deletes files on floppy and hard-disk images, with user areas ([how to use it](docs/disk-tool.md)).
+- **System generation.** The GENSYS questions (consoles, memory partitions, day file, ...) are asked on your PC, or read from a settings file, and checked before the system is built ([how](docs/sysgen.md)).
 - **Printing.** MP/M's printer is the first serial port, which 86Box can write to a file on your PC. Two consoles share it without mixing their output ([how to set it up](docs/printing.md)).
 - **Unattended tests.** The test machine types its own commands (so no keystrokes need to be sent from outside), and results are read back out of the disk image after the run.
 
@@ -57,7 +58,7 @@ The individual steps and the remaining work are described in [`docs/NEXT.md`](do
 
 - `python tools/rebuild.py --full` rebuilds everything and runs every suite below (about 20 minutes).
 - `python tools/check.py` is the fast check (about 15 seconds, no emulator): the scripts parse, and the floppy and hard-disk images build. It runs automatically before each commit once you run `python tools/check.py --install`.
-- `python tools/test86.py --build --suite concurrency` boots the floppy image in 86Box and checks that processes overlapped. Other suites: `consoles`, `utils` (every utility is run), `serial` and `noprinter` (printing); with `--hd`: `hdboot`, `hdfull`, `hdpersist` (boots twice and checks the changes survive).
+- `python tools/test86.py --build --suite concurrency` boots the floppy image in 86Box and checks that processes overlapped. Other suites: `consoles`, `utils` (every utility is run), `serial` and `noprinter` (printing), `sysgen` (changed system settings); with `--hd`: `hdboot`, `hdfull`, `hdpersist` (boots twice and checks the changes survive).
 
 ## Where to look
 
