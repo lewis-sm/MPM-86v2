@@ -10,7 +10,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 
 ## What works today
 
-- **Rebuild from source.** The kernel modules, the loader, the resident system processes and 22 command-line utilities (DIR, TYPE, PIP, ERA, REN, ED, STAT, ...) are assembled and compiled from the Digital Research source with the period tools (Digital Research's ASM86 and GENCMD, Intel's PL/M-86). The stock modules are rebuilt byte for byte against Digital Research's shipped binaries where the original files exist.
+- **Rebuild from source.** The kernel modules, the loader, the resident system processes and every command-line utility in the User's Guide (DIR, TYPE, PIP, ED, STAT, SUBMIT, the ASM86 assembler, the DDT86 debugger, ...; [the list](docs/utilities.md)) are assembled and compiled from the Digital Research source with the period tools (Digital Research's ASM86 and GENCMD, Intel's PL/M-86). The stock modules are rebuilt byte for byte against Digital Research's shipped binaries where the original files exist.
 - **A new XIOS for the PC1640.** MP/M-86 asks the machine-specific layer (the XIOS) to do all hardware work. Ours drives disks through the PC BIOS, runs the system tick at 50 Hz, writes straight to the video memory for fast screens, and takes keyboard input through the BIOS.
 - **Two boot media.**
   - A 360 KB floppy-disk image (drive A: and B:).
@@ -35,7 +35,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
   - Some single-user CP/M-86 programs may not work with their files: dBASE II cannot use the databases it creates, because MP/M checks open files more strictly than CP/M did (ticket 26).
   - Under 86Box with a modern keyboard, after Num Lock has been toggled a separate cursor key can type a number-pad digit. A loadable keyboard driver is planned (ticket 25).
   - A program that starts another program a second time can fail (error 0x20), not yet investigated.
-  - The MP/M GENCMD utility cannot read the Intel hex files that this build's toolchain produces, so it is only tested for running.
+  - GENSYS and MPMLDR on the disk only explain that the PC build does their work ([details](docs/utilities.md)).
   - The Alt-F1/Alt-F2 keys are recognised only when typed on the keyboard, not when sent by other means.
   - The arrow keys, Home, End, Page Up, Page Down, Insert and Del send WordStar's commands, and only to programs that read the keyboard directly; at the command prompt they do nothing. The function keys do nothing.
 - **The build needs software this repository cannot give you.** Intel's PL/M-86 compiler, the Amstrad BIOS ROMs and some disk images are not redistributable. You download them yourself (see "Building").

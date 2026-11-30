@@ -7,7 +7,8 @@ first (rebuilt kernel modules and TMP.RSP in build/stock) and `python tools/buil
 Output: build/pc1640/mpm86-pc1640.img (360K) plus intermediate files.
 --hd builds the 20 MB hard-disk image instead (build/pchd/mpm86-pchd.img; A: and B: are the floppy drives,
 C: is the hard disk and the system drive).
-Every image carries all the rebuilt utilities. The hard-disk image also gets every installed application
+Every image carries all the rebuilt utilities, SUBMIT, and for GENSYS and MPMLDR a program that points to
+this build (docs/utilities.md). The hard-disk image also gets every installed application
 (build/apps/*). --add FOLDER (may be repeated) also puts that folder's files on (user area 0; see
 local_files for ".shared").
 The default images (no --test, no --image) are yours: building again keeps the files you saved on them and
@@ -23,6 +24,9 @@ V = os.path.join(ROOT, "vendor")
 OUT = os.path.join(ROOT, "build", "pc1640")
 STOCK = os.path.join(ROOT, "build", "stock")
 # on every image, first and in this order; the other rebuilt utilities follow
+# programs that stand in for utilities whose work the build on the PC does: source in shims/ -> command
+SHIMS = {"NOGENSYS": "GENSYS", "NOMPMLDR": "MPMLDR"}
+RETIRED = ("SSPOOL.CMD",)      # no longer supplied (now STOPSPLR); not carried over from an old image as your file
 UTILS = ["DIR", "TYPE", "STAT", "SDIR", "ERA", "PIP", "TOD", "SET", "ABORT", "SHOW", "MPMSTAT"]
 APPS = os.path.join(ROOT, "build", "apps")      # one folder for each installed application (tools/install_*.py)
 
@@ -151,7 +155,17 @@ SUITES = {
         # SPOOL polls the console while it lists and quits on a pending key, so nothing may be typed
         # until it is done: "\x01" is a 3 s pause in the autotype text
         "scr c\r", "spool hello.txt\r", "\x01", "scr d s08\r",         # SPOOL
-        "scr c\r", "sspool\r", "scr d s03\r",                          # SSPOOL (the spooler has finished by now)
+        "scr c\r", "stopsplr\r", "scr d s03\r",                        # STOPSPLR (the spooler has finished by now)
+        # SUBMIT and ASM86 stop if a key is waiting, hence the long pauses
+        "scr c\r", "submit job sub1.txt\r", "\x01" * 10, "scr d s09\r",    # SUBMIT: two commands, one with $1
+        "scr c\r", "asm86 hi\r", "\x01" * 10, "scr d s10\r",             # ASM86, then GENCMD and the result
+        "pip hicopy.h86=hi.h86[h]\r", "\x01" * 4,                       # PIP checks the hex records it copies
+        "gencmd hi 8080\r", "\x01" * 4, "scr c\r", "hi\r", "\x01\x01", "scr d s11\r",
+        # DDT86 lists the program; console 1 dumps console 0's screen while DDT86 waits; G0 leaves it
+        "scr c\r", "ddt86 hi.cmd\r", "\x01" * 5, "l100,10a\r", "\x01\x01",
+        "\x021", "user 0\r", "scr d s12 0\r", "\x01\x01", "\x020", "g0\r", "\x01\x01",
+        "scr c\r", "gensys\r", "\x01\x01", "scr d s13\r",                 # the two pointer programs
+        "scr c\r", "mpmldr\r", "\x01\x01", "scr d s14\r",
         "scr d done\r",
     ],
 }
@@ -186,6 +200,10 @@ def utils_suite_files(work, have, defn="PC360"):
     out += [("HELLO.TXT", pad(text)), ("DELE.TXT", pad(b"DELETE ME\r\n")), ("DELE2.TXT", pad(b"DELETE ME TOO\r\n")),
             ("OLD1.TXT", pad(b"RENAME ME\r\n")), ("SETA.TXT", pad(b"ATTRIBUTES\r\n"))]
     out.append(("TERM.TXT", pad(TERM)))
+    out.append(("JOB.SUB", pad(b"pip $1=hello.txt\r\npip sub2.txt=hello.txt\r\n")))
+    hi = ["\tcseg", "\torg 100h", "\tmov dx,offset msg", "\tmov cl,9", "\tint 224", "\tmov cl,0", "\tmov dl,0",
+          "\tint 224", "msg\tdb 13,10,'ASM86 WORKS',13,10,'$'", "\tdb 0", "\tend"]
+    out.append(("HI.A86", pad("".join(l + "\r\n" for l in hi).encode())))
     out.append((defn + ".DEF", pad(open(os.path.join(work, defn + ".DEF"), "rb").read())))
     return out
 
@@ -274,6 +292,8 @@ def main():
     cpm86.crlf(os.path.join(ROOT, "tests", "CTEST.A86"), os.path.join(work, "CTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "SCR.A86"), os.path.join(work, "SCR.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "LPTEST.A86"), os.path.join(work, "LPTEST.A86"))
+    for n in SHIMS:
+        cpm86.crlf(os.path.join(ROOT, "shims", n + ".A86"), os.path.join(work, n + ".A86"))
     s04 = os.path.join(V, "dri-src", "x", "04")
     for f in ("SYSTEM.LIB", "SYSDAT.LIB"):
         shutil.copyfile(os.path.join(s04, f), os.path.join(work, f.lower()))
@@ -296,7 +316,7 @@ def main():
         "emu2 asm86.cmd ctest", "emu2 gencmd.cmd ctest 8080",
         "emu2 asm86.cmd scr", "emu2 gencmd.cmd scr 8080",
         "emu2 asm86.cmd lptest", "emu2 gencmd.cmd lptest 8080",
-    ]
+    ] + [s for n in SHIMS for s in ("emu2 asm86.cmd %s" % n.lower(), "emu2 gencmd.cmd %s 8080" % n.lower())]
     log = cpm86.run(work, steps)
     open(os.path.join(OUT, "build.log"), "w").write(log)
     errs = [l for l in log.split("\n") if "NUMBER OF ERRORS" in l and "ERRORS:   0." not in l]
@@ -338,6 +358,10 @@ def main():
         if not os.path.exists(p):
             sys.exit("build/utils20/%s.cmd missing: run tools/build_utils.py first" % u.lower())
         files.append((u + ".CMD", open(p, "rb").read()))
+    submit = os.path.join(STOCK, "05", "submit.cmd")      # assembly source, built by tools/build_stock.py
+    files.append(("SUBMIT.CMD", open(submit, "rb").read()))
+    for source, command in SHIMS.items():
+        files.append((command + ".CMD", open(os.path.join(work, source.lower() + ".cmd"), "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
     files.append(("LPTEST.CMD", open(os.path.join(work, "lptest.cmd"), "rb").read()))
@@ -381,7 +405,7 @@ def keep_files(img, layout, fresh):
         return
     new = bytearray(open(img + ".new", "rb").read())
     try:
-        kept = cpmimage.carry_over(old, new, layout)
+        kept = cpmimage.carry_over(old, new, layout, RETIRED)
     except ValueError as e:
         sys.exit("%s was left as it is: %s. Use --fresh to start a clean disk." % (img, e))
     open(img + ".new", "wb").write(new)

@@ -29,8 +29,9 @@ def _blocks(e, lay):
     return [int.from_bytes(e[16 + k:16 + k + lay.ptr], "little") for k in range(0, 16, lay.ptr)]
 
 
-def carry_over(old, new, lay):
+def carry_over(old, new, lay, retired=()):
     """Copy the old image's own files into NEW (a bytearray). -> sorted list of (user, 'NAME.EXT') copied.
+    RETIRED names files of user area 0 that earlier builds supplied: they are left behind.
     Raises ValueError, leaving the caller to keep the old image, if the old one cannot be read or does not fit."""
     if len(old) != lay.size:
         raise ValueError("the old image has the wrong size")
@@ -42,6 +43,9 @@ def carry_over(old, new, lay):
             used.update(b for b in _blocks(e, lay) if b)
         else:
             free.append(o)
+    for name in retired:
+        stem, _, ext = name.partition(".")
+        supplied.add((0, (stem.ljust(8) + ext.ljust(3)).encode("latin1")))
     spare = (b for b in range(first, lay.nblocks) if b not in used)
     copied, taken = set(), set()
     for _, e in _entries(old, lay):

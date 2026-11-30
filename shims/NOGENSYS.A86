@@ -1,0 +1,30 @@
+	title	'GENSYS.CMD: points to the build on the PC'
+
+; This system's MPM.SYS is generated while the disk image is built, so the
+; GENSYS command only says where to do that.  8080 model CMD file.
+
+mpmint		equ	224
+c_writestr	equ	9
+p_term		equ	143
+
+	cseg
+	org	100h
+
+	mov ax,cs
+	mov ds,ax
+	mov dx,offset msg
+	mov cl,c_writestr
+	int mpmint
+	mov dx,0
+	mov cl,p_term
+	int mpmint
+
+msg	db	13,10,'GENSYS does not run on this system.',13,10
+	db	13,10,'MPM.SYS is generated on the PC that builds the disk image. There, in the',13,10
+	db	'project folder, change the settings in tools/build_pc1640.py if needed, then:',13,10
+	db	13,10,'    python tools/build_pc1640.py --hd      (hard disk)',13,10
+	db	'    python tools/build_pc1640.py           (floppy)',13,10
+	db	13,10,'See docs/utilities.md.',13,10,'$'
+	db	0
+
+	end

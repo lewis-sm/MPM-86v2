@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the MP/M-86 2.0 utilities from the DRI PL/M-86 sources (vendor/dri-src/x/07..09).
+"""Build the MP/M-86 2.0 utilities from the DRI sources (vendor/dri-src/x/06..11).
 
 Uses the Intel DOS tools under emu2 in the Docker image (see tools/cpm86.py): PLM86 (V2.7 from
 vendor/plm86-27 by default, or the V3.1 in vendor/cpm86-crossdev/src/inteltools), ASM86, LINK86,
@@ -23,7 +23,7 @@ DRTOOLS = os.path.join(V, "cpm86-crossdev", "src", "drtools")
 # Mixed code+data model utilities (disk 07): source name -> CMD name
 MIXED = {"abort": "abort", "attach": "attach", "cons": "console", "dir": "dir", "dskrst": "dskreset",
          "era": "era", "eraq": "eraq", "ren": "ren", "set": "set", "show": "show", "spool": "spool",
-         "sspool": "sspool", "tod": "tod", "type": "type"}
+         "sspool": "stopsplr", "tod": "tod", "type": "type"}
 
 # Separate code/data model (disks 08, 09): name -> (PLM modules, startup obj, gencmd data[] max, output CMD)
 # The data[] "x" (max memory) values are DRI's (08/GENSEP.SUB); "b" and "m" come from the LOC86 map.
@@ -53,11 +53,43 @@ def plm_files(which):
     return os.path.join(INTEL, "plm86.exe"), os.path.join(INTEL, "plm86.lib")
 
 
+# Changes to the staged copy of a DRI source (vendor/ is left as downloaded): file -> (pattern, replacement, count).
+# GENCMD.PLM (and PIP.PLM, for digits) reads two hex digits, and two bytes, inside one expression and needs the first read first. PL/M-86
+# does not promise that order and ours reads the second first, so every byte came out reversed and the .CMD file
+# was empty. PIP's [H] option reported errors in good files.
+SOURCE_FIXES = {
+    "pip.plm": [       # the same two-digit read, in the check the [H] option makes
+        (r"RETURN SHL\(RDHEX,4\) OR RDHEX;",
+         "DECLARE H BYTE;\r\n        H = RDHEX;\r\n        RETURN SHL(H,4) OR RDHEX;", 1),
+    ],
+    "gencmd.plm": [
+        (r"RETURN SHL\(READHEX,4\) OR READHEX;",
+         "DECLARE H BYTE;\r\n        H = READHEX;\r\n        RETURN SHL(H,4) OR READHEX;", 1),
+        (r"make\$double\(readcs,\s*readcs\)", "readaddr", 3),
+        (r"(END READCS;)", "\\1\r\n    READADDR: PROCEDURE ADDRESS;\r\n        DECLARE H BYTE;\r\n"
+                           "        H = READCS;\r\n        RETURN MAKE$DOUBLE(H, READCS);\r\n        END READADDR;", 1),
+    ],
+}
+
+
+def fix_sources(work):
+    for name, fixes in SOURCE_FIXES.items():
+        path = os.path.join(work, name)
+        if not os.path.exists(path):
+            continue
+        text = open(path, "rb").read().decode("latin1")
+        for pattern, new, count in fixes:
+            text, n = re.subn(pattern, new, text, flags=re.I)
+            if n != count:
+                sys.exit("%s: expected %d of %r, found %d" % (name, count, pattern, n))
+        open(path, "wb").write(text.encode("latin1"))
+
+
 def stage(work, which, disks):
     os.makedirs(work, exist_ok=True)
     for d in disks:
         for f in os.listdir(os.path.join(SRC, d)):
-            if f.upper().endswith((".PLM", ".LIT", ".A86", ".PLB", ".DAT")):
+            if f.upper().endswith((".PLM", ".LIT", ".A86", ".PLB", ".DAT", ".ASM", ".EXT", ".X86", ".TEX")):
                 cpm86.crlf(os.path.join(SRC, d, f), os.path.join(work, f.lower()))
     # Some files in the DRI archive are 128-byte VAX error stubs ("%TYPE-W, error opening ..."):
     # the original copy was never saved.  Where disk 07 has a real file of that name, use it.
@@ -68,6 +100,7 @@ def stage(work, which, disks):
             if os.path.exists(alt) and open(alt, "rb").read(7) != b"%TYPE-W":
                 cpm86.crlf(alt, p)
                 print(f"  note: {f} is a stub on this disk; using disk 07's copy")
+    fix_sources(work)
     exe, lib = plm_files(which)
     shutil.copyfile(exe, os.path.join(work, "plm86.exe"))
     shutil.copyfile(os.path.join(INTEL, "plm86.exe"), os.path.join(work, "plm31.exe"))
@@ -219,18 +252,113 @@ def build_d09(a, names):
     return ok, log
 
 
+def tidy(work):
+    """The sources on disks 06, 10 and 11 as PL/M-86 V2.7 accepts them: nothing after the CP/M end-of-file mark
+    (its padding makes the last line too long), no $date control, and include files named without the ISIS drive
+    :F1: (they are all in the one directory here)."""
+    for f in os.listdir(work):
+        if f.endswith((".plm", ".lit", ".ext", ".x86", ".tex", ".dat", ".a86", ".asm")):
+            p = os.path.join(work, f)
+            data = open(p, "rb").read().split(b"\x1a")[0].rstrip(b"\r\n") + b"\r\n"
+            data = re.sub(rb"(?im)^\$date\(.*$", b"", data)
+            open(p, "wb").write(re.sub(rb"(?i):f1:", b"", data))
+
+
+# DDT86 (disk 06, DRI's DDT86.SUB): the assembler and disassembler are PL/M-86, the debugger itself is ASM86;
+# the three hex files are joined with PIP.  The opcode tables DRI made with a PL/I program are on the disk.
+LOC_DDT = "ad(sm(dats(0),code(0h))) od(sm(dats,code,const,data))"
+
+
+def build_ddt86(a):
+    """Returns (ok, log)."""
+    work = os.path.join(a.out, "d06")
+    shutil.rmtree(work, ignore_errors=True)
+    stage(work, a.plm, ["06"])
+    tidy(work)
+    for f in ("asm86.cmd", "pip.cmd"):
+        shutil.copyfile(os.path.join(DRTOOLS, f), os.path.join(work, "dr_" + f))
+    mods = ["ins86", "dis86", "ass86", "asmtab"]
+    steps = ["export EMU2_DRIVE_D=/work"]
+    steps += [f"emu2 plm86.exe {m}.plm debug > {m}.plog 2>&1" for m in mods]
+    for base, objs in (("dis86", "dislnk86.obj,dis86.obj,ins86.obj,plm86.lib"),
+                       ("ass86", "asslnk86.obj,asmtab.obj,ass86.obj,'po(dis86.abs)',plm86.lib")):
+        start = base[:3] + "lnk86"
+        steps += [f"emu2 asm86.exe {start}.asm debug > {start}.alog 2>&1",
+                  f"emu2 link86.exe {objs} to {base}.lnk > {base}.llog 2>&1",
+                  f"emu2 loc86.exe {base}.lnk to {base}.abs '{LOC_DDT}' > {base}.clog 2>&1",
+                  f"emu2 oh86.exe {base}.abs to {base}.h86 > {base}.hlog 2>&1"]
+    steps += ["emu2 dr_asm86.cmd ddt86 '$fi' > ddt86.alog 2>&1",
+              "emu2 dr_pip.cmd ddt86.h86=ddt86.h86,dis86.h86,ass86.h86 > ddt86.pip 2>&1",
+              "mkdir -p gen/ddt86", "cp dr_gencmd.cmd ddt86.h86 gen/ddt86/",
+              "(cd gen/ddt86 && emu2 dr_gencmd.cmd ddt86 8080 'code[m366]' > ../../ddt86.glog 2>&1)",
+              "cp gen/ddt86/ddt86.cmd ddt86.cmd"]
+    log = cpm86.run(work, steps)
+    ok = report(work, "DDT86.CMD", mods, "ddt86")
+    if os.path.exists(os.path.join(work, "ddt86.cmd")):
+        built = open(os.path.join(work, "ddt86.cmd"), "rb").read()
+        shipped = open(os.path.join(SRC, "06", "DDT86.CMD"), "rb").read()
+        diff = sum(x != y for x, y in zip(built, shipped))
+        print("    against DRI's shipped DDT86.CMD: " + ("identical" if built == shipped else
+              "%d vs %d bytes, %d differing" % (len(built), len(shipped), diff)))
+        shutil.copyfile(os.path.join(work, "ddt86.cmd"), os.path.join(a.out, "ddt86.cmd"))
+    return ok, log
+
+
+# ASM86 (disks 10 and 11, DRI's 11/ASM86ALL.CPM): 31 PL/M-86 modules, linked in groups
+ASM_GROUPS = [["cmac1", "cmac2", "cmac3", "cmac4", "cmac5"], ["mnem1", "mnem2", "mnem3", "mnem4", "symb"],
+              ["io", "subr1", "subr2", "files", "scan"], ["print", "predef", "ermod", "text", "outp"],
+              ["expr", "brexpr", "pseud1", "pseud2", "cmsubr"], ["instr", "dline", "global", "cm", "cm2"]]
+
+
+def build_asm86(a):
+    """Returns (ok, log)."""
+    work = os.path.join(a.out, "asm")
+    shutil.rmtree(work, ignore_errors=True)
+    stage(work, a.plm, ["10", "11"])
+    tidy(work)
+    mods = ["mainp"] + [m for g in ASM_GROUPS for m in g]
+    steps = ["export EMU2_DRIVE_D=/work"]
+    steps += [f"emu2 plm86.exe {m}.plm 'optimize(2)' debug > {m}.plog 2>&1" for m in mods]
+    steps.append("emu2 asm86.exe c86lnk.asm debug > c86lnk.alog 2>&1")
+    for i, g in enumerate(ASM_GROUPS):
+        steps.append(f"emu2 link86.exe {','.join(m + '.obj' for m in g)} to f1{i + 1}.mod > f1{i + 1}.llog 2>&1")
+    steps += ["emu2 link86.exe f11.mod,f12.mod,f13.mod to f21.mod > f21.llog 2>&1",
+              "emu2 link86.exe f14.mod,f15.mod,f16.mod to f22.mod > f22.llog 2>&1",
+              "emu2 link86.exe c86lnk.obj,mainp.obj,f21.mod,f22.mod,plm86.lib to asm86.lnk > asm86.llog 2>&1",
+              "emu2 loc86.exe asm86.lnk nopublics 'ad(sm(code(0))) od(sm(code,const,stack))' > asm86.clog 2>&1",
+              "emu2 oh86.exe asm86 > asm86.hlog 2>&1", "mv asm86.hex asm86.h86"]
+    log = cpm86.run(work, steps)
+    args = ""
+    if os.path.exists(os.path.join(work, "asm86.mp2")):
+        segs = segmap(os.path.join(work, "asm86.mp2"))
+        base = segs["CONST"][0] // 16
+        minimum = -(-(segs["MEMORY"][0] - segs["CONST"][0]) // 16) + 0x100     # + 4K for the symbol table
+        args = f"data[b{base:x} m{minimum:x} xfff]"
+        log += cpm86.run(work, ["mkdir -p gen/asm86", "cp dr_gencmd.cmd asm86.h86 gen/asm86/",
+                                f"(cd gen/asm86 && emu2 dr_gencmd.cmd asm86 '{args}' > ../../asm86.glog 2>&1)",
+                                "cp gen/asm86/asm86.cmd asm86.cmd"])
+    ok = report(work, "ASM86.CMD", mods, "asm86", args)
+    if os.path.exists(os.path.join(work, "asm86.cmd")):
+        shutil.copyfile(os.path.join(work, "asm86.cmd"), os.path.join(a.out, "asm86.cmd"))
+    return ok, log
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--plm", default="27", choices=["27", "31"])
     ap.add_argument("--out", default=os.path.join(ROOT, "build", "utils20"))
     ap.add_argument("names", nargs="*")
     a = ap.parse_args()
-    names = a.names or list(MIXED) + list(SEPARATE) + D09
-    bad = [n for n in names if n not in MIXED and n not in SEPARATE and n not in D09]
+    own = {"ddt86": build_ddt86, "asm86": build_asm86}      # disks with a recipe of their own
+    names = a.names or list(MIXED) + list(SEPARATE) + D09 + list(own)
+    bad = [n for n in names if n not in MIXED and n not in SEPARATE and n not in D09 and n not in own]
     if bad:
-        sys.exit("unknown utility: %s (known: %s)" % (bad, list(MIXED) + list(SEPARATE) + D09))
+        sys.exit("unknown utility: %s (known: %s)" % (bad, list(MIXED) + list(SEPARATE) + D09 + list(own)))
     ok = True
     log = ""
+    old = os.path.join(a.out, "sspool.cmd")      # STOPSPLR's name in earlier builds
+    if os.path.exists(old):
+        os.remove(old)
 
     mix = [n for n in names if n in MIXED]
     if mix:
@@ -275,6 +403,11 @@ def main():
         good, more = build_d09(a, d09)
         ok &= good
         log += more
+    for n in names:
+        if n in own:
+            good, more = own[n](a)
+            ok &= good
+            log += more
     open(os.path.join(a.out, "build.log"), "w").write(log)
     sys.exit(0 if ok else 1)
 

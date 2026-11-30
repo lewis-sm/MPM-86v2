@@ -227,7 +227,17 @@ def check_utils(img):
     ed = read_file(img, "ED1.TXT")
     add("ED", ed is not None and b"EDIT OK" in ed, "ED1.TXT missing or without the inserted line")
     add("SPOOL", *shows("S08", "Spooler Detaching From Console"))
-    add("SSPOOL", *shows("S03", "Spooler"))     # 'Spooler aborted' or 'Spooler not running' (it has finished)
+    add("STOPSPLR", *shows("S03", "Spooler"))   # 'Spooler aborted' or 'Spooler not running' (it has finished)
+    ran = [n for n in ("SUB1.TXT", "SUB2.TXT") if text_of(read_file(img, n) or b"") == text_of(hello or b"?")]
+    add("SUBMIT", len(ran) == 2, "files made by the submitted commands: %s of SUB1.TXT, SUB2.TXT" % (ran or "none"))
+    add("ASM86", has("HI.H86") and shows("S10", "NUMBER OF ERRORS:   0")[0], shows("S10", "NUMBER OF ERRORS:   0")[1])
+    records = lambda n: [l for l in text_of(read_file(img, n) or b"").split() if l.startswith(":")]
+    add("PIP [H]", records("HI.H86") and records("HICOPY.H86") == records("HI.H86"),
+        "HICOPY.H86 has %d of %d hex records" % (len(records("HICOPY.H86")), len(records("HI.H86"))))
+    add("GENCMD and run", *shows("S11", "ASM86 WORKS"))
+    add("DDT86", *shows("S12", "DDT86", "MOV", "INT"))
+    add("GENSYS (pointer)", *shows("S13", "GENSYS does not run", "build_pc1640.py"))
+    add("MPMLDR (pointer)", *shows("S14", "MPMLDR is not run", "build_pc1640.py"))
     add("ATTACH", *shows("S04", "Attach Failed"))
     ok1, d1 = shows("S05", absent=("Abort Failed",))
     ok2, d2 = shows("S06", "Abort Failed")
