@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately); sensible after 08
 
-**Status:** needs-info (2026-11-29: done except the MS-DOS (FAT12) images added in the comments; owner to say whether those are still wanted)
+**Status:** done (2026-11-29, without MS-DOS (FAT12) images)
 
 **Priority:** low
 
@@ -17,3 +17,4 @@
 ## Comments
 - Scope 2026-11-25 (from the ticket 13 research): also handle FAT12 (MS-DOS) images, so DOS-format files can be put into and taken out of MP/M images on the host, and cover 360K and 720K native MP/M images (see `docs/research/dos-media-and-1.44mb.md`). 720K is for drive B only on the PC1640 (drive A stays 360K 5.25", a BIOS limit). Keep a 1.44 MB definition but treat it as for the other 86Box machines (tickets 21-23), not the PC1640.
 - 2026-11-29: `tools/cpmdisk.py` (use: `docs/disk-tool.md`; comparison, decision and checks: `docs/research/disk-image-tools.md`). 360K, 720K and hard-disk formats; checked against cpmtools and under MP/M-86. 720K images cannot be read by MP/M here until the XIOS has a 720K drive B definition. FAT12 not done.
+- 2026-11-29: the owner decided to leave out FAT12 images; this replaces that part of the 2026-11-25 scope.

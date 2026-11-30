@@ -1,0 +1,88 @@
+	title	'LPTEST: printer sharing between consoles'
+
+;*********************************************
+;* LPTEST x    (8080 model)                  *
+;*                                           *
+;* Prints 40 numbered lines marked with the  *
+;* letter x through function 5 (list         *
+;* output).  The first call attaches the     *
+;* printer; MP/M releases it when the        *
+;* program ends.  After the first line it    *
+;* sleeps 15 s while it owns the printer, so *
+;* a second console has time to ask for it.  *
+;* tools/test86.py --suite serial reads what *
+;* reached the serial port.                  *
+;*********************************************
+
+mpmint		equ	224
+b_list		equ	5
+b_print		equ	9
+f_delay		equ	141
+p_term		equ	143
+lines		equ	40
+
+	cseg
+	org	100h
+
+start:
+	mov ax,cs
+	mov ds,ax
+	mov ss,ax
+	mov sp,offset stk
+	mov bx,82h			;command tail: ' A'
+	mov al,[bx]
+	and al,0dfh			;upper case
+	mov mark,al
+	mov di,offset fill
+	mov cx,26
+fl:	mov [di],al			;26 copies of the letter
+	inc di
+	loop fl
+	mov num,1
+next:
+	mov al,num
+	mov ah,0
+	mov bl,10
+	div bl				;AL = tens, AH = units
+	add ax,3030h
+	mov digits,al
+	mov digits+1,ah
+	mov si,offset line
+pr:	mov dl,[si]
+	cmp dl,0
+	je lend
+	push si
+	mov cl,b_list
+	int mpmint
+	pop si
+	inc si
+	jmp pr
+lend:
+	cmp num,1
+	jne more
+	mov dx,750			;15 s at 50 ticks a second
+	mov cl,f_delay
+	int mpmint
+more:
+	inc num
+	cmp num,lines
+	jbe next
+	mov dx,offset m_done
+	mov cl,b_print
+	int mpmint
+	mov dx,0
+	mov cl,p_term
+	int mpmint
+halt:	jmp halt
+
+line	db	'LPTEST '
+mark	db	'?'
+	db	' line '
+digits	db	'00 '
+fill	rb	26
+	db	13,10,0
+num	db	0
+m_done	db	13,10,'LPTEST done$'
+	rw	64
+stk	rw	1
+	end

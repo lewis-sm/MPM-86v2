@@ -12,9 +12,9 @@ Every image carries all the rebuilt utilities. The hard-disk image also gets eve
 local_files for ".shared").
 The default images (no --test, no --image) are yours: building again keeps the files you saved on them and
 leaves the old image as *.previous.img. --fresh starts a clean disk. --image FILE writes somewhere else,
-without keeping anything.
+without keeping anything. An option that is not listed by --help stops the script before it builds.
 """
-import os, re, shutil, subprocess, sys
+import argparse, os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cpm86, cpmimage, mkfloppy, mkhd
 
@@ -53,6 +53,20 @@ SUITES = {
                  "scr c\r", "dir a:\r", "\x01\x01\x01\x01", "scr d a1\r", "scr d done\r"],
     # screen switch only (look at the 86Box window: console 1 is shown from 20 s to about 40 s)
     "switch": ["\x031", "\x01\x01\x01\x01\x01\x01\x01", "\x030"],
+    # the printer on the serial port (floppy): console 0 prints with PIP; then its LPTEST holds the printer for
+    # 15 s while console 1 is refused by PIP and queues a second LPTEST; last, Ctrl-P echo and the spooler
+    "serial": ["pip lst:=hello.txt\r", "\x01\x01",
+               "\x021", "user 0\r", "\x020", "lptest a\r", "\x01",
+               "\x021", "scr c\r", "pip lst:=hello.txt\r", "\x01", "scr d busy\r", "lptest b\r",
+               "\x01" * 14,
+               "\x020", "\x10", "dir hello.txt\r", "\x01", "\x10", "\x01",
+               "spool hello.txt\r", "\x01\x01\x01", "scr d done\r"],
+    # nothing connected to COM1 (floppy): console 0's PIP waits for the printer; console 1 carries on, then
+    # aborts it, and console 0 comes back
+    "noprinter": ["pip lst:=hello.txt\r", "\x01\x01",
+                  "\x021", "user 0\r", "scr c\r", "dir hello.txt\r", "scr d wait 0\r", "scr d one\r",
+                  "abort pip 0\r", "\x01\x01",
+                  "\x020", "scr d done\r"],
     # console 0 is kept busy by SCR S (15 s, console attached) while console 1 runs commands
     "consoles": [
         "\x020", "scr c\r", "scr s\r", "\x01",
@@ -202,27 +216,35 @@ def local_files(folder, taken):
     return out, shared
 
 
+def options(argv=None):
+    """The command line. Anything unrecognised is an error: a mistyped --hd must not build the floppy instead."""
+    ap = argparse.ArgumentParser(description="Build a bootable MP/M-86 disk image for the PC1640 (360K floppy).",
+                                 allow_abbrev=False)
+    ap.add_argument("--hd", action="store_true", help="build the 20 MB hard-disk image instead")
+    ap.add_argument("--add", action="append", default=[], metavar="FOLDER",
+                    help="also put this folder's files on the image (may be repeated)")
+    ap.add_argument("--image", metavar="FILE", help="write the image to FILE; nothing is kept from an old one")
+    ap.add_argument("--fresh", action="store_true", help="start a clean disk instead of keeping your files")
+    ap.add_argument("--test", nargs="?", const="concurrency", metavar="SUITE",
+                    help="build a test image that types the suite's commands itself")
+    a = ap.parse_args(argv)
+    if not all(os.path.isdir(d) for d in a.add):
+        ap.error("--add needs an existing folder")
+    if a.test is not None and a.test not in SUITES:
+        ap.error("unknown test suite %r (known: %s)" % (a.test, ", ".join(SUITES)))
+    return a
+
+
 def main():
     global OUT
-    hd = "--hd" in sys.argv
-    add = [sys.argv[i + 1] if i + 1 < len(sys.argv) else "" for i, x in enumerate(sys.argv) if x == "--add"]
-    if not all(os.path.isdir(d) for d in add):
-        sys.exit("--add needs an existing folder")
-    custom = None
-    if "--image" in sys.argv:
-        if sys.argv.index("--image") + 1 >= len(sys.argv):
-            sys.exit("--image needs a file name")
-        custom = os.path.abspath(sys.argv[sys.argv.index("--image") + 1])
-    fresh = "--fresh" in sys.argv
+    a = options()
+    hd, add, fresh = a.hd, a.add, a.fresh
+    custom = os.path.abspath(a.image) if a.image else None
+    test = a.test is not None
+    suite = a.test or "concurrency"
     if hd:
         OUT = os.path.join(ROOT, "build", "pchd")
     os.makedirs(OUT, exist_ok=True)
-    test = "--test" in sys.argv
-    suite = "concurrency"
-    if test and sys.argv.index("--test") + 1 < len(sys.argv) and not sys.argv[sys.argv.index("--test") + 1].startswith("--"):
-        suite = sys.argv[sys.argv.index("--test") + 1]
-    if test and suite not in SUITES:
-        sys.exit("unknown test suite %r (known: %s)" % (suite, ", ".join(SUITES)))
     work = os.path.join(OUT, "work")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
@@ -251,6 +273,7 @@ def main():
     open(os.path.join(work, "bootcfg.lib"), "w", newline="").write("spt1\tequ\t%d\r\n" % (18 if hd else 10))
     cpm86.crlf(os.path.join(ROOT, "tests", "CTEST.A86"), os.path.join(work, "CTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "SCR.A86"), os.path.join(work, "SCR.A86"))
+    cpm86.crlf(os.path.join(ROOT, "tests", "LPTEST.A86"), os.path.join(work, "LPTEST.A86"))
     s04 = os.path.join(V, "dri-src", "x", "04")
     for f in ("SYSTEM.LIB", "SYSDAT.LIB"):
         shutil.copyfile(os.path.join(s04, f), os.path.join(work, f.lower()))
@@ -272,6 +295,7 @@ def main():
         "mv xios.cmd xios.mpm",
         "emu2 asm86.cmd ctest", "emu2 gencmd.cmd ctest 8080",
         "emu2 asm86.cmd scr", "emu2 gencmd.cmd scr 8080",
+        "emu2 asm86.cmd lptest", "emu2 gencmd.cmd lptest 8080",
     ]
     log = cpm86.run(work, steps)
     open(os.path.join(OUT, "build.log"), "w").write(log)
@@ -316,7 +340,8 @@ def main():
         files.append((u + ".CMD", open(p, "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
-    if test and ((suite in ("utils", "consoles", "terminal") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
+    files.append(("LPTEST.CMD", open(os.path.join(work, "lptest.cmd"), "rb").read()))
+    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
         files += utils_suite_files(work, files, defn)
     # the user's disk (the default image): installed applications go on the hard disk without being asked for
     yours = not test and not custom

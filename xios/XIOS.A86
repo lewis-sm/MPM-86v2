@@ -67,6 +67,8 @@ nlists		equ	1
 
 vidseg		equ	0b800h		;text page 0; page n is at vidseg + n*100h
 crtc		equ	03d4h		;6845/EGA CRT controller index port
+com1		equ	03f8h		;list device 0: 8250 UART, 9600 baud 8N1, CTS handshake
+baud9600	equ	12		;its divisor
 kbstart		equ	01eh		;BIOS keyboard ring buffer (offsets in segment 40h)
 kbend		equ	03eh
 
@@ -434,6 +436,15 @@ buf_ok:	mov secbuf,bx
 	mov al,pit_lo ! out 40h,al
 	mov al,pit_hi ! out 40h,al
 ;-----------------------------------------------------
+;	SERIAL PRINTER (list device 0): COM1, polled
+;-----------------------------------------------------
+	mov dx,com1+3 ! mov al,80h ! out dx,al	;divisor latch
+	mov dx,com1 ! mov al,baud9600 ! out dx,al
+	inc dx ! mov al,0 ! out dx,al
+	mov dx,com1+3 ! mov al,03h ! out dx,al	;8 data, 1 stop, no parity
+	mov dx,com1+1 ! mov al,0 ! out dx,al	;no UART interrupts
+	mov dx,com1+4 ! mov al,03h ! out dx,al	;DTR and RTS
+;-----------------------------------------------------
 ;	INITIALIZATION EXIT
 ;-----------------------------------------------------
 	mov stoppoll,false
@@ -606,7 +617,7 @@ ag_no:	clc
 	ret
 
 ;=====
-outready:   ; poll device for console/list output: always ready
+outready:   ; poll device for console output: always ready
 ;=====
 	mov al,0ffh
 	ret
@@ -910,9 +921,28 @@ ks_ret:	pop es ! pop ds ! pop di ! pop bx ! pop ax
 	iret
 
 ;=====
-plist:	    ; Function 3: List Output (no printer; data discarded)
+plist:	    ; Function 3: List Output
 ;=====
-	ret
+;	input:	CL = character, DL = list device number
+;	The caller sleeps in MP/M's poll list until the port is ready, so other
+;	processes run meanwhile.  With nothing to raise CTS it waits for ever.
+
+	cmp dl,nlists ! jae pl_ret
+	push cx
+	mov bx,l0outdev ! call rtm_poll
+	pop cx
+	mov al,cl ! mov dx,com1 ! out dx,al
+pl_ret:	ret
+
+;========
+serready:   ; poll list device 0: AL = 0ffh if COM1 can take a character
+;========
+	mov dx,com1+5 ! in al,dx		;line status: transmit register empty?
+	test al,20h ! jz sr_no
+	mov dx,com1+6 ! in al,dx		;modem status: clear to send?
+	test al,10h ! jz sr_no
+	mov al,0ffh ! ret
+sr_no:	mov al,0 ! ret
 
 ;=====
 punch:	    ; Function 4:  Punch Output
@@ -923,8 +953,9 @@ reader:	    ; Function 5:  Reader Output
 ;======
 listst:	    ; Function 13:  List Status
 ;======
-	mov al,0ffh
-	ret
+;	input:	CL = list device number
+	cmp cl,nlists ! jae sr_no
+	jmps serready
 
 ;==========
 maxconsole: ; Function 20:  Maximum Consoles
@@ -1198,7 +1229,8 @@ polldev:    ; Function 17:  Poll Device
 ;=======
 	mov bh,0 ! mov bl,cl
 	cmp bl,2*nconsoles ! jb pd_con
-pd_ready:				;list devices: always ready
+	jmp serready				;the one list device
+pd_ready:
 	jmp outready
 pd_con:	test bl,1 ! jnz pd_ready		;console output: always ready
 	mov dl,bl ! shr dl,1			;console input device 2n: console n

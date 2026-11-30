@@ -65,6 +65,14 @@ fdd_01_check_bpb = 0
 [Input devices]
 keyboard_type = keyboard_pc_xt
 mouse_type = none
+
+[Ports (COM & LPT)]
+serial1_enabled = 1
+serial1_device = file
+
+[File (COM) #1]
+path = {serial}
+append = 0
 """
 HD_CONFIG = """
 [Storage controllers]
@@ -77,13 +85,17 @@ hdd_01_fn = {image}
 """
 
 
-def write_config(vmdir, image, hd, floppy_b=None):
+def write_config(vmdir, image, hd, floppy_b=None, printer=True):
     """Write VMDIR/86box.cfg: a PC1640 that boots IMAGE from drive A:, or (HD) from the hard disk with drive A:
-    empty. FLOPPY_B puts that image in a second 360K drive."""
+    empty. FLOPPY_B puts that image in a second 360K drive. What MP/M prints (printer 0, on COM1) is written
+    to VMDIR/serial.txt; without PRINTER nothing is connected to COM1."""
     os.makedirs(vmdir, exist_ok=True)
     image = os.path.abspath(image).replace("\\", "/")
     floppy = "" if hd else f"fdd_01_fn = {image}\n"
-    text = CONFIG.format(floppy=floppy) + (HD_CONFIG.format(image=image) if hd else "")
+    serial = os.path.abspath(os.path.join(vmdir, "serial.txt")).replace("\\", "/")
+    text = CONFIG.format(floppy=floppy, serial=serial) + (HD_CONFIG.format(image=image) if hd else "")
+    if not printer:
+        text = text.replace("serial1_device = file\n", "serial1_device = none\n")
     if floppy_b:
         floppy_b = os.path.abspath(floppy_b).replace("\\", "/")
         text = text.replace("fdd_02_type = none\n", "fdd_02_type = 525_2dd\nfdd_02_fn = %s\n" % floppy_b)
@@ -416,6 +428,48 @@ def check_wsshare(img):
     return res
 
 
+def check_serial(img, printed):
+    """-> list of (check, ok, detail): what reached the serial port (PRINTED) from two consoles."""
+    res = []
+    hello = b"HELLO FROM MPM-86\r\nSECOND LINE\r\n"
+    line = lambda c, n: ("LPTEST %s line %02d %s\r\n" % (c, n, c * 26)).encode()
+    block = {c: b"".join(line(c, n) for n in range(1, 41)) for c in "AB"}
+    pos = {c: printed.find(block[c]) for c in "AB"}
+    tail = repr(printed[-200:])
+    res.append(("PIP LST: printed the file", printed.startswith(hello), repr(printed[:80])))
+    res.append(("console 0's 40 lines arrived unbroken", pos["A"] >= 0, tail))
+    res.append(("console 1's 40 lines arrived unbroken", pos["B"] >= 0, tail))
+    res.append(("console 1 waited: its lines come after console 0's",
+                0 <= pos["A"] and pos["B"] >= pos["A"] + len(block["A"]), str(pos)))
+    t = screen(img, "busy") or ""
+    res.append(("PIP on console 1 was told the printer is busy", "busy" in t.lower(),
+                " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-200:]))
+    after = printed[pos["B"] + len(block["B"]):] if pos["B"] >= 0 else b""
+    res.append(("Ctrl-P copied the console to the printer", b"HELLO    TXT" in after.upper(), repr(after[:160])))
+    res.append(("the spooler printed the file", hello in after, repr(after[-120:])))
+    res.append(("nothing else of the refused PIP was printed", printed.count(hello) == 2, str(printed.count(hello))))
+    res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
+
+
+def check_noprinter(img):
+    """-> list of (check, ok, detail): printing with nothing on COM1 waits, and can be aborted."""
+    res = []
+
+    def shows(label, dump, want, unwanted=None):
+        t = screen(img, dump)
+        low = "" if t is None else t.lower()
+        good = t is not None and want.lower() in low and not (unwanted and unwanted.lower() in low)
+        res.append((label, good, "no %s dump" % dump if t is None else
+                    "screen: " + " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-300:]))
+
+    shows("console 0 is still waiting in PIP", "wait", "pip lst:=hello.txt", "abort")
+    shows("console 1 runs commands meanwhile", "one", "HELLO    TXT")
+    res.append(("(suite finished) ABORT freed console 0", bool(dir_entries(img, "DONE.TXT")),
+                "console 0 never read another command"))
+    return res
+
+
 def check_consoles(img):
     """-> list of (check, ok, detail). Console 0 runs SCR S (15 s, console attached, writes SLEEP.TXT with the
     timer words at start and end); meanwhile console 1 types a file and dumps its screen (c1a); later both
@@ -457,6 +511,8 @@ SUITES = {
     "hdfull": {"image": "mpm86-pchd-hdfull.img", "marker": "DONE.TXT", "timeout": 400},
     # two boots: hdp1 changes files; its MPM.SYS is then replaced by hdp2's and the disk is booted again
     "hdpersist": {"image": "mpm86-pchd-hdp1.img", "image2": "mpm86-pchd-hdp2.img", "marker": "DONE.TXT", "marker2": "DONE2.TXT", "timeout": 400},
+    "serial": {"image": "mpm86-pc1640-serial.img", "marker": "DONE.TXT", "timeout": 500},
+    "noprinter": {"image": "mpm86-pc1640-noprinter.img", "marker": "DONE.TXT", "timeout": 300, "printer": False},
     "terminal": {"image": "mpm86-pc1640-terminal.img", "marker": "DONE.TXT", "timeout": 300},
     # needs the user's WordStar: python tools/install_wordstar.py
     "wordstar": {"image": "mpm86-pchd-wordstar.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
@@ -513,9 +569,10 @@ def main():
             hd = cpmdisk.load(img_path)
             hd.put("BIG.DAT", BIG)
             cpmdisk.save(img_path, hd.img)
-        write_config(work, img_path, a.hd, floppy_b)
+        write_config(work, img_path, a.hd, floppy_b, suite.get("printer", True))
 
-        proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms")])
+        proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms"),
+                                 "--noconfirm"])      # lets taskkill close it
         t0 = time.time()
         img = b""
         finished = False
@@ -533,7 +590,10 @@ def main():
                     break
         finally:
             if not a.keep_open:
-                proc.terminate()
+                if os.name == "nt":
+                    subprocess.run(["taskkill", "/PID", str(proc.pid)], capture_output=True)
+                else:
+                    proc.terminate()
                 try:
                     proc.wait(10)
                 except subprocess.TimeoutExpired:
@@ -570,9 +630,14 @@ def main():
         print("FAIL: could not read the disk image")
         sys.exit(1)
     checks = {"consoles": check_consoles, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
-              "terminal": check_terminal, "wordstar": check_wordstar,
+              "terminal": check_terminal, "noprinter": check_noprinter, "wordstar": check_wordstar,
               "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase}
-    results = checks[a.suite](img)
+    if a.suite == "serial":
+        capture = os.path.join(ROOT, "build", "test86", "serial.txt")
+        printed = open(capture, "rb").read() if os.path.exists(capture) else b""
+        results = check_serial(img, printed)
+    else:
+        results = checks[a.suite](img)
     print(f"[{elapsed:.0f} s] {'suite finished' if finished else 'TIMED OUT after %d s' % timeout}")
     for name, ok, detail in results:
         print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f"  - {detail}" if not ok and detail else ""))
