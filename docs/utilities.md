@@ -30,11 +30,12 @@ Every command in the MP/M-86 User's Guide's summary table is available on both t
 | `STAT` | File and disk statistics | disk 08 |
 | `STOPSPLR` | Stops the spooler | disk 07 (`SSPOOL.PLM`) |
 | `SUBMIT` | Runs the commands in a `.SUB` file | disk 05 |
+| `TERM` | Chooses this console's terminal: `term vt100` or `term h19` ([terminals](terminal.md)) | ours, `xios/TERM.A86` |
 | `TOD` | Time and date | disk 07 |
 | `TYPE` | Shows a text file | disk 07 |
 | `USER` | Shows or sets the user number | built in |
 
-The images also carry three test programs of ours: `CTEST`, `SCR` and `LPTEST`.
+The images also carry three test programs of ours: `CTEST`, `SCR` and `LPTEST`. (A fourth, `VTTEST`, is only on test images.)
 
 ## GENSYS and MPMLDR
 

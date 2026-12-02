@@ -1,0 +1,858 @@
+;*****************************************************
+;*	TERMINAL: console output and the keys that
+;*	depend on it.  Included by XIOS.A86 in the code
+;*	segment; its data is in CONDATA.A86.
+;*	docs/terminal.md is the user's description.
+;*****************************************************
+;
+;	Each console is one of two terminals (t_mode):
+;	0  Heath H19, a superset of DEC VT52
+;	1  DEC VT100 / ANSI
+;	ESC < goes from H19 to VT100, ESC [ ? 2 l back.  termdef (sysgen.lib)
+;	is the mode at start.
+
+;	one record per console (trecs)
+t_mode		equ	byte ptr 0
+t_state		equ	byte ptr 1	;where we are in a sequence (stab)
+t_attr		equ	byte ptr 2	;character attribute
+t_flags		equ	byte ptr 3	;f_...
+t_sgr		equ	byte ptr 4	;1 bold, 2 reverse, 4 blink
+t_fg		equ	byte ptr 5
+t_bg		equ	byte ptr 6
+t_top		equ	byte ptr 7	;scroll region, rows 0..24
+t_bot		equ	byte ptr 8
+t_erow		equ	byte ptr 9	;row of a pending ESC Y
+t_np		equ	byte ptr 10	;parameter being read (0..7)
+t_priv		equ	byte ptr 11	;private marker of a CSI sequence
+t_con		equ	byte ptr 12	;console number
+t_sflags	equ	byte ptr 13	;saved by ESC 7:
+t_scur		equ	word ptr 14
+t_ssgr		equ	byte ptr 16
+t_sfg		equ	byte ptr 17
+t_sbg		equ	byte ptr 18
+t_sattr		equ	byte ptr 19
+t_qpos		equ	byte ptr 20	;input queue: next to read,
+t_qlen		equ	byte ptr 21	;number written
+t_par		equ	byte ptr 22	;8 parameters
+t_q		equ	byte ptr 30	;12 bytes: replies and key sequences
+t_size		equ	42
+qsize		equ	12
+
+f_wrap		equ	01h		;the next character wraps first
+f_auto		equ	02h		;autowrap
+f_origin	equ	04h		;rows count from the scroll region
+f_appk		equ	08h		;cursor keys send ESC O x
+f_hide		equ	10h		;cursor not shown
+f_g0		equ	20h		;G0 is line drawing
+f_g1		equ	40h		;G1 is line drawing
+f_so		equ	80h		;G1 selected
+f_saved		equ	0e4h		;the flags ESC 7 saves
+f_keep		equ	01ah		;the flags ESC 8 leaves (not f_wrap)
+
+;=====
+trecof:		; BL = console: SI = its record.  Other registers kept.
+;=====
+	push ax
+	mov al,t_size ! mul bl
+	add ax,offset trecs ! mov si,ax
+	pop ax
+	ret
+
+tinit:		; BL = console: its terminal at start.  BX kept.
+	call trecof
+	mov t_con[si],bl
+	mov t_mode[si],termdef
+	mov t_qpos[si],0 ! mov t_qlen[si],0
+tdefault:	; SI = record: everything but the mode and the input queue
+	mov t_state[si],0
+	mov t_attr[si],07h ! mov t_sattr[si],07h
+	mov t_flags[si],f_auto ! mov t_sflags[si],0
+	mov t_sgr[si],0 ! mov t_ssgr[si],0
+	mov t_fg[si],7 ! mov t_sfg[si],7
+	mov t_bg[si],0 ! mov t_sbg[si],0
+	mov t_top[si],0 ! mov t_bot[si],24
+	mov t_scur[si],0
+	ret
+
+;-----------------------------------------------------
+;	input queue (SI = record)
+;-----------------------------------------------------
+q_get:		; CF set: AL = the next queued character
+	mov al,t_qpos[si]
+	cmp al,t_qlen[si] ! jae qg_no
+	    mov bl,al ! mov bh,0
+	    push di ! mov di,si ! add di,bx
+	    mov al,t_q[di] ! pop di
+	    inc t_qpos[si]
+	    stc
+	    ret
+qg_no:	clc
+	ret
+
+q_begin:	; start a new string; an unread one is dropped.  AX kept
+	mov t_qlen[si],0 ! mov t_qpos[si],0
+	ret
+
+q_put:		; add AL.  AX, BX kept
+	push bx
+	mov bl,t_qlen[si] ! cmp bl,qsize ! jae qp_ret
+	    mov bh,0
+	    push di ! mov di,si ! add di,bx
+	    mov t_q[di],al ! pop di
+	    inc t_qlen[si]
+qp_ret:	pop bx
+	ret
+
+q_str:		; reply with the zero-ended string at BX.  AX kept
+	push ax
+	call q_begin
+qs1:	mov al,[bx]
+	cmp al,0 ! je qs2
+	call q_put
+	inc bx ! jmps qs1
+qs2:	pop ax
+	ret
+
+q_num:		; add AL (0..99) in decimal
+	mov ah,0 ! mov bl,10 ! div bl	;AL = tens, AH = units
+	cmp al,0 ! je qn1
+	    add al,'0' ! call q_put
+qn1:	mov al,ah ! add al,'0'
+	jmp q_put
+
+;=====
+;	curskey: a key with no ASCII code (AL = 0 or 0E0h, AH = scan code).
+;	DX = console, kept; ES = user data area.  Other keys are returned
+;	unchanged.  A sequence returns its first character and queues the rest.
+;
+;	H19: a cursor-pad key (curstab) becomes the WordStar command for it,
+;	for a program that reads the keyboard directly: a direct BIOS call
+;	(function 50) or direct console I/O (function 6).  At a line-editing
+;	prompt ^S would hold the console until ^Q and ^D would detach it, so
+;	the key is dropped there.
+;	VT100: cursor, editing and PF1-PF4 keys (vtkeys) send their sequences
+;	to the same calls and to console input (function 1).
+;=====
+curskey:
+	cmp al,0 ! je ck_ext
+	cmp al,0e0h ! je ck_ext
+	ret
+ck_ext:	mov bl,dl ! call trecof
+	cmp t_mode[si],0 ! jne ck_vt
+	mov bx,offset curstab
+ck_find:
+	cmp byte ptr [bx],0 ! je ck_ret
+	cmp ah,[bx] ! je ck_hit
+	add bx,3 ! jmps ck_find
+ck_hit:	cmp es:ufunc,50 ! je ck_map
+	cmp es:ufunc,6 ! jne ck_drop
+ck_map:	    call q_begin
+	    mov al,2[bx] ! cmp al,0 ! je ck_one
+	    call q_put
+ck_one:	    mov al,1[bx]
+	    ret
+ck_drop: mov al,0
+ck_ret:	ret
+ck_vt:	mov bx,offset vtkeys
+cv_find:
+	cmp byte ptr [bx],0 ! je ck_ret
+	cmp ah,[bx] ! je cv_hit
+	add bx,3 ! jmps cv_find
+cv_hit:	cmp es:ufunc,50 ! je cv_map
+	cmp es:ufunc,6 ! je cv_map
+	cmp es:ufunc,1 ! jne ck_drop
+cv_map:	call q_begin
+	mov al,'O'
+	cmp byte ptr 1[bx],1 ! je cv_second	;PF keys: ESC O x
+	mov al,'['
+	cmp byte ptr 1[bx],0 ! jne cv_second	;editing keys: ESC [ n ~
+	test t_flags[si],f_appk ! jz cv_second
+	    mov al,'O'				;cursor keys, application mode
+cv_second:
+	call q_put
+	mov al,2[bx] ! call q_put
+	cmp byte ptr 1[bx],2 ! jne cv_done
+	    mov al,'~' ! call q_put
+cv_done: mov al,1bh
+	ret
+
+;======
+conout:	    ; Function 2:  Console Output
+;======
+;	input:	CL = character
+;		DL = console device #
+;	Writes straight into the console's own text page (video segment
+;	vidseg + 100h * console) and keeps its own cursor, so a hidden
+;	console keeps its screen.
+;
+;	Inside this file: SI = the console's record, ES = its page, AX = the
+;	cursor cell (0..1999), DH = the character.  Routines keep SI and ES,
+;	return the cursor in AX and may use BX, CX, DX and DI.  Processes can
+;	be switched during output, so there are no shared work variables.
+
+	push ax ! push bx ! push cx ! push dx ! push si ! push di ! push es
+	pushf
+	mov dh,cl
+	mov bl,dl ! mov bh,0
+	cmp bx,nconsoles ! jb co_ok
+	mov bx,0			;(init may not know its console yet)
+co_ok:	call trecof
+	mov ax,bx ! mov cl,8 ! shl ax,cl ! add ax,vidseg ! mov es,ax
+	shl bx,1
+	mov ax,cur[bx]
+	call co_char
+	mov bl,t_con[si] ! mov bh,0 ! shl bx,1
+	mov cur[bx],ax
+	shr bx,1
+	cmp bl,active ! jne co_end
+	call hwcursor
+co_end:	popf
+	pop es ! pop di ! pop si ! pop dx ! pop cx ! pop bx ! pop ax
+	ret
+
+co_char:
+	cmp t_mode[si],0 ! je co_state
+	cmp dh,20h ! jae co_state
+	jmp vt_control			;VT100 obeys controls inside sequences
+co_state:
+	mov bl,t_state[si] ! mov bh,0 ! shl bx,1
+	call stab[bx]
+	ret
+
+s_ground:
+	cmp dh,1bh ! jne gr1
+	mov t_state[si],1
+	ret
+gr1:	cmp t_mode[si],0 ! je sg_h19
+	cmp dh,7fh ! je sg_ret
+	jmp v_print
+sg_ret:	ret
+sg_h19:	cmp dh,0dh ! jne gr2
+	jmp c_cr
+gr2:	cmp dh,0ah ! jne gr3
+	jmp c_lf
+gr3:	cmp dh,08h ! jne gr4
+	jmp c_bs
+gr4:	cmp dh,09h ! jne gr5
+	jmp c_tab
+gr5:	cmp dh,07h ! je sg_ret
+	cmp dh,0ch ! jne gr6
+	jmp c_ff
+gr6:	call store			;H19: wraps at once
+	inc ax
+	cmp ax,2000 ! jb sg_ret
+	mov bx,24 ! call rows_up	;BH = 0
+	mov ax,1920
+	ret
+
+vt_control:	; DH < 20h
+	cmp dh,1bh ! jne vc1
+	    mov t_state[si],1
+	    ret
+vc1:	cmp dh,18h ! je vc_abort
+	cmp dh,1ah ! je vc_abort
+	cmp dh,0dh ! jne vc2
+	jmp c_cr
+vc2:	cmp dh,0ah ! jne vc3
+	jmp c_lf
+vc3:	cmp dh,0bh ! jne vc4
+	jmp c_lf
+vc4:	cmp dh,08h ! jne vc5
+	jmp c_bs
+vc5:	cmp dh,09h ! jne vc6
+	jmp c_tab
+vc6:	cmp dh,0ch ! jne vc7		;form feed clears, as in H19 mode
+	jmp c_ff
+vc7:	cmp dh,0eh ! jne vc8
+	    or t_flags[si],f_so
+	    ret
+vc8:	cmp dh,0fh ! jne vc_ret
+	    and t_flags[si],07fh
+vc_ret:	ret
+vc_abort: mov t_state[si],0
+	ret
+
+v_print:	; VT100: print DH
+	test t_flags[si],f_wrap ! jz vp1
+	    call c_cr
+	    call v_index
+vp1:	mov bl,t_flags[si]
+	mov bh,f_g0
+	test bl,f_so ! jz vp2
+	    mov bh,f_g1
+vp2:	test bl,bh ! jz vp3
+	cmp dh,5fh ! jb vp3
+	cmp dh,7eh ! ja vp3
+	    mov bl,dh ! sub bl,5fh ! mov bh,0
+	    mov dh,linetab[bx]
+vp3:	call store
+	call rowcol
+	cmp cl,79 ! jne vp4
+	test t_flags[si],f_auto ! jz vp5
+	    or t_flags[si],f_wrap	;the cursor stays until more comes
+vp5:	ret
+vp4:	inc ax
+	ret
+
+;-----------------------------------------------------
+;	screen operations, shared by both modes
+;-----------------------------------------------------
+store:		; character DH at cell AX
+	mov di,ax ! shl di,1
+	mov bl,dh ! mov bh,t_attr[si]
+	mov es:[di],bx
+	ret
+
+rowcol:		; cell AX -> CH = row, CL = column.  AX kept
+	push ax
+	mov cl,80 ! div cl
+	mov ch,al ! mov cl,ah
+	pop ax
+	ret
+
+cellof:		; CH = row, CL = column -> AX
+	mov al,ch ! mov ah,80 ! mul ah
+	add al,cl ! adc ah,0
+	ret
+
+blank:		; blank CX cells from cell DI.  AX kept
+	push ax
+	shl di,1
+	mov ax,0720h
+	cld ! rep stosw
+	pop ax
+	ret
+
+rows_up:	; rows BH+1..BL move up one; row BL is blanked
+	push ax ! push cx ! push si ! push di ! push ds
+	mov al,bh ! mov ah,160 ! mul ah
+	mov di,ax ! mov si,ax ! add si,160
+	mov al,bl ! sub al,bh ! mov ah,80 ! mul ah
+	mov cx,ax
+	mov ax,es ! mov ds,ax
+	cld ! rep movsw
+	mov ax,0720h ! mov cx,80
+	rep stosw
+	pop ds ! pop di ! pop si ! pop cx ! pop ax
+	ret
+
+rows_down:	; rows BH..BL-1 move down one; row BH is blanked
+	push ax ! push cx ! push si ! push di ! push ds
+	mov ax,es ! mov ds,ax
+	mov ch,bl			;CH = row being filled, bottom up
+rd1:	cmp ch,bh ! jbe rd2
+	    mov al,ch ! mov ah,160 ! mul ah
+	    mov di,ax ! mov si,ax ! sub si,160
+	    push cx ! mov cx,80 ! cld ! rep movsw ! pop cx
+	    dec ch
+	    jmps rd1
+rd2:	mov al,bh ! mov ah,160 ! mul ah
+	mov di,ax
+	mov ax,0720h ! mov cx,80
+	cld ! rep stosw
+	pop ds ! pop di ! pop si ! pop cx ! pop ax
+	ret
+
+clrpage:	; BX = console: blank its page and home its cursor
+	push ax ! push cx ! push di ! push es
+	mov ax,bx ! mov cl,8 ! shl ax,cl ! add ax,vidseg ! mov es,ax
+	xor di,di ! mov cx,2000 ! mov ax,0720h
+	cld ! rep stosw
+	shl bx,1 ! mov cur[bx],0 ! shr bx,1
+	pop es ! pop di ! pop cx ! pop ax
+	ret
+
+;-----------------------------------------------------
+;	controls and movements
+;-----------------------------------------------------
+unwrap:	and t_flags[si],0feh
+	ret
+
+c_cr:	call unwrap
+	call rowcol
+	mov cl,0
+	jmp cellof
+
+c_lf:	call unwrap
+v_index:	; down a row; at the foot of the scroll region the region scrolls
+	call rowcol
+	cmp ch,t_bot[si] ! jne ix1
+	    mov bh,t_top[si] ! mov bl,t_bot[si]
+	    jmp rows_up
+ix1:	cmp ch,24 ! jae ix2
+	    add ax,80
+ix2:	ret
+
+v_rindex:	; up a row; at the head of the scroll region it scrolls down
+	call unwrap
+	call rowcol
+	cmp ch,t_top[si] ! jne ri1
+	    mov bh,t_top[si] ! mov bl,t_bot[si]
+	    jmp rows_down
+ri1:	cmp ch,0 ! je ri2
+	    sub ax,80
+ri2:	ret
+
+c_bs:	call unwrap
+	call rowcol
+	cmp cl,0 ! je bs1
+	    dec ax
+bs1:	ret
+
+c_tab:	call unwrap
+	call rowcol
+	mov bl,cl ! and bl,7 ! mov bh,8 ! sub bh,bl	;BH = cells to move
+	cmp t_mode[si],0 ! je tab_h19
+	mov bl,cl ! add bl,bh ! cmp bl,79 ! jbe tab_add
+	    mov bh,79 ! sub bh,cl			;VT100 stops at the edge
+tab_add: add al,bh ! adc ah,0
+	ret
+tab_h19: add al,bh ! adc ah,0
+	cmp ax,2000 ! jb tab_ret
+	    mov bx,24 ! call rows_up
+	    mov ax,1920
+tab_ret: ret
+
+c_ff:	call unwrap
+	mov di,0 ! mov cx,2000 ! call blank
+	mov ax,0
+	ret
+
+;-----------------------------------------------------
+;	the states after ESC
+;-----------------------------------------------------
+s_esc:	mov t_state[si],0
+	mov di,offset h19tab
+	cmp t_mode[si],0 ! je find
+	mov di,offset vttab
+find:	; run the routine of character DH in the table at DI
+	mov bl,[di]
+	cmp bl,0 ! je find_no
+	cmp bl,dh ! je find_hit
+	add di,3 ! jmps find
+find_hit:
+	call word ptr 1[di]
+find_no: ret
+
+s_row:	sub dh,32			;ESC Y: row, then column
+	cmp dh,24 ! jbe sr1
+	    mov dh,24
+sr1:	mov t_erow[si],dh
+	mov t_state[si],3
+	ret
+s_col:	sub dh,32
+	cmp dh,79 ! jbe sc1
+	    mov dh,79
+sc1:	mov t_state[si],0
+	mov ch,t_erow[si] ! mov cl,dh
+	jmp cellof
+s_skip:	mov t_state[si],0		;a parameter we do not use
+	ret
+s_g0:	mov bl,f_g0
+	jmps charset
+s_g1:	mov bl,f_g1
+charset:	; ESC ( x or ESC ) x: x = 0 is line drawing, else text
+	mov t_state[si],0
+	cmp dh,'0' ! je cs_on
+	    not bl ! and t_flags[si],bl
+	    ret
+cs_on:	or t_flags[si],bl
+	ret
+
+;	H19 / VT52 (h19tab)
+h_up:	cmp ax,80 ! jb hu1
+	    sub ax,80
+hu1:	ret
+h_down:	cmp ax,1920 ! jae hd1
+	    add ax,80
+hd1:	ret
+h_right: call rowcol
+	cmp cl,79 ! jae hr1
+	    inc ax
+hr1:	ret
+h_left:	call rowcol
+	cmp cl,0 ! je hl1
+	    dec ax
+hl1:	ret
+h_home:	mov ax,0
+	ret
+h_eos:	; erase from the cursor to the end of the screen
+	mov di,ax
+	mov cx,2000 ! sub cx,ax
+	jmp blank
+h_eol:	; erase to the end of the line
+	call rowcol
+	mov di,ax
+	mov ch,0 ! neg cx ! add cx,80
+	jmp blank
+h_insline:	; rows from the cursor's move down; blank row at the cursor
+	call rowcol
+	mov bh,ch ! mov bl,t_bot[si]
+	call rows_down
+	mov cl,0
+	jmp cellof
+h_delline:	; rows below the cursor's move up
+	call rowcol
+	mov bh,ch ! mov bl,t_bot[si]
+	call rows_up
+	mov cl,0
+	jmp cellof
+h_pos:	mov t_state[si],2
+	ret
+h_mode:	mov t_state[si],4
+	ret
+h_revon: mov t_attr[si],70h
+	ret
+h_revoff: mov t_attr[si],07h
+	ret
+h_ident: mov bx,offset h19id
+	jmp q_str
+to_vt100:
+	call tdefault
+	mov t_mode[si],1
+	ret
+to_h19:	call tdefault
+	mov t_mode[si],0
+	ret
+
+;	VT100 (vttab)
+v_nel:	call c_cr
+	jmp v_index
+v_lf:	jmp c_lf
+v_save:	mov t_scur[si],ax
+	mov bl,t_sgr[si] ! mov t_ssgr[si],bl
+	mov bl,t_fg[si] ! mov t_sfg[si],bl
+	mov bl,t_bg[si] ! mov t_sbg[si],bl
+	mov bl,t_attr[si] ! mov t_sattr[si],bl
+	mov bl,t_flags[si] ! and bl,f_saved ! mov t_sflags[si],bl
+	ret
+v_restore:
+	mov ax,t_scur[si]
+	mov bl,t_ssgr[si] ! mov t_sgr[si],bl
+	mov bl,t_sfg[si] ! mov t_fg[si],bl
+	mov bl,t_sbg[si] ! mov t_bg[si],bl
+	mov bl,t_sattr[si] ! mov t_attr[si],bl
+	mov bl,t_flags[si] ! and bl,f_keep ! or bl,t_sflags[si]
+	mov t_flags[si],bl
+	ret
+v_reset: call tdefault
+	jmp c_ff
+v_ident: mov bx,offset vtid
+	jmp q_str
+v_g0:	mov t_state[si],6
+	ret
+v_g1:	mov t_state[si],7
+	ret
+
+;-----------------------------------------------------
+;	CSI sequences: ESC [ parameters letter
+;-----------------------------------------------------
+csi_start:
+	mov t_state[si],5
+	mov t_np[si],0 ! mov t_priv[si],0
+	mov word ptr t_par[si],0 ! mov word ptr t_par+2[si],0
+	mov word ptr t_par+4[si],0 ! mov word ptr t_par+6[si],0
+	ret
+
+s_csi:	cmp dh,'0' ! jb cp_other
+	cmp dh,'9' ! ja cp_other
+	push ax				;a digit of the parameter
+	mov bl,t_np[si] ! mov bh,0
+	mov di,si ! add di,bx
+	mov al,t_par[di] ! mov ah,10 ! mul ah
+	cmp ah,0 ! jne cp_big
+	sub dh,'0' ! add al,dh ! jnc cp_put
+cp_big:	    mov al,255
+cp_put:	mov t_par[di],al
+	pop ax
+	ret
+cp_other:
+	cmp dh,';' ! jne cp1
+	    cmp t_np[si],7 ! jae cp_ret
+	    inc t_np[si]
+cp_ret:	    ret
+cp1:	cmp dh,40h ! jae cp_final
+	cmp dh,3ch ! jb cp2
+	    mov t_priv[si],dh		;? and friends
+	    ret
+cp2:	cmp dh,20h ! jb cp_ret
+	cmp dh,2fh ! ja cp_ret
+	    mov t_priv[si],0ffh		;an intermediate: none are known
+	    ret
+cp_final:
+	cmp dh,7eh ! ja cp_ret
+	mov t_state[si],0
+	cmp t_mode[si],0 ! je cp_ret	;H19 mode swallows the sequence
+	cmp t_priv[si],'?' ! je cp_dec
+	cmp t_priv[si],0 ! jne cp_ret
+	cmp dh,'m' ! je cp_run
+	call unwrap
+cp_run:	mov di,offset csitab
+	jmp find
+cp_dec:	mov bl,1			;ESC [ ? n h or l: BL = 1 set, 0 reset
+	cmp dh,'h' ! je cp_modes
+	mov bl,0
+	cmp dh,'l' ! jne cp_ret
+cp_modes:
+	mov cl,t_np[si] ! mov ch,0 ! inc cx
+	mov di,si
+dm_next: mov dl,t_par[di]
+	mov bh,f_appk ! cmp dl,1 ! je dm_bit
+	mov bh,f_auto ! cmp dl,7 ! je dm_bit
+	cmp dl,25 ! jne dm1
+	    mov bh,f_hide ! xor bl,1 ! call dm_set ! xor bl,1
+	    jmps dm_on
+dm1:	cmp dl,6 ! jne dm2
+	    mov bh,f_origin ! call dm_set
+	    push bx ! push cx ! call v_home ! pop cx ! pop bx
+	    jmps dm_on
+dm2:	cmp dl,2 ! jne dm_on
+	    cmp bl,0 ! jne dm_on
+	    jmp to_h19			;ESC [ ? 2 l: VT52 mode
+dm_bit:	call dm_set
+dm_on:	inc di
+	loop dm_next
+	ret
+dm_set:		; flag BH := BL
+	cmp bl,0 ! je dm_clear
+	    or t_flags[si],bh
+	    ret
+dm_clear: not bh ! and t_flags[si],bh ! not bh
+	ret
+
+n1:		; BL = first parameter, 1 if absent or 0
+	mov bl,t_par[si]
+	cmp bl,0 ! jne n1_ret
+	    mov bl,1
+n1_ret:	ret
+
+v_up:	call n1 ! call rowcol
+	mov bh,t_top[si] ! cmp ch,bh ! jae vu1
+	    mov bh,0
+vu1:	sub ch,bl ! jc vu2
+	cmp ch,bh ! jae vu3
+vu2:	    mov ch,bh
+vu3:	jmp cellof
+v_down:	call n1 ! call rowcol
+	mov bh,t_bot[si] ! cmp ch,bh ! jbe vd1
+	    mov bh,24
+vd1:	add ch,bl ! jc vd2
+	cmp ch,bh ! jbe vd3
+vd2:	    mov ch,bh
+vd3:	jmp cellof
+v_right: call n1 ! call rowcol
+	add cl,bl ! jc vr1
+	cmp cl,79 ! jbe vr2
+vr1:	    mov cl,79
+vr2:	jmp cellof
+v_left:	call n1 ! call rowcol
+	sub cl,bl ! jnc vl1
+	    mov cl,0
+vl1:	jmp cellof
+v_nextline: call v_down
+	jmp c_cr
+v_prevline: call v_up
+	jmp c_cr
+
+torow:		; BL = row from 1 (in origin mode, of the region) -> CH = screen row
+	dec bl
+	test t_flags[si],f_origin ! jz tr2
+	    add bl,t_top[si] ! jc tr1
+	    cmp bl,t_bot[si] ! jbe tr3
+tr1:	    mov bl,t_bot[si]
+	    jmps tr3
+tr2:	cmp bl,24 ! jbe tr3
+	    mov bl,24
+tr3:	mov ch,bl
+	ret
+tocol:		; BL = column from 1 -> CL
+	dec bl
+	cmp bl,79 ! jbe tc1
+	    mov bl,79
+tc1:	mov cl,bl
+	ret
+v_column: call rowcol ! call n1 ! call tocol
+	jmp cellof
+v_row:	call rowcol ! call n1 ! call torow
+	jmp cellof
+v_goto:	call n1 ! call torow
+	mov bl,t_par+1[si] ! cmp bl,0 ! jne vgo1
+	    mov bl,1
+vgo1:	call tocol
+	jmp cellof
+v_home:	mov bx,1 ! call torow
+	mov cl,0
+	jmp cellof
+
+v_erase:	; ESC [ n J
+	cmp t_par[si],0 ! jne ve1
+	jmp h_eos
+ve1:	cmp t_par[si],1 ! jne ve2
+	    mov di,0 ! mov cx,ax ! inc cx
+	    jmp blank
+ve2:	cmp t_par[si],2 ! jne ve3
+	    mov di,0 ! mov cx,2000
+	    jmp blank
+ve3:	ret
+v_eline:	; ESC [ n K
+	cmp t_par[si],0 ! jne vk1
+	jmp h_eol
+vk1:	call rowcol
+	mov di,ax
+	mov bl,cl ! mov bh,0 ! sub di,bx	;DI = start of the line
+	cmp t_par[si],1 ! jne vk2
+	    mov cx,bx ! inc cx
+	    jmp blank
+vk2:	cmp t_par[si],2 ! jne vk3
+	    mov cx,80
+	    jmp blank
+vk3:	ret
+
+linecount:	; BL = lines asked for, at most 25; CF set if the cursor is
+		; outside the scroll region.  CH = row, CL = column
+	call n1 ! cmp bl,25 ! jbe lc1
+	    mov bl,25
+lc1:	call rowcol
+	cmp ch,t_top[si] ! jb lc_out
+	cmp ch,t_bot[si] ! ja lc_out
+	clc
+	ret
+lc_out:	stc
+	ret
+v_insline:	; ESC [ n L
+	call linecount ! jc il_ret
+il1:	push bx
+	mov bh,ch ! mov bl,t_bot[si] ! call rows_down
+	pop bx
+	dec bl ! jnz il1
+	mov cl,0
+	jmp cellof
+il_ret:	ret
+v_delline:	; ESC [ n M
+	call linecount ! jc il_ret
+dl1:	push bx
+	mov bh,ch ! mov bl,t_bot[si] ! call rows_up
+	pop bx
+	dec bl ! jnz dl1
+	mov cl,0
+	jmp cellof
+
+charcount:	; CX = characters asked for, at most the rest of the line;
+		; BX = column
+	call n1 ! call rowcol
+	mov ch,80 ! sub ch,cl
+	cmp bl,ch ! jbe cc1
+	    mov bl,ch
+cc1:	mov ch,0 ! xchg cl,bl ! mov bh,0	;CX = count, BX = column
+	ret
+v_erchar:	; ESC [ n X
+	call charcount
+	mov di,ax
+	jmp blank
+v_delchar:	; ESC [ n P: the rest of the line moves left
+	call charcount
+	push cx
+	mov dx,80 ! sub dx,bx ! sub dx,cx	;DX = cells to move
+	mov di,ax ! shl di,1
+	mov bx,cx ! shl bx,1 ! add bx,di	;BX -> first cell moved
+dc1:	cmp dx,0 ! je dc2
+	    mov cx,es:[bx] ! mov es:[di],cx
+	    add bx,2 ! add di,2 ! dec dx
+	    jmps dc1
+dc2:	pop cx
+	shr di,1			;DI = first cell left over
+	jmp blank
+v_inschar:	; ESC [ n @: the rest of the line moves right
+	call charcount
+	push cx
+	mov dx,80 ! sub dx,bx ! sub dx,cx	;DX = cells to move
+	mov di,ax ! sub di,bx ! add di,79 ! shl di,1	;last cell of the line
+	shl cx,1 ! mov bx,di ! sub bx,cx	;BX -> last cell moved
+ic1:	cmp dx,0 ! je ic2
+	    mov cx,es:[bx] ! mov es:[di],cx
+	    sub bx,2 ! sub di,2 ! dec dx
+	    jmps ic1
+ic2:	pop cx
+	mov di,ax
+	jmp blank
+
+v_sgr:		; ESC [ n ; n ... m: attributes and colours
+	mov cl,t_np[si] ! mov ch,0 ! inc cx
+	mov di,si
+sg_next: mov bl,t_par[di]
+	cmp bl,0 ! jne a1
+	    mov t_sgr[si],0 ! mov t_fg[si],7 ! mov t_bg[si],0
+	    jmps a_on
+a1:	cmp bl,1 ! jne a2
+	    or t_sgr[si],1 ! jmps a_on
+a2:	cmp bl,5 ! jne a3
+	    or t_sgr[si],4 ! jmps a_on
+a3:	cmp bl,7 ! jne a4
+	    or t_sgr[si],2 ! jmps a_on
+a4:	cmp bl,22 ! jne a5
+	    and t_sgr[si],0feh ! jmps a_on
+a5:	cmp bl,25 ! jne a6
+	    and t_sgr[si],0fbh ! jmps a_on
+a6:	cmp bl,27 ! jne a7
+	    and t_sgr[si],0fdh ! jmps a_on
+a7:	cmp bl,39 ! jne a8
+	    mov t_fg[si],7 ! jmps a_on
+a8:	cmp bl,49 ! jne a9
+	    mov t_bg[si],0 ! jmps a_on
+a9:	mov bh,0
+	sub bl,30 ! jc a_on
+	cmp bl,7 ! ja a10
+	    mov bl,colmap[bx] ! mov t_fg[si],bl
+	    jmps a_on
+a10:	sub bl,10 ! jc a_on
+	cmp bl,7 ! ja a_on
+	    mov bl,colmap[bx] ! mov t_bg[si],bl
+a_on:	inc di
+	dec cx ! jz a_attr
+	jmp sg_next
+a_attr:
+	mov bl,t_fg[si] ! mov bh,t_bg[si]
+	test t_sgr[si],2 ! jz a11
+	    xchg bl,bh
+a11:	mov cl,4 ! shl bh,cl ! or bl,bh
+	test t_sgr[si],1 ! jz a12
+	    or bl,08h
+a12:	test t_sgr[si],4 ! jz a13
+	    or bl,80h
+a13:	mov t_attr[si],bl
+	ret
+
+v_region:	; ESC [ top ; bottom r
+	call n1				;BL = top, from 1
+	mov bh,t_par+1[si] ! cmp bh,0 ! je rg1
+	cmp bh,25 ! jbe rg2
+rg1:	    mov bh,25
+rg2:	cmp bl,bh ! jae rg_ret
+	dec bl ! dec bh
+	mov t_top[si],bl ! mov t_bot[si],bh
+	jmp v_home
+rg_ret:	ret
+
+v_report:	; ESC [ 5 n: status; ESC [ 6 n: where is the cursor?
+	cmp t_par[si],5 ! jne rp1
+	    mov bx,offset vtok
+	    jmp q_str
+rp1:	cmp t_par[si],6 ! jne rg_ret
+	push ax
+	call rowcol
+	test t_flags[si],f_origin ! jz rp2
+	    sub ch,t_top[si]
+rp2:	call q_begin
+	mov al,1bh ! call q_put
+	mov al,'[' ! call q_put
+	push cx
+	mov al,ch ! inc al ! call q_num
+	mov al,';' ! call q_put
+	pop cx
+	mov al,cl ! inc al ! call q_num
+	mov al,'R' ! call q_put
+	pop ax
+	ret
+v_attributes:	; ESC [ c: what are you?
+	cmp t_par[si],0 ! jne rg_ret
+	jmp v_ident

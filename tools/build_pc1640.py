@@ -90,6 +90,7 @@ SUITES = {
                "spool hello.txt\r", "\x01\x01\x01", "scr d done\r"],
     # a system generated with other settings (tests/sysgen-test.ini): the eighth console works, then MPMSTAT
     "sysgen": ["\x027", "\x037", "user 0\r", "scr c\r", "dir hello.txt\r", "scr d c7\r", "\x01\x01",
+               "scr c\r", "type vtdef.txt\r", "scr d vd\r",
                "\x020", "\x030", "scr c\r", "mpmstat\r", "\x01\x01\x01\x01", "scr d stat\r", "scr d done\r"],
     # console 0 is kept busy by SCR S (15 s, console attached) while console 1 runs commands
     "consoles": [
@@ -109,7 +110,13 @@ SUITES = {
     # hard-disk acceptance (ticket 06): the concurrency test, then file writes whose result the host verifies
     "hdfull": ["ctest a\r", "ctest b\r", "ctest c\r", "pip copy.txt=hello.txt\r", "pip bigcopy.dat=mpm.sys\r", "scr d done\r"],
     # the console's terminal codes: TYPE a file full of them, dump the screen
-    "terminal": ["type term.txt\r", "scr d t1\r", "scr d done\r"],
+    "terminal": ["type term.txt\r", "scr d t1\r",
+                 # console 0 as a VT100 while console 1 stays an H19
+                 "term vt100\r", "scr c\r", "type vt.txt\r", "\x01", "scr d t2\r",
+                 "\x021", "user 0\r", "scr c\r", "type term.txt\r", "\x01", "scr d t3\r",
+                 # replies and keys (VTTEST starts on an H19): up, left, F1, home, delete; up again
+                 "\x020", "term h19\r", "scr c\r", "vttest\r", "\x01", _keys("HK;GS"), "\x01",
+                 _keys("H"), "\x01\x01", "scr d done\r"],
     # WordStar (build with --hd --add build/apps/wordstar, see tools/install_wordstar.py): console 0 edits a file,
     # console 1 dumps console 0's screen meanwhile. \x04: WordStar polls the status before it reads.
     "wordstar": [
@@ -209,7 +216,33 @@ TERM = (b"\x1bE"
         + _at(14, 0) + b"ABC" + b"\x1bD\x1bDx"
         + _at(16, 0) + b"DOWN" + b"\x1bBb\x1bA\x1bCc"
         + _at(18, 0) + b"JUNK" + _at(19, 0) + b"MORE" + _at(18, 2) + b"\x1bJ"
-        + _at(19, 0) + b"\x1bpREV\x1bqNORM\x1bx5\x1by5\x1bZ.")
+        + _at(2, 0) + b"low" + b"\x1bIup"          # reverse line feed
+        + _at(19, 0) + b"\x1bpREV\x1bqNORM\x1bx5\x1by5\x1bF\x1b[0;31m.")
+
+
+def _csi(*parts):
+    """text with every "^[" turned into ESC ["""
+    return "".join(parts).replace("^[", "\x1b[").encode("latin1")
+
+
+# what the "terminal" suite types on a VT100 console; tools/test86.py has the screen it must leave. It ends at
+# the top, so the prompt that follows overwrites rows 0 and 1 only
+VT = _csi("^[2J^[H", "^[4;6HCUP36",
+          "^[5;1HKEEP|ERASED^[5;6H^[K",
+          "^[6;1HERASE-LEFT|KEEP^[6;11H^[1K",
+          "^[7;1HA^[5CB^[2Dc",
+          # scroll region rows 8-10: a line feed at its foot, then a reverse one at its head
+          "^[8;1HR8^[9;1HR9^[10;1HR10^[11;1HR11^[8;10r^[10;1H\n^[8;1H\x1bM^[r",
+          "^[12;1HL12^[13;1HL13^[14;1HL14^[12;14r^[12;1H^[L^[r",
+          "^[15;1HABCDEFG^[15;2H^[2P^[15;2H^[3@^[15;7H^[1X",
+          # the wrap after column 80 waits for the next character
+          "^[16;80HX\rY^[17;80HPQ",
+          "^[19;1HS1\x1b7^[20;10Hfar\x1b8S2",
+          "^[21;1H\x1b(0lqqk\x1b(Blq\x1b)0\x0ex\x0fx",
+          "^[22;1HOK1^[1;31;44mcol^[0m^[?25l^[?25h\x1b=\x1b>^[4h^[2 qOK2",
+          "^[23;5Hd\x1bDe\x1bEf", "^[H")
+# for the "sysgen" suite, whose consoles start as VT100s
+VTDEF = _csi("^[2J^[10;1HVTDEFAULT^[H")
 
 
 def utils_suite_files(work, have, defn="PC360"):
@@ -225,6 +258,8 @@ def utils_suite_files(work, have, defn="PC360"):
     out += [("HELLO.TXT", pad(text)), ("DELE.TXT", pad(b"DELETE ME\r\n")), ("DELE2.TXT", pad(b"DELETE ME TOO\r\n")),
             ("OLD1.TXT", pad(b"RENAME ME\r\n")), ("SETA.TXT", pad(b"ATTRIBUTES\r\n"))]
     out.append(("TERM.TXT", pad(TERM)))
+    out += [("VT.TXT", pad(VT)), ("VTDEF.TXT", pad(VTDEF)),
+            ("VTTEST.CMD", open(os.path.join(work, "vttest.cmd"), "rb").read())]
     out.append(("JOB.SUB", pad(b"pip $1=hello.txt\r\npip sub2.txt=hello.txt\r\n")))
     hi = ["\tcseg", "\torg 100h", "\tmov dx,offset msg", "\tmov cl,9", "\tint 224", "\tmov cl,0", "\tmov dl,0",
           "\tint 224", "msg\tdb 13,10,'ASM86 WORKS',13,10,'$'", "\tdb 0", "\tend"]
@@ -345,11 +380,12 @@ def main():
         auto += "\tdb\t0\r\n" * (600 - len(items))
     open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
     open(os.path.join(work, "sysgen.lib"), "w", newline="").write(
-        "nconsoles\tequ\t%d\r\nnlists\t\tequ\t%d\r\n" % (nconsoles, int(settings["printers"], 16)))
+        "nconsoles\tequ\t%d\r\nnlists\t\tequ\t%d\r\ntermdef\t\tequ\t%d\r\n"
+        % (nconsoles, int(settings["printers"], 16), sysgen.TERMINALS.index(sysgen.terminal(settings["terminal"]))))
     open(os.path.join(work, "curs.lib"), "w", newline="").write("cur\t\tdw\t%s\r\n" % ",".join(["0"] * nconsoles))
     defn = "PCHD" if hd else "PC360"
     lddefn = "PCHDLD" if hd else defn       # the loader knows only the drive it boots from, as its A:
-    for f in sorted({"XIOS.A86", "LDBIOS.A86", "BOOT.A86", defn + ".DEF", lddefn + ".DEF"}):
+    for f in sorted({"XIOS.A86", "CONOUT.A86", "CONDATA.A86", "TERM.A86", "LDBIOS.A86", "BOOT.A86", defn + ".DEF", lddefn + ".DEF"}):
         cpm86.crlf(os.path.join(ROOT, "xios", f), os.path.join(work, f))
     # per-medium parameters used by XIOS, LDBIOS and the boot sector
     # drive letters in order: BIOS drive number and heads of each (drives.lib: XIOS, ldrives.lib: loader)
@@ -364,6 +400,7 @@ def main():
     cpm86.crlf(os.path.join(ROOT, "tests", "CTEST.A86"), os.path.join(work, "CTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "SCR.A86"), os.path.join(work, "SCR.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "LPTEST.A86"), os.path.join(work, "LPTEST.A86"))
+    cpm86.crlf(os.path.join(ROOT, "tests", "VTTEST.A86"), os.path.join(work, "VTTEST.A86"))
     for n in SHIMS:
         cpm86.crlf(os.path.join(ROOT, "shims", n + ".A86"), os.path.join(work, n + ".A86"))
     s04 = os.path.join(V, "dri-src", "x", "04")
@@ -388,6 +425,8 @@ def main():
         "emu2 asm86.cmd ctest", "emu2 gencmd.cmd ctest 8080",
         "emu2 asm86.cmd scr", "emu2 gencmd.cmd scr 8080",
         "emu2 asm86.cmd lptest", "emu2 gencmd.cmd lptest 8080",
+        "emu2 asm86.cmd vttest", "emu2 gencmd.cmd vttest 8080",
+        "emu2 asm86.cmd term", "emu2 gencmd.cmd term 8080",
     ] + [s for n in SHIMS for s in ("emu2 asm86.cmd %s" % n.lower(), "emu2 gencmd.cmd %s 8080" % n.lower())]
     log = cpm86.run(work, steps)
     open(os.path.join(OUT, "build.log"), "w").write(log)
@@ -438,8 +477,14 @@ def main():
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
     files.append(("LPTEST.CMD", open(os.path.join(work, "lptest.cmd"), "rb").read()))
+    files.append(("TERM.CMD", open(os.path.join(work, "term.cmd"), "rb").read()))
     if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
-        files += utils_suite_files(work, files, defn)
+        files += [f for f in utils_suite_files(work, files, defn)
+                  # the floppy's 64 directory entries: the terminal fixtures only where they are used
+                  if f[0] not in ('VT.TXT', 'VTTEST.CMD') or suite == 'terminal'
+                  if f[0] != 'VTDEF.TXT' or suite == 'sysgen']
+        if suite == 'utils':        # that suite ends with the directory full: DONE.TXT needs the last entry
+            files = [f for f in files if f[0] != 'LPTEST.CMD']
     # the user's disk (the default image): installed applications go on the hard disk without being asked for
     yours = not test and not custom
     if hd and not test and os.path.isdir(APPS):

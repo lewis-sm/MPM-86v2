@@ -29,7 +29,7 @@ The installer's menu has, among others, ADM-3A, DEC VT-100, Hazeltine and Heath/
 | ESC L / ESC M | insert / delete line |
 | ESC p / ESC q | highlight on / off |
 
-`conout` in `xios/XIOS.A86` handles these and a few more VT52/H19 codes (listed in its comment); the `terminal` suite checks the screen they leave. The 25th screen line stays unused by WordStar. Reverse video is not checked by a test: screen dumps hold characters only.
+`conout` in `xios/CONOUT.A86` handles these and a few more VT52/H19 codes (listed in its comment); the `terminal` suite checks the screen they leave. The 25th screen line stays unused by WordStar. Reverse video is not checked by a test: screen dumps hold characters only.
 
 ## Findings
 - No kernel or BDOS problem showed up in the tested path (open new file, type, save with ^KD, exit).
@@ -38,7 +38,7 @@ The installer's menu has, among others, ADM-3A, DEC VT-100, Hazeltine and Heath/
 - WordStar reads the keyboard with direct BIOS calls (BDOS function 50), so MP/M's console handling never sees its control keys.
 
 ## Cursor-pad keys
-`conin` turns these PC keys into WordStar commands (`curskey` and `curstab` in `xios/XIOS.A86`):
+`conin` turns these PC keys into WordStar commands (`curskey` in `xios/CONOUT.A86`, `curstab` in `xios/CONDATA.A86`; a VT100 console sends other codes, `docs/terminal.md`):
 
 | Key | Sends | Key | Sends |
 |---|---|---|---|

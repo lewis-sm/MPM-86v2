@@ -327,19 +327,35 @@ def check_hdfull(img):
 
 # row -> text the "terminal" suite's TERM.TXT must leave on the screen (build_pc1640.py TERM)
 TERM_ROWS = {3: "     POS35", 5: "KEEP|", 7: "ROW7", 8: "ROW9", 9: "", 11: "", 12: "ROW11", 13: "ROW12",
-             14: "AxC", 16: "DOWN  c", 17: "    b", 18: "JU", 19: "REVNORM."}
+             14: "AxC", 16: "DOWN  c", 17: "    b", 18: "JU", 19: "REVNORM.", 1: "   up", 2: "low"}
+# the same for VT.TXT on a VT100 console (VT); characters above 7Fh are the PC's line drawing
+VT_ROWS = {3: "     CUP36", 4: "KEEP|", 5: "           KEEP", 6: "A    cB", 7: "", 8: "R9", 9: "R10", 10: "R11",
+           11: "", 12: "L12", 13: "L13", 14: "A   DE G", 15: "Y" + " " * 78 + "X", 16: " " * 79 + "P", 17: "Q",
+           18: "S1S2", 19: "         far", 20: "\xda\xc4\xc4\xbflq\xb3x", 21: "OK1colOK2", 22: "    d",
+           23: "     e", 24: "f"}
+# what VTTEST collects: H19 identify; cursor position and attributes replies; up, left, F1, home, delete; up in
+# application mode; the attributes of bold, reverse, red on blue, blink, reversed green, normal; H19 identify
+VT_KEYS = (b"\x1b/K" + b"\x1b[5;10R" + b"\x1b[?1;0c" + b"\x1b[A\x1b[D\x1bOP\x1b[H\x1b[3~" + b"\x1bOA"
+           + bytes([0x0F, 0x70, 0x14, 0x87, 0x20, 0x07]) + b"\x1b/K")
 
 
 def check_terminal(img):
-    t = screen(img, "t1")
     res = []
-    if t is None:
-        res.append(("screen dump of the terminal codes", False, "no t1 dump"))
-    else:
-        rows = [l.rstrip() for l in t.split("\r\n")][1:]        # the dump starts with its TICK line
-        for n, want in sorted(TERM_ROWS.items()):
-            got = rows[n] if n < len(rows) else None
-            res.append(("screen row %d" % n, got == want, "expected %r, got %r" % (want, got)))
+    for dump, label, rows_wanted, skip in (("t1", "H19", TERM_ROWS, ()), ("t2", "VT100", VT_ROWS, ()),
+                                           ("t3", "H19 on console 1", TERM_ROWS, (1, 2))):
+        d = read_file(img, dump + ".TXT")
+        if d is None:
+            res.append(("screen dump of the %s codes" % label, False, "no %s dump" % dump))
+            continue
+        text = d.split(b"\x1a")[0].decode("latin1")
+        rows = [l.rstrip() for l in text.split("\r\n")][1:]     # the dump starts with its TICK line
+        bad = ["row %d: expected %r, got %r" % (n, want, rows[n] if n < len(rows) else None)
+               for n, want in sorted(rows_wanted.items())
+               if n not in skip and (n >= len(rows) or rows[n] != want)]
+        res.append(("%s codes leave the expected screen" % label, not bad, "; ".join(bad)))
+    got = read_file(img, "VTKEYS.DAT")
+    res.append(("replies, keys and attributes", got is not None and got.startswith(VT_KEYS),
+                "no VTKEYS.DAT" if got is None else "expected %r, got %r" % (VT_KEYS, got[:len(VT_KEYS)])))
     res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
     return res
 
@@ -525,6 +541,10 @@ def check_serial(img, serial, parallel):
 def check_sysgen(img):
     """-> list of (check, ok, detail): a system generated with tests/sysgen-test.ini."""
     res = []
+    d = screen(img, "vd")
+    rows = [] if d is None else d.split("\r\n")[1:]
+    res.append(("consoles start as VT100s", len(rows) > 9 and rows[9].rstrip() == "VTDEFAULT",
+                "no vd dump" if d is None else "rows: %r" % [r for r in rows if r.strip()][:6]))
     c7, stat = screen(img, "c7") or "", screen(img, "stat") or ""
     tail = lambda t: "screen: " + " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-300:]
 

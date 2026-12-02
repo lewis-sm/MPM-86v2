@@ -1,0 +1,64 @@
+	title	'TERM: choose the terminal this console acts as'
+
+;*********************************************
+;* TERM VT100   (or ANSI)                    *
+;* TERM H19     (or VT52)                    *
+;*                                           *
+;* Sends the sequence that switches the      *
+;* console (xios/CONOUT.A86).  The mode      *
+;* stays until it is changed again.  8080    *
+;* model CMD file.                           *
+;*********************************************
+
+mpmint		equ	224
+b_print		equ	9
+p_term		equ	143
+
+	cseg
+	org	100h
+
+start:
+	mov ax,cs
+	mov ds,ax
+	mov ss,ax
+	mov sp,offset stk
+	mov si,82h			;command tail: ' VT100'
+	mov al,[si]
+	mov ah,1[si]
+	mov dx,offset to_vt
+	cmp al,'V'
+	jne t1
+	cmp ah,'T'
+	jne usage
+	cmp byte ptr 2[si],'1'
+	je say
+	cmp byte ptr 2[si],'5'
+	je h19
+	jmp usage
+t1:	cmp al,'A'
+	jne t2
+	cmp ah,'N'
+	je say
+	jmp usage
+t2:	cmp al,'H'
+	jne usage
+	cmp ah,'1'
+	jne usage
+h19:	mov dx,offset to_h
+say:	cmp byte ptr .80h,0		;no tail: the buffer may be stale
+	je usage
+	jmps print
+usage:	mov dx,offset m_use
+print:	mov cl,b_print
+	int mpmint
+	mov dx,0
+	mov cl,p_term
+	int mpmint
+halt:	jmp halt
+
+to_vt	db	27,'<','Terminal: VT100/ANSI',13,10,'$'
+to_h	db	27,'[?2l','Terminal: H19/VT52',13,10,'$'
+m_use	db	'Use: TERM VT100  or  TERM H19',13,10,'$'
+	rw	64
+stk	rw	1
+	end

@@ -24,7 +24,7 @@ python tools/build_pc1640.py --hd
 
 For the floppy, leave off `--hd`; its file is `sysgen-floppy.ini`. Each image has its own file. Your files on the disk are kept.
 
-- **The questions** are GENSYS's, in its order. All numbers are hexadecimal. The value in parentheses is the current one; press Enter to keep it. A wrong answer is explained and asked again. Nothing is saved until the last question; Ctrl-C stops without saving or building.
+- **The questions** are GENSYS's, in its order, followed by one of ours (the terminal). All numbers are hexadecimal. The value in parentheses is the current one; press Enter to keep it. A wrong answer is explained and asked again. Nothing is saved until the last question; Ctrl-C stops without saving or building.
 - **The file** is created with the shipped values by the first build of your disk, and each setting has a comment. Delete it to go back to the shipped values. It is yours: git ignores it.
 - **A mistake in the file** stops the build with a message before anything is changed. `--gensys` also reads the file first, so correct or delete a faulty file before using it.
 - `--settings FILE` builds with another settings file, for example to keep several set-ups.
@@ -52,6 +52,7 @@ For the floppy, leave off `--hd`; its file is `sysgen-floppy.ini`. Each image ha
 | Extra memory descriptors | 30 | 0 to FF |
 | Memory partitions | eight of 64K, 2000 to 9000 | start:length in paragraphs (16 bytes), upwards, not overlapping, ending at A000 (640K) or below |
 | Resident processes | CLOCK, MPMSTAT, TMP | CLOCK and MPMSTAT may be left out; TMP gives each console its prompt |
+| Terminal each console starts as | H19 | H19 (includes VT52) or VT100 (ANSI): see [terminals](terminal.md). This one is our XIOS's, not a GENSYS question: it is asked last, and the file keeps it under `[xios]`. |
 
 The allowed ranges are what our checks accept. They do not prove that every combination works: values below the shipped ones for flags, process descriptors, queues and memory descriptors give a warning because nobody has tried them.
 

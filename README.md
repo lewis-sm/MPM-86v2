@@ -18,7 +18,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **Several things at once.** Background programs and the system clock run while you use the prompt. An automatic test starts three programs and checks from the timestamps that they really overlapped.
 - **Two consoles.** Each has its own screen page and prompt, with Alt-F1/Alt-F2 to switch. Console 1 can work while console 0 is busy.
 - **Writes persist.** Copying, deleting and renaming files on the hard disk survive a reboot, and the host checks the disk's directory and allocation afterwards.
-- **Terminal control codes.** The console understands a VT52 / Heath H19 subset (cursor position, clear, insert and delete line, reverse video), so full-screen programs can be set up for it.
+- **Terminals.** Each console acts as a Heath H19 (which includes VT52) or as a VT100/ANSI terminal, chosen with `term` or a system setting, so full-screen programs can be set up for it ([codes and keys](docs/terminal.md)).
 - **WordStar.** A user-supplied copy of WordStar 3.30 for CP/M-86 can be installed for this terminal; creating, editing and saving a new file works, also on both consoles at once ([notes](docs/research/wordstar.md)). WordStar is not part of this project.
 - **Getting files on and off.** `python tools/cpmdisk.py` creates floppy images and lists, adds, extracts and deletes files on floppy and hard-disk images, with user areas. It also reads and writes the 320K disks of IBM PC CP/M-86, which much old software comes on ([how to use it](docs/disk-tool.md)).
 - **System generation.** The GENSYS questions (consoles, memory partitions, day file, ...) are asked on your PC, or read from a settings file, and checked before the system is built ([how](docs/sysgen.md)).

@@ -1,0 +1,122 @@
+;*****************************************************
+;*	TERMINAL data (code: CONOUT.A86), included by
+;*	XIOS.A86 in the data segment
+;*****************************************************
+
+;	cursor-pad keys in H19 mode: BIOS scan code, then the one or two
+;	characters of the WordStar command (second = 0 if there is none)
+curstab	db	48h,05h,0	;up		^E
+	db	50h,18h,0	;down		^X
+	db	4bh,13h,0	;left		^S
+	db	4dh,04h,0	;right		^D
+	db	49h,12h,0	;page up	^R
+	db	51h,03h,0	;page down	^C
+	db	47h,11h,'S'	;home		^Q S  start of line
+	db	4fh,11h,'D'	;end		^Q D  end of line
+	db	52h,16h,0	;insert		^V    insert on/off
+	db	53h,07h,0	;delete		^G    character at the cursor
+	db	0
+
+;	keys in VT100 mode: BIOS scan code, kind, character.  Kind 0 sends
+;	ESC [ x (ESC O x in application mode), 1 ESC O x, 2 ESC [ x ~
+vtkeys	db	48h,0,'A'	;up
+	db	50h,0,'B'	;down
+	db	4dh,0,'C'	;right
+	db	4bh,0,'D'	;left
+	db	47h,0,'H'	;home
+	db	4fh,0,'F'	;end
+	db	3bh,1,'P'	;F1 = PF1
+	db	3ch,1,'Q'	;F2 = PF2
+	db	3dh,1,'R'	;F3 = PF3
+	db	3eh,1,'S'	;F4 = PF4
+	db	52h,2,'2'	;insert
+	db	53h,2,'3'	;delete
+	db	49h,2,'5'	;page up
+	db	51h,2,'6'	;page down
+	db	0
+
+;	what each state does with the next character
+stab	dw	s_ground	;0
+	dw	s_esc		;1 after ESC
+	dw	s_row		;2 ESC Y: the row
+	dw	s_col		;3 ESC Y: the column
+	dw	s_skip		;4 one character to swallow
+	dw	s_csi		;5 after ESC [
+	dw	s_g0		;6 after ESC (
+	dw	s_g1		;7 after ESC )
+
+;	command letters and their routines; each table ends with 0
+h19tab	db	'A' ! dw h_up
+	db	'B' ! dw h_down
+	db	'C' ! dw h_right
+	db	'D' ! dw h_left
+	db	'H' ! dw h_home
+	db	'E' ! dw c_ff
+	db	'I' ! dw v_rindex
+	db	'J' ! dw h_eos
+	db	'K' ! dw h_eol
+	db	'L' ! dw h_insline
+	db	'M' ! dw h_delline
+	db	'Y' ! dw h_pos
+	db	'Z' ! dw h_ident
+	db	'p' ! dw h_revon
+	db	'q' ! dw h_revoff
+	db	'x' ! dw h_mode
+	db	'y' ! dw h_mode
+	db	'<' ! dw to_vt100
+	db	'[' ! dw csi_start
+	db	0
+
+vttab	db	'[' ! dw csi_start
+	db	'D' ! dw v_lf
+	db	'E' ! dw v_nel
+	db	'M' ! dw v_rindex
+	db	'7' ! dw v_save
+	db	'8' ! dw v_restore
+	db	'c' ! dw v_reset
+	db	'Z' ! dw v_ident
+	db	'(' ! dw v_g0
+	db	')' ! dw v_g1
+	db	'#' ! dw h_mode
+	db	0
+
+csitab	db	'A' ! dw v_up
+	db	'B' ! dw v_down
+	db	'C' ! dw v_right
+	db	'D' ! dw v_left
+	db	'E' ! dw v_nextline
+	db	'F' ! dw v_prevline
+	db	'G' ! dw v_column
+	db	'd' ! dw v_row
+	db	'H' ! dw v_goto
+	db	'f' ! dw v_goto
+	db	'J' ! dw v_erase
+	db	'K' ! dw v_eline
+	db	'L' ! dw v_insline
+	db	'M' ! dw v_delline
+	db	'P' ! dw v_delchar
+	db	'@' ! dw v_inschar
+	db	'X' ! dw v_erchar
+	db	'm' ! dw v_sgr
+	db	'r' ! dw v_region
+	db	's' ! dw v_save
+	db	'u' ! dw v_restore
+	db	'n' ! dw v_report
+	db	'c' ! dw v_attributes
+	db	0
+
+;	ANSI colour 0..7 (black red green yellow blue magenta cyan white) as
+;	the PC's
+colmap	db	0,4,2,6,1,5,3,7
+
+;	VT100 line drawing: characters 5Fh..7Eh as the PC's (code page 437)
+linetab	db	20h,04h,0b1h,20h,20h,20h,20h,0f8h		;_ ` a b c d e f
+	db	0f1h,20h,20h,0d9h,0bfh,0dah,0c0h,0c5h		;g h i j k l m n
+	db	0c4h,0c4h,0c4h,0c4h,5fh,0c3h,0b4h,0c1h		;o p q r s t u v
+	db	0c2h,0b3h,0f3h,0f2h,0e3h,21h,9ch,0fah		;w x y z { | } ~
+
+h19id	db	1bh,'/K',0		;a VT52
+vtid	db	1bh,'[?1;0c',0		;a VT100 without options
+vtok	db	1bh,'[0n',0
+
+trecs	rb	8*t_size		;one record for each console (CONOUT.A86)

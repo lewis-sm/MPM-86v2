@@ -8,7 +8,7 @@ One command takes a clean checkout to passing tests (`python tools/rebuild.py`, 
 Not done: more than two consoles measured, other machines, the other open tickets in the work list.
 
 ## Work list
-One ticket per file in `.scratch/mpm86-rebuild/issues/` (01-26). Statuses and blockers are at the top of each file: `grep -H "Status" .scratch/mpm86-rebuild/issues/*.md`. Done: 01-09, 11 (printing), 13 (research) and 19 (disk image tool; MS-DOS images left out by the owner). In progress: 20 (WordStar edits and saves, `docs/research/wordstar.md`; SuperCalc, dBASE and two programs at once remain, waiting for the owner's copies). Ready now: 10, 12, 15, and 14 (needs the owner). 16-18 and 20-25 are later quality-of-life and platform work. 26 is a known issue put off on purpose (dBASE II and the BDOS file checksum).
+One ticket per file in `.scratch/mpm86-rebuild/issues/` (01-29). Statuses and blockers are at the top of each file: `grep -H "Status" .scratch/mpm86-rebuild/issues/*.md`. Done: 01-09, 11 (printing), 13 (research) and 19 (disk image tool; MS-DOS images left out by the owner). In progress: 20 (WordStar edits and saves, `docs/research/wordstar.md`; SuperCalc, dBASE and two programs at once remain, waiting for the owner's copies), 29 (VT100 and VT52 terminals, `docs/terminal.md`; built and tested, waiting for the owner to try a VT100 program). Ready now: 10, 12, 15, and 14 (needs the owner). 16-18 and 20-25 are later quality-of-life and platform work. 26 is a known issue put off on purpose (dBASE II and the BDOS file checksum).
 
 ## Rebuild (needs Python 3, git, Docker Desktop running, 86Box; developed on Windows)
 1. Put the manual download in place: `vendor/Intel PLM Compiler 2.7 for DOS.7z` (WinWorld, needs a browser). `python tools/fetch.py --list` shows every vendor item and where it comes from.
@@ -25,7 +25,7 @@ Run an image by hand: `86Box.exe -P build/86box -R vendor/86box-roms` for the fl
 ## Checks and tests
 - `python tools/check.py` (about 15 s, no emulator): tools parse, test and build suites agree, floppy and HD images build. The pre-commit hook runs it (`python tools/check.py --install` once per clone). `--full` builds every suite image.
 - 86Box suites, each unattended (the XIOS types the commands itself, results are read back out of the image): `python tools/test86.py --build --suite <name>`, add `--hd` for the hard disk.
-  - floppy: `concurrency` (default, about 90 s), `terminal` (console control codes), `consoles` (about 2 min), `serial`, `parallel` and `noprinter` (printing, `docs/printing.md`), `sysgen` (other system settings, `docs/sysgen.md`), `utils` (every utility, `docs/utilities.md`)
+  - floppy: `concurrency` (default, about 90 s), `terminal` (H19 and VT100 codes, replies and keys, `docs/terminal.md`), `consoles` (about 2 min), `serial`, `parallel` and `noprinter` (printing, `docs/printing.md`), `sysgen` (other system settings, `docs/sysgen.md`), `utils` (every utility, `docs/utilities.md`)
   - hard disk: `hddrives` (drive letters, with a test floppy in B:; the floppy and a 600K file are written by `cpmdisk.py`), `hdboot`, `hdfull` (concurrency plus file writes, about 1 min), `hdpersist` (two boots, about 2 min)
   - `wordstar` and `wsshare` (two consoles; `--hd`, not part of `rebuild.py`): run `python tools/install_wordstar.py` first, it needs the owner's WordStar archive
   - `dbase` (`--hd`, needs `tools/install_dbase.py`): fails until ticket 26 is fixed

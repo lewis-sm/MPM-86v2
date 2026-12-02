@@ -10,6 +10,7 @@ import configparser, os, re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOP = 0xA000            # the first paragraph above the 640K of RAM
 RSPS = ["CLOCK", "MPMSTAT", "TMP"]      # the order GENSYS asks about them
+TERMINALS = ["H19", "VT100"]            # what a console can start as, in the order of the XIOS's termdef
 
 
 class SettingsError(Exception):
@@ -68,6 +69,7 @@ def defaults():
     v["partitions"] = DEFAULT_PARTITIONS
     for r in RSPS:
         v[r] = "Y"
+    v["terminal"] = "H19"       # not a GENSYS question: our XIOS's
     return v
 
 
@@ -113,6 +115,14 @@ def clean(q, text, hd):
     return value
 
 
+def terminal(text):
+    """-> the terminal named by TEXT. Raises SettingsError."""
+    t = text.strip().upper()
+    if t not in TERMINALS:
+        raise SettingsError("the terminals are %s, not %r" % (" and ".join(TERMINALS), text.strip()))
+    return t
+
+
 def partitions(text):
     """-> [(start, length)] from "2000:1000, 3000:1000". Raises SettingsError."""
     out = []
@@ -150,6 +160,10 @@ def validate(values, hd):
             errors.append("%s: answer Y or N" % r)
     if values["TMP"].strip().upper() == "N":
         errors.append("TMP: must be Y: without it no console has a prompt")
+    try:
+        terminal(values["terminal"])
+    except SettingsError as e:
+        errors.append("terminal: %s" % e)
     try:
         parts = partitions(values["partitions"])
         if max(length for _, length in parts) < 0x1000:
@@ -190,7 +204,7 @@ def load(path, hd):
         raise SettingsError("cannot read %s: %s" % (path, e))
     values = defaults()
     known = {"system": {q.key: q.key for q in QUESTIONS}, "memory": {"partitions": "partitions"},
-             "resident": {r.lower(): r for r in RSPS}}
+             "resident": {r.lower(): r for r in RSPS}, "xios": {"terminal": "terminal"}}
     for section in ini.sections():
         if section not in known:
             raise SettingsError("%s: unknown section [%s]" % (path, section))
@@ -218,6 +232,9 @@ def render(values, hd):
     out += ["", "[memory]", "# Memory partitions: " + PARTITIONS_HELP, "partitions = %s" % values["partitions"],
             "", "[resident]", "# Resident system processes to include (Y or N). TMP cannot be left out."]
     out += ["%s = %s" % (r, values[r]) for r in RSPS]
+    out += ["", "[xios]", "# Settings of this project's XIOS (GENSYS does not ask them).",
+            "# The terminal each console starts as: H19 (includes VT52) or VT100 (ANSI). TERM changes it.",
+            "terminal = %s" % values["terminal"]]
     return "\n".join(out) + "\n"
 
 
@@ -304,6 +321,10 @@ def ask(values, hd, read=input, say=print):
             answer = one("    " + r, values[r].upper(), lambda t, r=r: clean(Question("", r, r, "Y", "yn"), t, hd))
             if answer is not None:
                 values[r] = answer
+
+        answer = one("Terminal Each Console Starts As, H19 or VT100", values["terminal"].upper(), terminal)
+        if answer is not None:
+            values["terminal"] = answer
 
         errors, warnings = validate(values, hd)
         for w in warnings:

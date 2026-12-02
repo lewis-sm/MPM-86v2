@@ -110,9 +110,12 @@ def check_settings():
             drive = "C" if hd else "A"
             if keys[:8] != ["Y", "1008", "2", "1", "5", "N", "32", drive] or keys[-4:] != ["FFFF", "Y", "Y", "Y"]:
                 problems.append("GENSYS would get the wrong answers: %s" % keys)
+            if sysgen.answers(dict(v, terminal="VT100"), hd) != keys:
+                problems.append("the terminal setting reaches GENSYS")
             for key, bad in (("consoles", "9"), ("printers", "3"), ("ticks_per_second", "3C"), ("os_start", "800"),
                              ("system_drive", "D"), ("partitions", "2000:2000, 3000:1000"),
-                             ("partitions", "9000:2000"), ("TMP", "N"), ("open_files_per_process", "30")):
+                             ("partitions", "9000:2000"), ("TMP", "N"), ("open_files_per_process", "30"),
+                             ("terminal", "ADM3A")):
                 if not sysgen.validate(dict(v, **{key: bad}), hd)[0]:
                     problems.append("%s = %s is accepted" % (key, bad))
         sysgen.load(os.path.join(ROOT, "tests", "sysgen-test.ini"), False)

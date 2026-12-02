@@ -1,0 +1,168 @@
+	title	'VTTEST: terminal replies, keys and attributes'
+
+;*********************************************
+;* VTTEST   (8080 model)                     *
+;*                                           *
+;* Starts on an H19 console.  Collects what  *
+;* the terminal sends: the H19 identify      *
+;* reply; in VT100 mode the cursor position  *
+;* and attribute replies, five keys, one key *
+;* in application mode, and the attribute    *
+;* bytes of six characters it prints; then   *
+;* the H19 reply again.  Writes it all to    *
+;* VTKEYS.DAT.  The keys are typed by the    *
+;* test ("terminal" suite).                  *
+;*********************************************
+
+mpmint		equ	224
+b_dirio		equ	6
+b_print		equ	9
+b_close		equ	16
+b_delete	equ	19
+b_write		equ	21
+b_make		equ	22
+b_dma		equ	26
+b_dmab		equ	51
+c_getdefcon	equ	153
+p_term		equ	143
+
+	cseg
+	org	100h
+
+start:
+	mov ax,cs
+	mov ds,ax
+	mov ss,ax
+	mov sp,offset stk
+	mov di,offset buf
+
+	mov dx,offset s_id		;H19: identify
+	mov cl,3
+	call ask
+	mov dx,offset s_pos		;VT100: where is the cursor?
+	call print
+	mov ah,'R'
+	call upto
+	mov dx,offset s_da		;what are you?
+	call print
+	mov ah,'c'
+	call upto
+	mov cl,16			;up, left, F1, home, delete
+	call read
+	mov dx,offset s_app		;up again, application mode
+	mov cl,3
+	call ask
+	mov dx,offset s_sgr
+	call print
+	call attributes
+	mov dx,offset s_h19		;back to H19: identify
+	mov cl,3
+	call ask
+
+	mov dx,offset fcb
+	mov cl,b_delete
+	int mpmint
+	mov dx,offset fcb
+	mov cl,b_make
+	int mpmint
+	mov dx,ds
+	mov cl,b_dmab
+	int mpmint
+	mov dx,offset buf
+	mov cl,b_dma
+	int mpmint
+	mov dx,offset fcb
+	mov cl,b_write
+	int mpmint
+	mov dx,offset fcb
+	mov cl,b_close
+	int mpmint
+	mov dx,offset m_done
+	call print
+	mov dx,0
+	mov cl,p_term
+	int mpmint
+halt:	jmp halt
+
+print:				;the string at DX; DI kept
+	push di
+	mov cl,b_print
+	int mpmint
+	pop di
+	ret
+
+getc:				;AL = the next character typed; DI kept
+	push di
+	push cx
+	mov dl,0fdh
+	mov cl,b_dirio
+	int mpmint
+	pop cx
+	pop di
+	ret
+
+ask:				;print DX, then read CL characters to DI
+	push cx
+	call print
+	pop cx
+read:				;CL characters to DI
+	call getc
+	mov [di],al
+	inc di
+	dec cl
+	jnz read
+	ret
+
+upto:				;characters to DI until AH has come (at most 12)
+	mov cl,12
+u1:	push ax
+	call getc
+	mov [di],al
+	inc di
+	mov bl,al
+	pop ax
+	cmp bl,ah
+	je u2
+	dec cl
+	jnz u1
+u2:	ret
+
+attributes:			;the attributes of row 10, columns 1..6, to DI
+	push di
+	mov cl,c_getdefcon
+	int mpmint
+	pop di
+	mov al,bl
+	mov ah,0
+	mov cl,8
+	shl ax,cl
+	add ax,0b800h
+	push es
+	mov es,ax
+	mov bx,9*160+1
+	mov cx,6
+a1:	mov al,es:[bx]
+	mov [di],al
+	inc di
+	add bx,2
+	loop a1
+	pop es
+	ret
+
+s_id	db	27,'Z$'
+s_pos	db	27,'<',27,'[2J',27,'[5;10H',27,'[6n$'
+s_da	db	27,'[c$'
+s_app	db	27,'[?1h$'
+s_sgr	db	27,'[?1l',27,'[10;1H',27,'[1mB',27,'[0;7mR',27,'[0;31;44mC'
+	db	27,'[0;5mK',27,'[0;32;7mG',27,'[mN',13,10,'$'
+s_h19	db	27,'[?2l',27,'Z$'
+m_done	db	13,10,'VTTEST done',13,10,'$'
+fcb	db	0,'VTKEYS  DAT',0,0,0,0
+	rb	20
+buf	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	rw	64
+stk	rw	1
+	end
