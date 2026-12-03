@@ -95,6 +95,6 @@ These keys reach a program only when it reads single keys: direct console or BIO
 
 ## What has been tried
 
-Tested in 86Box with test text and a test program (`python tools/test86.py --build --suite terminal`; `sysgen` covers consoles starting as VT100s). **No real VT100 program has been tried yet.** A program that writes straight into the PC's screen memory does not use these codes at all, and under MP/M may write onto another console's screen.
+Tested in 86Box with test text and a test program (`python tools/test86.py --build --suite terminal`; `sysgen` covers consoles starting as VT100s). A user-supplied spreadsheet program (SC2), installed for ANSI, displays correctly on a VT100 console, its arrow keys work and it saves and loads files; its function keys do not work yet. A program that writes straight into the PC's screen memory does not use these codes at all, and under MP/M may write onto another console's screen.
 
 The code is `xios/CONOUT.A86` with its tables in `xios/CONDATA.A86`; the `term` command is `xios/TERM.A86`.

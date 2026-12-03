@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** claimed (2026-11-30); built and tested in 86Box, waiting for the owner to try a VT100 program
+**Status:** done (2026-12-02)
 
 ## Design
 
@@ -21,8 +21,9 @@
 - [x] Replies to the cursor position and identify requests; H19/VT52 identify and reverse line feed
 - [x] Settings entry, `TERM` command, documentation
 - [x] 86Box tests; `wordstar` still passes
-- [ ] Owner has tried a program that needs VT100
+- [x] Owner has tried a program that needs VT100
 
 ## Comments
 - 2026-12-01: built (`xios/CONOUT.A86`, `CONDATA.A86`, `TERM.A86`; `docs/terminal.md`). 86Box: `terminal` (H19, VT100, console 1 staying H19, replies, keys, attributes), `sysgen` (starts as VT100), `utils`, `consoles`, printing, hard-disk suites and WordStar pass. Left: a real VT100 program from the owner. Not done on purpose: tab stops, underline, 24-line screen, 132 columns, application keypad.
 - The `utils` suite's floppy ends with its 64 directory entries full (one spare for DONE.TXT): it leaves `LPTEST.CMD` off, and a new file on that floppy needs another one left off.
+- 2026-12-02: owner installed SC2 (a spreadsheet) for ANSI in user area 3, and with `term vt100` its screen displays correctly. Not reported or tried: its keys, saving files, two consoles at once.

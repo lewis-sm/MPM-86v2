@@ -29,3 +29,10 @@
 2026-11-27: "Disk reset denied" when a second WordStar opened a document (owner): the hard disk was classed as removable. `PCHD.DEF` marks it permanent; `wsshare` checks it.
 
 2026-11-27: dBASE II/86 2.41 installs and starts; database operations fail on the BDOS file control block checksum (works with it disabled in an experiment). Owner's decision: no change for now; recorded as ticket 26 (`docs/research/dbase.md`).
+- 2026-12-02: owner ran SC2 (a spreadsheet, user-supplied) in user area 3 with `term vt100`: the screen displays correctly.
+- 2026-12-03: owner: arrow keys and saving and loading a file work. Function keys only put a character on the screen (open: which key, which character, what SC2 expects; the XIOS sends `ESC O P`-`S` for F1-F4 and nothing for F5 up).
+- 2026-12-03: **memory.** With SC2 loaded on console 2, console 1 got "out of memory" from `dir`; `mpmstat` (resident) still ran. Reproduced in 86Box: SC2 holds all eight partitions.
+  - Cause: SC2 uses the CP/M-86 sequence: function 53 (maximum memory, asking FFFF), then 56 (allocate at that address), again while the returned extension byte is 1. In MP/M-86 function 53 itself allocates (`02/CPMMEM.MEM`, `maxmem_entry`) and always returns 1, so the loop runs until memory is gone. SC2 ignores the result of 56. Other CP/M-86 programs that use this sequence would probably do the same.
+  - No system setting helps: the kernel stores `max_paragraphs_per_process` and never reads it, and a gap between partitions changed nothing.
+  - `mpmstat` lists only one block for each process, so it does not show all that SC2 holds.
+  - Workaround: a patched copy, `SC2M.CMD`, in user area 3 of the owner's hard-disk image (not in the repo). Changes to `SC2.CMD`, offsets after the 128-byte header: 7D0Eh `B8 FF FF` -> `B8 00 20` (ask for 128K at most); 7D6Bh `83 FB 10` -> `83 FB 06` (three blocks, not eight); 06ECh `08` -> `03` (the starting block count). In 86Box SC2 then holds its own partition and one 128K block (about 158K for data), four of the eight partitions stay free and `dir` runs on the other console. Not yet tried by the owner: the patched copy in use.
