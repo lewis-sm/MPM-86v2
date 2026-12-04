@@ -6,6 +6,7 @@ A reproducible rebuild of Digital Research's MP/M-86 2.0 from source, with a cus
 
 **Vendor source**:
 The original Digital Research MP/M-86 2.0 source, kept unmodified. Our changes live outside it as patches or in the XIOS.
+Each place we differ from DRI is a **Divergence**, listed in `docs/divergences.md`.
 _Avoid_: Upstream, original tree
 
 **XIOS**:

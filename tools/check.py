@@ -233,6 +233,19 @@ def check_manual():
         ok("the disk tool's manual names every command and option")
 
 
+def check_divergences():
+    """docs/divergences.md has a row for every numbered change tools/build_utils.py makes to DRI's source."""
+    code = open(os.path.join(ROOT, "tools", "build_utils.py"), encoding="utf-8").read()
+    doc = open(os.path.join(ROOT, "docs", "divergences.md"), encoding="utf-8").read()
+    used = set(re.findall(r'marked\("(D\d+)"', code))
+    listed = set(re.findall(r"^\| \*\*(D\d+)\*\* \|", doc, re.M))
+    if not used or used != listed:
+        fail("docs/divergences.md and build_utils.py disagree: changed in the code %s, listed %s"
+             % (sorted(used), sorted(listed)))
+    else:
+        ok("every change to DRI source is listed in docs/divergences.md")
+
+
 def toolchain_missing():
     for p in ("vendor/dri-src/x/04/XIOS.A86", "build/stock", "build/utils20/mpmstat.rsp"):
         if not os.path.exists(os.path.join(ROOT, p)):
@@ -282,6 +295,7 @@ def main():
     check_keep()
     check_diskimage()
     check_manual()
+    check_divergences()
     changed = staged_files() if "--staged" in a else []
     if force or any(f.startswith(BUILD_INPUTS) for f in changed) or ("--staged" not in a):
         builds(full)

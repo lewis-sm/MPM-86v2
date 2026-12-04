@@ -389,6 +389,7 @@ USER1_TEXT = b"FROM USER AREA ONE\r\n"
 # no two records alike, so a block or extent in the wrong place shows
 TWOENT = b"".join(b"%-126d\r\n" % i for i in range(320))      # 40K: two directory entries on a floppy
 BIG = b"".join(b"%-126d\r\n" % i for i in range(4800))        # 600K: extent numbers past 31
+MID = b"".join(b"%-126d\r\n" % i for i in range(208))         # 26K: one entry that goes past 16K
 
 
 def check_hddrives(img):
@@ -414,6 +415,10 @@ def check_hddrives(img):
         got = read_file(img, name)
         res.append((label, got is not None and got.startswith(want),
                     "no %s on C:" % name if got is None else "%s differs (%d bytes)" % (name, len(got))))
+    for name, want in (("WILDMID.DAT", MID), ("WILDBIG.DAT", TWOENT)):    # docs/divergences.md, D1
+        got = read_file(img, name)
+        res.append(("PIP wildcard copy is whole: %s, %dK" % (name, len(want) // 1024), got == want,
+                    "not on C:" if got is None else "%d bytes instead of %d" % (len(got), len(want))))
     res.append(("(directory consistent)", not check_alloc(img), "; ".join(check_alloc(img)[:3])))
     res.append(("PIP wrote a file to B:", b"HELLO FROM MPM-86" in b and b"TOB     TXT" in b, "TOB.TXT not on the floppy"))
     shows("empty drive A: is reported, system still running", "a1", "dir a:", "0C>")
@@ -658,6 +663,8 @@ def main():
             floppy.put("ONFLOPPY.TXT", FLOPPY_TEXT)
             floppy.put("USER1.TXT", USER1_TEXT, user=1)
             floppy.put("TWOENT.DAT", TWOENT)
+            floppy.put("WILDMID.DAT", MID)
+            floppy.put("WILDBIG.DAT", TWOENT)
             cpmdisk.save(floppy_b, floppy.img)
             hd = cpmdisk.load(img_path)
             hd.put("BIG.DAT", BIG)

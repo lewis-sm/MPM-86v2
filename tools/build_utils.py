@@ -54,20 +54,40 @@ def plm_files(which):
 
 
 # Changes to the staged copy of a DRI source (vendor/ is left as downloaded): file -> (pattern, replacement, count).
-# GENCMD.PLM (and PIP.PLM, for digits) reads two hex digits, and two bytes, inside one expression and needs the first read first. PL/M-86
-# does not promise that order and ours reads the second first, so every byte came out reversed and the .CMD file
-# was empty. PIP's [H] option reported errors in good files.
+# Each change has a number (D1, D2, ...), marked in comments in the changed source and described in
+# docs/divergences.md; tools/check.py fails if a number is missing there.
+def marked(number, where, why, code):
+    """CODE between comments that say it is ours, and where the DRI source it replaces is."""
+    lines = ["", "/* MPM86-REBUILD CHANGE %s (docs/divergences.md), not DRI's code." % number,
+             "   Original: MP/M-86 2.0 source, %s" % where] + ["   " + w for w in why] + ["*/"]
+    return "\r\n".join(lines + code + ["/* END OF CHANGE %s */" % number])
+
+
 SOURCE_FIXES = {
-    "pip.plm": [       # the same two-digit read, in the check the [H] option makes
+    "pip.plm": [
+        # D1: a wildcard copy started 16K into every file bigger than that (ticket 31)
+        (r"(CALL MOVE\(\.odest\.fcb\(1\),\.SOURCE\.FCB\(1\),15\);[^\r\n]*)",
+         "\\1" + marked("D1", "disk 08, PIP.PLM, MULTCOPY, line 1593",
+                        ["The move above takes the extent number from the directory search. DRI",
+                         "reset it for the destination only; the source must start at extent 0."],
+                        ["        source.fcb(12) = 0;"]), 1),
+        # D2: PL/M-86 does not say which operand is evaluated first, and ours takes the right one
         (r"RETURN SHL\(RDHEX,4\) OR RDHEX;",
-         "DECLARE H BYTE;\r\n        H = RDHEX;\r\n        RETURN SHL(H,4) OR RDHEX;", 1),
+         marked("D2", "disk 08, PIP.PLM, line 1241: RETURN SHL(RDHEX,4) OR RDHEX;",
+                ["The first digit must be read first."],
+                ["        DECLARE H BYTE;", "        H = RDHEX;", "        RETURN SHL(H,4) OR RDHEX;"]), 1),
     ],
-    "gencmd.plm": [
+    "gencmd.plm": [    # D3: the same order of evaluation, for hex digits and for pairs of bytes
         (r"RETURN SHL\(READHEX,4\) OR READHEX;",
-         "DECLARE H BYTE;\r\n        H = READHEX;\r\n        RETURN SHL(H,4) OR READHEX;", 1),
-        (r"make\$double\(readcs,\s*readcs\)", "readaddr", 3),
-        (r"(END READCS;)", "\\1\r\n    READADDR: PROCEDURE ADDRESS;\r\n        DECLARE H BYTE;\r\n"
-                           "        H = READCS;\r\n        RETURN MAKE$DOUBLE(H, READCS);\r\n        END READADDR;", 1),
+         marked("D3", "disk 08, GENCMD.PLM, line 458: RETURN SHL(READHEX,4) OR READHEX;",
+                ["The first digit must be read first."],
+                ["        DECLARE H BYTE;", "        H = READHEX;", "        RETURN SHL(H,4) OR READHEX;"]), 1),
+        (r"make\$double\(readcs,\s*readcs\)", "readaddr /* CHANGE D3 */", 3),
+        (r"(END READCS;)",
+         "\\1" + marked("D3", "disk 08, GENCMD.PLM, lines 471, 533, 612: MAKE$DOUBLE(READCS,READCS)",
+                        ["Those three calls use READADDR, which reads the two bytes in order."],
+                        ["    READADDR: PROCEDURE ADDRESS;", "        DECLARE H BYTE;", "        H = READCS;",
+                         "        RETURN MAKE$DOUBLE(H, READCS);", "        END READADDR;"]), 1),
     ],
 }
 

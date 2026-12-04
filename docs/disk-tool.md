@@ -220,9 +220,11 @@ Or put the folder straight onto the hard disk: `python tools/cpmdisk.py put buil
 - Choose the image in 86Box as the floppy for drive A: or B:. The second drive has to be set up in the machine's configuration.
 - On the hard-disk system the floppies are A: and B: and the hard disk is C:. The PC tries drive A: first when it starts, so **put a data floppy there only after it has booted**.
 - After swapping a floppy while MP/M is running, type `dskreset` before you write to it.
-- `dir b:` lists the floppy; `pip c:=b:*.*` copies its files to the hard disk (`pip c:=b:*.*[g1]` takes them from user area 1).
+- `dir b:` lists the floppy; `pip c:=b:*.*` copies its files to the hard disk (`pip c:=b:*.*[g1]` takes them from user area 1). An image built before 2026-12-04 has a PIP that cuts the first 16K off larger files in such a copy: build it again first ([divergences](divergences.md), D1).
 
 Files you add to your own hard-disk image (`build/pchd/mpm86-pchd.img`) are kept when it is built again (`docs/NEXT.md`, "Your disks").
+
+`tools/build_distdisks.py` makes ready-filled 360K and 320K floppies with the files of the MP/M-86 distribution disks: [distribution disks](distribution-disks.md).
 
 ## Disk formats
 

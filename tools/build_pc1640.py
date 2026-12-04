@@ -58,6 +58,7 @@ SUITES = {
                  "pip c:fromb.txt=b:onfloppy.txt\r", "\x01\x01", "pip b:tob.txt=c:hello.txt\r", "\x01\x01\x01",
                  "pip c:fromu1.txt=b:user1.txt[g1]\r", "\x01\x01", "pip c:twoent.dat=b:twoent.dat[v]\r",
                  "\x01\x01\x01\x01", "pip c:bigcopy.dat=c:big.dat[v]\r", "\x01" * 20,
+                 "pip c:=b:wild*.dat\r", "\x01" * 8,
                  "scr c\r", "dir a:\r", "\x01\x01\x01\x01", "scr d a1\r", "scr d done\r"],
     # screen switch only (look at the 86Box window: console 1 is shown from 20 s to about 40 s)
     "switch": ["\x031", "\x01\x01\x01\x01\x01\x01\x01", "\x030"],

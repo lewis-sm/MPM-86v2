@@ -61,6 +61,6 @@ hello
 
 ## How they are built
 
-Two of DRI's sources need a small change to work with the compiler used here: `GENCMD` and `PIP` read two hex digits in one expression and expect a particular order (`SOURCE_FIXES` in `tools/build_utils.py`; the downloaded source is not changed).
+Two of DRI's sources are changed: `PIP`, so that a wildcard copy keeps the first 16K of larger files, and `PIP` and `GENCMD`, to work with the compiler used here. Each change is listed in [divergences](divergences.md); the downloaded source is not edited.
 
 `python tools/build_utils.py` builds the programs of disks 06 to 11 (see [the research notes](research/utilities-rebuild.md)), `python tools/build_stock.py` builds `SUBMIT`, and `tools/build_pc1640.py` assembles the two pointer programs and puts everything on the images. `python tools/test86.py --build --suite utils` runs the commands in 86Box.

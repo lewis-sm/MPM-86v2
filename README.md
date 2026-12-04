@@ -66,6 +66,7 @@ The individual steps and the remaining work are described in [`docs/NEXT.md`](do
 |---|---|
 | Handoff: how to rebuild, current state, gotchas | [`docs/NEXT.md`](docs/NEXT.md) |
 | Work list (one ticket per file) | [`.scratch/mpm86-rebuild/issues/`](.scratch/mpm86-rebuild/issues/) |
+| Where this differs from DRI's MP/M-86 2.0 | [`docs/divergences.md`](docs/divergences.md) |
 | Research notes (how the boot works, consoles, utilities, toolchain, floppy formats) | [`docs/research/`](docs/research/) |
 | Decisions | [`docs/adr/`](docs/adr/) and [`CLAUDE.md`](CLAUDE.md) |
 | Project terms | [`GLOSSARY.md`](GLOSSARY.md) |
