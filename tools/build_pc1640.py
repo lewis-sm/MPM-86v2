@@ -479,6 +479,8 @@ def main():
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
     files.append(("LPTEST.CMD", open(os.path.join(work, "lptest.cmd"), "rb").read()))
     files.append(("TERM.CMD", open(os.path.join(work, "term.cmd"), "rb").read()))
+    # the programs in user area 0 get the system (and read-only) attributes, so that they run from every user area
+    system = {n for n, _ in files if n.endswith(".CMD")}
     if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
         files += [f for f in utils_suite_files(work, files, defn)
                   # the floppy's 64 directory entries: the terminal fixtures only where they are used
@@ -491,7 +493,7 @@ def main():
     if hd and not test and os.path.isdir(APPS):
         installed = [os.path.join(APPS, d) for d in sorted(os.listdir(APPS)) if os.path.isdir(os.path.join(APPS, d))]
         add += [d for d in installed if os.path.abspath(d) not in map(os.path.abspath, add)]
-    shared = set()
+    shared = set(system)
     for folder in add:
         added, more = local_files(folder, {n for n, _ in files})
         files += added

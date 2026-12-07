@@ -34,6 +34,7 @@ Each has a number. The compiled copy marks it with `MPM86-REBUILD CHANGE Dn` com
 | XIOS and loader BIOS (`xios/`) | Written for the Amstrad PC1640, starting from DRI's sample for an Intel board | [notices](../NOTICE.md) |
 | Terminals | H19/VT52 or VT100 on each console, and a `TERM` command | [terminals](terminal.md) |
 | `GENSYS` and `MPMLDR` commands on the disks | Short programs that only say the PC build does their work | [utilities](utilities.md) |
+| File attributes | Our disk images carry the programs in user area 0 as system and read-only files, so they run from every user area (`DIR` does not list them; `SDIR` does). DRI's disks do not say. | `tools/build_pc1640.py` |
 | Disk formats | 360K floppy and 20 MB hard disk, 32K of a file for each directory entry, drives A: and B: floppies and C: the hard disk | [disk tool](disk-tool.md#disk-formats) |
 
 ## What is unchanged

@@ -190,7 +190,7 @@ Inside MP/M, **each console starts in the user area with its own number**: the s
 
 ## Shared files
 
-`--shared` marks a file read-only and system. In **user area 0**, MP/M then finds it from every user area and lets several programs open it at the same time. Program files such as WordStar's need this to run on both consoles.
+`--shared` marks a file read-only and system. In **user area 0**, MP/M then finds it from every user area and lets several programs open it at the same time. Program files such as WordStar's need this to run on both consoles. `tools/build_pc1640.py` marks every `.CMD` program it puts in user area 0 this way (the utilities, `SUBMIT`, `TERM`, ...), so they run from any user area; `DIR` then does not list them, `SDIR` does. To change or erase one inside MP/M, clear the attribute first (`SET name.CMD [RW,DIR]`).
 
 - The file cannot be changed or erased inside MP/M while it is marked.
 - `DIR` does not show it; `list` does.
