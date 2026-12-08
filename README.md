@@ -35,7 +35,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **Known bugs and gaps.**
   - Some single-user CP/M-86 programs may not work with their files: dBASE II cannot use the databases it creates, because MP/M checks open files more strictly than CP/M did (ticket 26).
   - Under 86Box with a modern keyboard, after Num Lock has been toggled a separate cursor key can type a number-pad digit. A loadable keyboard driver is planned (ticket 25).
-  - A program that starts another program a second time can fail (error 0x20), not yet investigated.
+  - A program that starts another program a second time can fail (error 0x20): MP/M refuses because the console now belongs to the first program (from the source; not tested).
   - GENSYS and MPMLDR on the disk only explain that the PC build does their work ([details](docs/utilities.md)).
   - The Alt-F1/Alt-F2 keys are recognised only when typed on the keyboard, not when sent by other means.
   - The arrow keys, Home, End, Page Up, Page Down, Insert and Del send WordStar's commands, and only to programs that read the keyboard directly; at the command prompt they do nothing. The function keys do nothing.
