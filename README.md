@@ -31,7 +31,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **Only two consoles.** More are not yet supported or tested.
 - **Floppy size.** The boot floppy is 360 KB, as the PC1640's BIOS requires for drive A. Larger floppy formats are not supported on this target yet.
 - **No graphics or serial file transfer.** Text mode only, no colour graphics. The operating system drives the serial port only as an optional second printer, at a fixed 9600 baud.
-- **Dates.** The system has not been checked for Year 2000 and later dates.
+- **Dates.** `TOD` sets and shows dates from 1978 to 2077 (two digits: 78 to 99 are 19xx, 00 to 77 are 20xx), leap days in 2000 and 2024 included ([audit](docs/research/year-2000.md)). The system does not read the PC's clock: every start begins at day 0 until `TOD` is run.
 - **Known bugs and gaps.**
   - Some single-user CP/M-86 programs may not work with their files: dBASE II cannot use the databases it creates, because MP/M checks open files more strictly than CP/M did (ticket 26).
   - Under 86Box with a modern keyboard, after Num Lock has been toggled a separate cursor key can type a number-pad digit. A loadable keyboard driver is planned (ticket 25).

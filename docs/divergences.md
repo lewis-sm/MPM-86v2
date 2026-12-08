@@ -13,6 +13,8 @@ Each has a number. The compiled copy marks it with `MPM86-REBUILD CHANGE Dn` com
 | **D1** | 08 `PIP.PLM`, `MULTCOPY`, after line 1593 | For a wildcard copy, takes the extent number from the directory search and resets it for the destination only | Resets it for the source too (`source.fcb(12) = 0`) | Every file over 16K lost its first 16K, with no error ([ticket 31](../.scratch/mpm86-rebuild/issues/31-pip-wildcard-truncates-files.md)) |
 | **D2** | 08 `PIP.PLM`, line 1241 | Reads two hex digits inside one expression (`[H]` option) | Reads the first, then the second | PL/M-86 does not fix the order; our compiler takes the second first, and good files were reported as errors |
 | **D3** | 08 `GENCMD.PLM`, lines 458, 471, 533, 612 | The same, for hex digits and for pairs of bytes | Reads them in order | GENCMD wrote empty `.CMD` files |
+| **D4** | 07 `TOD.PLM` and `SHOW.PLM`, `SET$DATE$TIME`, `year = scan$delimiter('/',base$year,99)` | Accepts the years 78 to 99 only | Accepts 00 to 99; 00 to 77 mean 2000 to 2077 | `TOD` could not set a date after 1999 ([year 2000](research/year-2000.md)) |
+| **D5** | 07 `TOD.PLM` and `SHOW.PLM`, 09 `TIMEST.PLM` (SDIR), `EMIT$DATE$TIME`, `emit$bin$pair(year)` | Shows the year (78 to 177 inside) as two digits, so 2000 would show as `100` | Shows the last two digits (`mod 100`) | Dates after 1999 were shown wrongly |
 
 **About D1.** The fault needs a disk whose directory entry covers more than 16K of a file. Ours cover 32K (floppy and hard disk), which this project is keeping. With 16K an entry DRI's code would be correct. We do not have DRI's released 2.0 `PIP.CMD`, so we do not know whether it behaved like this source. By its origin it is DRI's own code, not something our build or our XIOS brought in.
 
@@ -41,4 +43,4 @@ Each has a number. The compiled copy marks it with `MPM86-REBUILD CHANGE Dn` com
 
 The kernel (BDOS, supervisor, dispatcher, memory and character modules) is built from DRI's source with no change to the code. `BDOS.MPM` comes out byte for byte the same as DRI's file; the others cannot be compared fully, as the source archive holds only truncated copies.
 
-The re-created [distribution disks](distribution-disks.md) carry our changed `PIP.CMD` and `GENCMD.CMD`.
+The re-created [distribution disks](distribution-disks.md) carry our changed `PIP.CMD`, `GENCMD.CMD`, `TOD.CMD`, `SHOW.CMD` and `SDIR.CMD`.

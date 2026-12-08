@@ -90,6 +90,26 @@ SOURCE_FIXES = {
                          "        RETURN MAKE$DOUBLE(H, READCS);", "        END READADDR;"]), 1),
     ],
 }
+# D4, D5: the date code of TOD, SHOW and SDIR's TIMEST (the same text, copied three times) is made to work
+# after 1999 (ticket 16). The year is kept as years since 1900, 78 to 177, as DRI's code did up to 99.
+_DATE_FIXES = {
+    "tod.plm": 1, "show.plm": 1, "timest.plm": 0,      # files that read a date: 1, files that only show one: 0
+}
+for _name, _reads in _DATE_FIXES.items():
+    _where = {"tod.plm": "disk 07, TOD.PLM, ", "show.plm": "disk 07, SHOW.PLM, ",
+              "timest.plm": "disk 09, TIMEST.PLM, "}[_name]
+    SOURCE_FIXES[_name] = [
+        (r"call emit\$bin\$pair\(year\);",
+         marked("D5", _where + "EMIT$DATE$TIME: call emit$bin$pair(year);",
+                ["The year is 78 to 177 (years since 1900); the two digits shown are the last two."],
+                ["    call emit$bin$pair(year mod 100);"]), 1)]
+    if _reads:
+        SOURCE_FIXES[_name].append(
+            (r"year  = scan\$delimiter\('/',base\$year,99\);",
+             marked("D4", _where + "SET$DATE$TIME: year = scan$delimiter('/',base$year,99);",
+                    ["DRI accepted the years 78 to 99 only. Two digits 00 to 77 now mean 2000 to 2077."],
+                    ["    year = scan$delimiter('/',0,99);",
+                     "    if year < base$year then year = year + 100;"]), 1))
 
 
 def fix_sources(work):

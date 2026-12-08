@@ -247,6 +247,8 @@ def check_utils(img):
     add("DDT86", *shows("S12", "DDT86", "MOV", "INT"))
     add("GENSYS (pointer)", *shows("S13", "GENSYS does not run", "build_pc1640.py"))
     add("MPMLDR (pointer)", *shows("S14", "MPMLDR is not run", "build_pc1640.py"))
+    add("TOD (dates after 1999)", *shows("S15", "Fri 12/31/99 12:00", "Tue 02/29/00 12:00",
+                                         "Thu 02/29/24 12:00", "Fri 03/01/24 12:00"))
     add("ATTACH", *shows("S04", "Attach Failed"))
     ok1, d1 = shows("S05", absent=("Abort Failed",))
     ok2, d2 = shows("S06", "Abort Failed")

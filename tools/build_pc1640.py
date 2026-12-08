@@ -194,6 +194,10 @@ SUITES = {
         "\x021", "user 0\r", "scr d s12 0\r", "\x01\x01", "\x020", "g0\r", "\x01\x01",
         "scr c\r", "gensys\r", "\x01\x01", "scr d s13\r",                 # the two pointer programs
         "scr c\r", "mpmldr\r", "\x01\x01", "scr d s14\r",
+        # TOD: set and show dates around 2000 and 2024 (ticket 16)
+        # (TOD waits for a key before it sets the time, then shows it; the space is that key)
+        "scr c\r", "tod 12/31/99 12:00:00\r", " ", "\x01", "tod 02/29/00 12:00:00\r", " ", "\x01",
+        "tod 02/29/24 12:00:00\r", " ", "\x01", "tod 03/01/24 12:00:00\r", " ", "\x01", "scr d s15\r", "\x01",
         "scr d done\r",
     ],
 }
@@ -485,6 +489,7 @@ def main():
         files += [f for f in utils_suite_files(work, files, defn)
                   # the floppy's 64 directory entries: the terminal fixtures only where they are used
                   if f[0] not in ('VT.TXT', 'VTTEST.CMD') or suite == 'terminal'
+                  if f[0] != 'TERM.TXT' or suite != 'utils'
                   if f[0] != 'VTDEF.TXT' or suite == 'sysgen']
         if suite == 'utils':        # that suite ends with the directory full: DONE.TXT needs the last entry
             files = [f for f in files if f[0] != 'LPTEST.CMD']

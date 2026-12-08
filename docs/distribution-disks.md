@@ -36,7 +36,7 @@ The lists, as supplied, had `LD8DOS.H86` and `LDBlOS`; these are taken to be `LD
 We have no copy of the original disks, so most differences cannot be checked.
 
 - A file we built does the same job as DRI's but is unlikely to be the same byte for byte: the PL/M-86 compiler is a different release, and a few sources are patched for it (`docs/research/utilities-rebuild.md`). The kernel modules can be compared only by their headers.
-- `PIP.CMD` and `GENCMD.CMD` carry our changes to DRI's source ([divergences](divergences.md)).
+- `PIP.CMD`, `GENCMD.CMD`, `TOD.CMD`, `SHOW.CMD` and `SDIR.CMD` carry our changes to DRI's source ([divergences](divergences.md)).
 - `GENSYS.CMD` is a later release.
 - `MPM.SYS` is certainly different. It is for DRI's sample XIOS (Intel SBC 86/12 with the SBC 204 floppy controller), so **it does not run on a PC**. It has GENSYS's own answers (4 consoles, 1 printer, 60 ticks a second, system drive B, temporary drive A, the resident processes CLOCK, ECHO, MPMSTAT and TMP) and four 64K memory partitions from paragraph 2000, which are our choice.
 - The order of files in the directory, user areas, attributes and unused space are our own.
