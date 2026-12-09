@@ -6,6 +6,9 @@ import sys, os, argparse
 
 def read_imd(path):
     d = open(path, 'rb').read()
+    if not d.startswith(b'IMD '):
+        sys.exit('%s is not an ImageDisk (.IMD) file. For a plain sector image try tools/cpmdisk.py, or '
+                 'tools/victor_extract.py for a Victor 9000 disk.' % path)
     i = d.index(b'\x1a') + 1
     tracks = {}
     while i < len(d):

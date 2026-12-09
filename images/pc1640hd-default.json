@@ -12,7 +12,7 @@
      "source": {"type": "folder", "path": "build/apps/dbase"}},
     {"user": 3, "name": "SuperCalc 2",
      "source": {"type": "folder", "path": "build/apps/sc2"}},
-    {"user": 9, "name": "Kermit",
+    {"user": 8, "name": "Kermit",
      "source": {"type": "folder", "path": "build/apps/kermit"}},
     {"user": 9, "name": "Rogue (run ROGUEM: tools/patch_apps.py)",
      "source": {"type": "folder", "path": "build/apps/rogue"}},
@@ -21,7 +21,9 @@
     {"user": 10, "name": "Turbo Pascal 3",
      "source": {"type": "folder", "path": "build/apps/tp3"}},
     {"user": 11, "name": "RASM86",
-     "source": {"type": "folder", "path": "build/apps/rasm86"}}
+     "source": {"type": "folder", "path": "build/apps/rasm86"}},
+    {"user": 12, "name": "CIS COBOL Level II (from a Victor 9000 disk: tools/victor_extract.py)",
+     "source": {"type": "folder", "path": "build/apps/l2cobol"}}
 
   ]
 }

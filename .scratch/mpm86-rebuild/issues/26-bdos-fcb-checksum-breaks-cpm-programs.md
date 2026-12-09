@@ -23,3 +23,7 @@
 - [ ] Cause traced to the bytes or calls involved
 - [ ] Owner has chosen a fix (ADR, since it modifies the kernel)
 - [ ] The `dbase` suite passes, and file protection for other programs is as chosen
+
+## Comments
+
+- 2026-12-09: a second program hits it. CIS COBOL (the earlier release, Victor 9000 disk 005): `cobol pi.cbl` and `runs pi.int` stop with `Bdos Err On C: Close Checksum Error`, function 16. The owner does not need it: CIS COBOL Level II works.

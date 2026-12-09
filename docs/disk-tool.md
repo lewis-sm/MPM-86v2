@@ -266,6 +266,13 @@ A command that stops with an error exits with status 1, or 2 for a mistyped comm
 | `cannot replace ...: close 86Box ...` | Close 86Box, or whatever else has the image open. |
 | `the directory is damaged, nothing was changed` | Copy off what you can with `get`, then use a fresh image. |
 
+## Other disk images
+
+`cpmdisk.py` reads the formats listed above. Two other tools only copy files out:
+
+- `python tools/victor_extract.py IMAGE OUTDIR`: a Victor 9000 (Sirius 1) CP/M-86 single-sided disk, as a plain sector image of 626688 bytes. Files of user area 0 go to `OUTDIR`, others to `OUTDIR/uN`; files already there are overwritten. The layout was worked out from a few disks.
+- `python tools/imd_extract.py DISK.IMD OUTDIR`: an ImageDisk file (they start with the text `IMD`); the defaults suit the CompuPro MP/M-86 disks.
+
 ## What it does not do
 
 MS-DOS (FAT12) disks, 1.44 MB disks, making a disk bootable, creating passwords or date stamps, changing the attributes of a file already on a disk (use `put --replace`), and repairing damaged disks.

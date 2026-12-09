@@ -11,6 +11,8 @@ What has been run on this build, what went wrong and why. None of these programs
 | Rogue | partly works, as `ROGUEM.CMD` | Needed a patch, below. Saving a game seems to work (owner); the screen is not always right during play. Parked until a more original copy is found. |
 | Turbo Pascal 3.00B | works, one at a time | Needs `term vt100`. Edit, save, reload, compile and run (86Box). Takes all memory while loaded: another console gets `Not Enough Memory`. |
 | MBASIC 5.22 (`MBAS522`) | works | `SAVE`, `NEW`, `LOAD`, `LIST`, `RUN` (86Box). |
+| CIS COBOL Level II (Victor 9000 disk) | reported working by the owner | What was tried is not recorded. |
+| CIS COBOL, earlier release (Victor 9000 disk 005) | does not work | `cobol` and `runs` stop with `Close Checksum Error`, BDOS function 16 (86Box): the same check as dBASE, ticket 26. Not kept. |
 | dBASE II 2.41 | starts; database operations fail | BDOS file control block checksum, `docs/research/dbase.md`, ticket 26. |
 
 Two different programs at once: `SC2M` on console 0 while WordStar on console 1 edited and saved a file (86Box, 2026-12-09). SuperCalc then held its own partition and one 128K block, and five 64K partitions were free.
