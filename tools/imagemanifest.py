@@ -1,4 +1,4 @@
-"""The default contents of a disk image, read from a manifest (images/hd-default.json, docs/image-manifest.md).
+"""The default contents of a disk image, read from a manifest (images/pc1640hd-default.json, docs/image-manifest.md).
 
 A manifest says, for each user area, which files go in and where they come from. tools/build_pc1640.py
 --freshbuild FILE builds a clean image from it.
@@ -162,7 +162,7 @@ def summary(files):
 
 if __name__ == "__main__":
     for p in sys.argv[1:] or [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "images",
-                                           "hd-default.json")]:
+                                           "pc1640hd-default.json")]:
         try:
             load(p)
             print("ok:", p)

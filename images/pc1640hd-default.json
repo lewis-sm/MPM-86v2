@@ -1,0 +1,27 @@
+{
+  "image": "hd",
+  "description": "The default contents of the hard-disk image: Build with: python tools/build_pc1640.py --hd --freshbuild images/pc1640hd-default.json",
+  "contents": [
+    {"user": 0, "name": "MP/M-86 2.0 and its utilities (this build)",
+     "source": {"type": "build", "what": "system"}},
+    {"user": 0, "name": "BASIC apps",
+     "source": {"type": "folder", "path": "build/apps/user00-basic"}},
+    {"user": 1, "name": "WordStar 3.3",
+     "source": {"type": "folder", "path": "build/apps/wordstar"}},
+    {"user": 2, "name": "dBASE II",
+     "source": {"type": "folder", "path": "build/apps/dbase"}},
+    {"user": 3, "name": "SuperCalc 2",
+     "source": {"type": "folder", "path": "build/apps/sc2"}},
+    {"user": 9, "name": "Kermit",
+     "source": {"type": "folder", "path": "build/apps/kermit"}},
+    {"user": 9, "name": "Rogue (run ROGUEM: tools/patch_apps.py)",
+     "source": {"type": "folder", "path": "build/apps/rogue"}},
+    {"user": 9, "name": "Games",
+     "source": {"type": "folder", "path": "build/apps/user09-games"}},
+    {"user": 10, "name": "Turbo Pascal 3",
+     "source": {"type": "folder", "path": "build/apps/tp3"}},
+    {"user": 11, "name": "RASM86",
+     "source": {"type": "folder", "path": "build/apps/rasm86"}}
+
+  ]
+}

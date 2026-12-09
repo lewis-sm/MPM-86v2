@@ -1,9 +1,9 @@
 # Image manifest: the default contents of the hard-disk image
 
-A manifest is a JSON file that lists what goes into a disk image and in which user area, so that a clean image can be rebuilt with the same set of programs every time. The default is `images/hd-default.json`. The file lists names and paths only. The programs themselves are other people's and are not in the repository.
+A manifest is a JSON file that lists what goes into a disk image and in which user area, so that a clean image can be rebuilt with the same set of programs every time. The default is `images/pc1640hd-default.json`. The file lists names and paths only. The programs themselves are other people's and are not in the repository.
 
 ```
-python tools/build_pc1640.py --hd --freshbuild images/hd-default.json
+python tools/build_pc1640.py --hd --freshbuild images/pc1640hd-default.json
 ```
 
 `--freshbuild` writes a **new** disk: a new boot sector and partition table, MPMLDR, `MPM.SYS` and the files the manifest lists, and nothing else. Your old image is kept as `build/pchd/mpm86-pchd.img`'s `.previous.img` copy (the same safety copy as `--fresh`). It does not add installed applications from `build/apps` by itself, and it does not carry your files over. It does not go with `--test`, `--add` or `--gensys`. `--hd` must match the manifest's `"image"`. System settings still come from `sysgen-hd.ini` (docs/sysgen.md).
@@ -46,6 +46,10 @@ Paths are relative to the project folder, or absolute. A manifest with a mistake
 
 Only the read-only plus system pair is recorded. A file with only one of the two attributes (WINSTALL.CMD, system only) comes out with neither.
 
+## The build without a manifest
+
+A plain `--hd` build copies every folder in `build/apps` into user area 0, except folders marked `.manifest-only`. A folder holding a file whose name is not a CP/M 8.3 name stops it. `--no-apps` leaves them all out; the repository's checks build that way. With `--freshbuild` only the folders the manifest names are read.
+
 ## Where the files come from
 
 - **Programs built here**: the `build` source. This is the old "user 0".
@@ -70,4 +74,6 @@ Each folder gets a `.shared` file (the image's read-only and system files) and a
 
 ## The default manifest
 
-`images/hd-default.json` records the layout of the image as it was when the manifest was made: MP/M-86 and WordStar and dBASE (both shared from user 0), then user 1 MBASIC, 2 Rogue, 3 SuperCalc, and 10 Turbo Pascal. To change where something lives, change its `"user"` and build again. Moving a program that is not shared (SuperCalc) to another area means you run it from that area.
+`images/pc1640hd-default.json` is the default for the PC1640 hard disk. In user 0: MP/M-86 and the BASIC programs. Then WordStar in user 1, dBASE in 2, SuperCalc in 3, Rogue in 9 (run `ROGUEM`) and Turbo Pascal in 10. To change where something lives, change its `"user"` and build again. A program in an area other than 0 is run from that area (`user 3`).
+
+Some programs need a patched copy to run under MP/M-86 (`SC2M.CMD`, `ROGUEM.CMD`): `python tools/patch_apps.py` writes them into the `build/apps` folders, where the next `--freshbuild` picks them up (docs/research/real-software.md).

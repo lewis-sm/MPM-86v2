@@ -18,7 +18,7 @@ The steps can be run one at a time (`tools/rebuild.py` lists them in order). Ven
 
 **Your disks.** `build/pc1640/mpm86-pc1640.img` and `build/pchd/mpm86-pchd.img` carry all the utilities; the hard disk also gets every installed application (`build/apps/*`, from `tools/install_wordstar.py` and `install_dbase.py`). Building them again keeps the files you saved on them (any user area; `tools/cpmimage.py`) and leaves the old one as `*.previous.img`. A file the build itself supplies is replaced, even if you changed it; a file you deleted comes back. `build_pc1640.py [--hd] --fresh` starts a clean disk. `check.py` builds into `build/check` and tests use their own images. Close 86Box before building.
 
-**Default contents of the HD image:** `images/hd-default.json`, built with `python tools/build_pc1640.py --hd --freshbuild images/hd-default.json`; `tools/export_userareas.py` copies user areas of an image out to `build/apps` folders (`docs/image-manifest.md`).
+**Default contents of the HD image:** `images/pc1640hd-default.json`, built with `python tools/build_pc1640.py --hd --freshbuild images/pc1640hd-default.json`; `tools/export_userareas.py` copies user areas of an image out to `build/apps` folders (`docs/image-manifest.md`).
 
 **Files on and off an image:** `python tools/cpmdisk.py` (`docs/disk-tool.md`). It holds the one description of each disk format, and the image builders write their files through it.
 
@@ -40,4 +40,4 @@ Run an image by hand: `86Box.exe -P build/86box -R vendor/86box-roms` for the fl
 - Licensing: MIT for our own work, DRI-derived files and third-party material keep their terms (`NOTICE.md`, `docs/research/licences.md`). Never publish built images, ROMs, the Intel tools, the 2.1/CompuPro binaries or the manuals.
 
 ## Gotchas worth remembering
-See the lessons in `docs/research/pc1640-first-boot.md`: CRLF for the CP/M tools, A86 ignores underscores in names, GENDEF `dks` = blocks, 0-based records, private BIOS stack, `emu2 -s` hangs GENSYS so keys go on stdin. Known limits: a program's second P_CLI call fails with 0x20 when the console has passed to the first program (MP/M behaviour, ticket 12); the hotkey is recognised only from the keyboard IRQ.
+See the lessons in `docs/research/pc1640-first-boot.md`: CRLF for the CP/M tools, A86 ignores underscores in names, GENDEF `dks` = blocks, 0-based records, private BIOS stack, `emu2 -s` hangs GENSYS so keys go on stdin. Known limits: BP, SI and DI are not preserved across a BDOS call, which breaks some CP/M-86 programs (`docs/research/real-software.md`); a program's second P_CLI call fails with 0x20 when the console has passed to the first program (MP/M behaviour, ticket 12); the hotkey is recognised only from the keyboard IRQ.

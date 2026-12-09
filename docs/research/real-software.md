@@ -1,0 +1,42 @@
+# Real application programs on MP/M-86 (ticket 20)
+
+What has been run on this build, what went wrong and why. None of these programs is part of the repository; each is the owner's own copy, kept under `build/apps` or `vendor/apps` (git-ignored), and their licence status has not been established. Never publish them.
+
+## Results (2026-12-09)
+
+| Program | State | Notes |
+| --- | --- | --- |
+| WordStar 3.30 | works | `docs/research/wordstar.md`. Edits and saves, on both consoles. |
+| SuperCalc 2 | works as `SC2M.CMD` | Needs `term vt100`. Screen, arrows, save and load work (owner). Function keys do not. |
+| Rogue | partly works, as `ROGUEM.CMD` | Needed a patch, below. Saving a game seems to work (owner); the screen is not always right during play. Parked until a more original copy is found. |
+| Turbo Pascal 3.00B | works, one at a time | Needs `term vt100`. Edit, save, reload, compile and run (86Box). Takes all memory while loaded: another console gets `Not Enough Memory`. |
+| MBASIC 5.22 (`MBAS522`) | works | `SAVE`, `NEW`, `LOAD`, `LIST`, `RUN` (86Box). |
+| dBASE II 2.41 | starts; database operations fail | BDOS file control block checksum, `docs/research/dbase.md`, ticket 26. |
+
+Two different programs at once: `SC2M` on console 0 while WordStar on console 1 edited and saved a file (86Box, 2026-12-09). SuperCalc then held its own partition and one 128K block, and five 64K partitions were free.
+
+## Two ways a CP/M-86 program can fail here
+
+Both programs below were written for single-user CP/M-86. `python tools/patch_apps.py` makes the patched copies and leaves the originals alone.
+
+### MP/M-86 does not preserve BP across a system call
+
+The entry point for `INT 224` switches to the process's own stack with `mov bp,es ! mov ss,bp` (`x/02/SUPIF.SUP`, `user_entry`) and returns without restoring BP. So after any BDOS call, BP no longer holds what the program put in it. SI and DI are not preserved either.
+
+Rogue's run-time library saves and sets the user area in one routine that reads its argument through BP *after* a BDOS call. It therefore set a garbage user area, looked for `INIT.OVR` there, and reported `Error 10 loading overlay: init`. 10 is the game's own number for "cannot open the overlay file", not an MP/M error code. MP/M had returned a plain "file not found".
+
+The patch (`ROGUEM.CMD`) pushes the argument before the call and pops it after.
+
+**Signs that another program has hit it:** it works under CP/M-86 and here misbehaves right after file or console calls, in ways that do not follow from the call: wrong user area or drive, a corrupted variable, a crash. A kernel change would fix it for every program, but the kernel is unmodified so far (as for ticket 26).
+
+### Function 53 allocates all of memory
+
+SuperCalc asks for the largest block (function 53, asking FFFF) and then allocates it (function 56), again while the extension byte it gets back is 1. In MP/M-86 function 53 itself allocates (`x/02/CPMMEM.MEM`, `maxmem_entry`) and always returns 1, so SuperCalc takes every free partition, and another console gets "out of memory". No system setting limits it: the kernel stores `max_paragraphs_per_process` and never reads it.
+
+The patch (`SC2M.CMD`) asks for 128K at most and three blocks at most.
+
+## Open
+
+- SuperCalc's function keys put a character on the screen. Which key, and what SC2 expects, is not recorded. The XIOS sends `ESC O P` to `S` for F1 to F4 and nothing for F5 up (ticket 25 is related).
+- Rogue (parked, owner 2026-12-09): the screen during play. The owner's `Error 10` on saving a score was a missing file: the game loads three overlays, `INIT.OVR`, `SAVE.OVR` and `SCORE.OVR`, and the copy lacked the third. With it added, quitting returns to the prompt with no error; whether a score is kept was not checked. A copy to test should have all three.
+- Turbo Pascal: holds all eight partitions (`mpmstat`, 2000h length 8000h). Whether it does so the way SuperCalc does, and whether a patch or its installer can limit it, is not looked into.

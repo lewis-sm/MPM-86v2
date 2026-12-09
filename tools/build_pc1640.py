@@ -7,6 +7,7 @@ first (rebuilt kernel modules and TMP.RSP in build/stock) and `python tools/buil
 Output: build/pc1640/mpm86-pc1640.img (360K) plus intermediate files.
 --hd builds the 20 MB hard-disk image instead (build/pchd/mpm86-pchd.img; A: and B: are the floppy drives,
 C: is the hard disk and the system drive).
+--no-apps leaves the installed applications out of a hard-disk build (the repository's own checks use it).
 Every image carries all the rebuilt utilities, SUBMIT, and for GENSYS and MPMLDR a program that points to
 this build (docs/utilities.md). The hard-disk image also gets every installed application
 (build/apps/*). --add FOLDER (may be repeated) also puts that folder's files on (user area 0; see
@@ -15,7 +16,7 @@ The default images (no --test, no --image) are yours: building again keeps the f
 leaves the old image as *.previous.img. --fresh starts a clean disk. --image FILE writes somewhere else,
 without keeping anything.
 --freshbuild FILE builds a clean disk whose contents are exactly what the image manifest FILE lists, in the user
-areas it names (images/hd-default.json, docs/image-manifest.md); it keeps nothing from the old disk (that stays
+areas it names (images/pc1640hd-default.json, docs/image-manifest.md); it keeps nothing from the old disk (that stays
 as *.previous.img) and does not add the installed applications by itself.
 The system settings GENSYS asks for come from sysgen-hd.ini / sysgen-floppy.ini (created with the shipped values
 by the first build of your disk; docs/sysgen.md). --gensys asks for them as GENSYS does, saves them and builds.
@@ -331,6 +332,8 @@ def options(argv=None):
     ap.add_argument("--add", action="append", default=[], metavar="FOLDER",
                     help="also put this folder's files on the image (may be repeated)")
     ap.add_argument("--image", metavar="FILE", help="write the image to FILE; nothing is kept from an old one")
+    ap.add_argument("--no-apps", action="store_true",
+                    help="leave out the installed applications (build/apps) from a hard-disk build")
     ap.add_argument("--fresh", action="store_true", help="start a clean disk instead of keeping your files")
     ap.add_argument("--freshbuild", metavar="FILE",
                     help="build a clean disk from the image manifest FILE (docs/image-manifest.md)")
@@ -534,7 +537,7 @@ def main():
             files = [f for f in files if f[0] != 'LPTEST.CMD']
     # the user's disk (the default image): installed applications go on the hard disk without being asked for
     yours = not test and not custom
-    if hd and not test and not a.freshbuild and os.path.isdir(APPS):
+    if hd and not test and not a.freshbuild and not a.no_apps and os.path.isdir(APPS):
         # (a folder marked ".manifest-only", from tools/export_userareas.py, is for a manifest, not for user 0)
         installed = [os.path.join(APPS, d) for d in sorted(os.listdir(APPS))
                      if os.path.isdir(os.path.join(APPS, d)) and not os.path.exists(os.path.join(APPS, d, ".manifest-only"))]

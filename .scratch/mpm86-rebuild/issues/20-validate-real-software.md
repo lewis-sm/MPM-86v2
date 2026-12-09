@@ -4,15 +4,15 @@
 
 **Blocked by:** needs the user to supply the software (08 done; two consoles are enough to start, 10 not required)
 
-**Status:** needs-info (WordStar works; the other programs need the user to supply them)
+**Status:** in progress (`docs/research/real-software.md`: what works, what is patched, what is open)
 
 **Priority:** low
 
 - [ ] Each program located and its licence status recorded (never added to the repo or `vendor.json` unless redistributable)
 - [x] Terminal control sequences supported in the XIOS (or an installer setting chosen) for the programs' needs
 - [ ] Each program starts, does its basic task, and saves/reloads data on the hard disk
-- [ ] Two different programs running on the two consoles at the same time
-- [ ] Findings note in `docs/research/` with the issues and fixes
+- [x] Two different programs running on the two consoles at the same time
+- [x] Findings note in `docs/research/` with the issues and fixes (`real-software.md`)
 
 ## Comments
 
@@ -36,3 +36,8 @@
   - No system setting helps: the kernel stores `max_paragraphs_per_process` and never reads it, and a gap between partitions changed nothing.
   - `mpmstat` lists only one block for each process, so it does not show all that SC2 holds.
   - Workaround: a patched copy, `SC2M.CMD`, in user area 3 of the owner's hard-disk image (not in the repo). Changes to `SC2.CMD`, offsets after the 128-byte header: 7D0Eh `B8 FF FF` -> `B8 00 20` (ask for 128K at most); 7D6Bh `83 FB 10` -> `83 FB 06` (three blocks, not eight); 06ECh `08` -> `03` (the starting block count). In 86Box SC2 then holds its own partition and one 128K block (about 158K for data), four of the eight partitions stay free and `dir` runs on the other console. Not yet tried by the owner: the patched copy in use.
+- 2026-12-09: **Rogue** "Error 10 loading overlay: init" traced: MP/M-86 does not preserve BP across a BDOS call, and the game's set-user routine relies on it. Patched copy `ROGUEM.CMD` (`tools/patch_apps.py`) loads and shows the dungeon from user 2 in 86Box.
+- 2026-12-09: `SC2M.CMD` (now made by `tools/patch_apps.py`) ran on console 0 while WordStar on console 1 edited and saved. Five partitions stayed free.
+- 2026-12-09: owner played `ROGUEM`: save seems to work, the screen is not always right during play, and saving a score gave Error 10 (the copy had no `SCORE.OVR`; added from `vendor/apps/cpm86-ports`, quitting then ends cleanly). Rogue is parked until the owner finds a more original copy.
+- 2026-12-09: save and reload in 86Box: Turbo Pascal 3.00B (works; takes all memory while loaded), MBASIC 5.22 (works), Personal Basic 1.1 (works, `OLD` loads), MBASIC 5.50B (fails: `SAVE` writes to the screen, no file). The "each program saves and reloads" box stays open for MBASIC 5.50B and dBASE (ticket 26).
+- 2026-12-09: owner dropped MBASIC 5.50B and Personal Basic from the images; MBASIC 5.22 is the BASIC kept. Neither is to be tested further, so the 5.50B save failure no longer holds the save-and-reload box open; only dBASE (ticket 26) does.
