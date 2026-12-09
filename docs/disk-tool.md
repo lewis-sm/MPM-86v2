@@ -179,6 +179,7 @@ A disk has 16 user areas, 0 to 15. Files of the same name can exist in several o
 - `list` shows all areas; `list --user 3` shows one.
 - `put`, `get` and `rm` work on one area per command, chosen with `--user` (default 0).
 - To move a file to another area, `get` it, `put` it with the new `--user`, then `rm` the old one.
+- To copy whole areas out of an image into folders, use `tools/export_userareas.py`; to rebuild a clean hard disk with chosen programs in chosen areas, use an image manifest and `build_pc1640.py --hd --freshbuild FILE`. Both are in [image-manifest.md](image-manifest.md).
 
 ```
 python tools/cpmdisk.py get mydisk.img PLAN.TXT --to moving

@@ -18,6 +18,8 @@ The steps can be run one at a time (`tools/rebuild.py` lists them in order). Ven
 
 **Your disks.** `build/pc1640/mpm86-pc1640.img` and `build/pchd/mpm86-pchd.img` carry all the utilities; the hard disk also gets every installed application (`build/apps/*`, from `tools/install_wordstar.py` and `install_dbase.py`). Building them again keeps the files you saved on them (any user area; `tools/cpmimage.py`) and leaves the old one as `*.previous.img`. A file the build itself supplies is replaced, even if you changed it; a file you deleted comes back. `build_pc1640.py [--hd] --fresh` starts a clean disk. `check.py` builds into `build/check` and tests use their own images. Close 86Box before building.
 
+**Default contents of the HD image:** `images/hd-default.json`, built with `python tools/build_pc1640.py --hd --freshbuild images/hd-default.json`; `tools/export_userareas.py` copies user areas of an image out to `build/apps` folders (`docs/image-manifest.md`).
+
 **Files on and off an image:** `python tools/cpmdisk.py` (`docs/disk-tool.md`). It holds the one description of each disk format, and the image builders write their files through it.
 
 Run an image by hand: `86Box.exe -P build/86box -R vendor/86box-roms` for the floppy, `-P build/86box-hd` for the hard disk (`rebuild.py` writes a config there if none exists). Boot takes about a minute. Drive it with `tools/run86.ps1` or `tools/emukey.ps1` (`~1`/`~2` send Alt-F1/Alt-F2) and `tools/screenshot.ps1` (PrintWindow of the 86Box window only; never capture the desktop).

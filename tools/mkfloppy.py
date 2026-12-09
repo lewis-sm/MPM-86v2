@@ -37,8 +37,10 @@ def build(out, boot_cmd, loader_cmd, files, shared=()):
     img[512:512 + len(body)] = body
     vol = cpmdisk.Volume(img, FORMAT)
     try:
-        for name, data in files:
-            vol.put(name, data, shared=name.upper() in shared, pad=b"\0")
+        for f in files:      # (name, data), or (name, data, user area, shared) for another user area
+            name, data = f[0], f[1]
+            vol.put(name, data, user=f[2] if len(f) > 2 else 0,
+                    shared=f[3] if len(f) > 3 else name.upper() in shared, pad=b"\0")
     except cpmdisk.DiskError as e:
         sys.exit(str(e))
     open(out, "wb").write(img)

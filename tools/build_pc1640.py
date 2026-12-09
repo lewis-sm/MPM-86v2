@@ -14,6 +14,9 @@ local_files for ".shared").
 The default images (no --test, no --image) are yours: building again keeps the files you saved on them and
 leaves the old image as *.previous.img. --fresh starts a clean disk. --image FILE writes somewhere else,
 without keeping anything.
+--freshbuild FILE builds a clean disk whose contents are exactly what the image manifest FILE lists, in the user
+areas it names (images/hd-default.json, docs/image-manifest.md); it keeps nothing from the old disk (that stays
+as *.previous.img) and does not add the installed applications by itself.
 The system settings GENSYS asks for come from sysgen-hd.ini / sysgen-floppy.ini (created with the shipped values
 by the first build of your disk; docs/sysgen.md). --gensys asks for them as GENSYS does, saves them and builds.
 --settings FILE uses another file. Test images always have the shipped values unless --settings is given.
@@ -21,7 +24,7 @@ An option that is not listed by --help stops the script before it builds.
 """
 import argparse, os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cpm86, cpmimage, mkfloppy, mkhd, sysgen
+import cpm86, cpmimage, imagemanifest, mkfloppy, mkhd, sysgen
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V = os.path.join(ROOT, "vendor")
@@ -329,6 +332,8 @@ def options(argv=None):
                     help="also put this folder's files on the image (may be repeated)")
     ap.add_argument("--image", metavar="FILE", help="write the image to FILE; nothing is kept from an old one")
     ap.add_argument("--fresh", action="store_true", help="start a clean disk instead of keeping your files")
+    ap.add_argument("--freshbuild", metavar="FILE",
+                    help="build a clean disk from the image manifest FILE (docs/image-manifest.md)")
     ap.add_argument("--test", nargs="?", const="concurrency", metavar="SUITE",
                     help="build a test image that types the suite's commands itself")
     ap.add_argument("--gensys", action="store_true",
@@ -340,6 +345,17 @@ def options(argv=None):
         ap.error("--gensys does not go with --test")
     if not all(os.path.isdir(d) for d in a.add):
         ap.error("--add needs an existing folder")
+    if a.freshbuild:
+        if a.test is not None or a.add or a.gensys:
+            ap.error("--freshbuild does not go with --test, --add or --gensys (the manifest lists the contents)")
+        try:
+            manifest = imagemanifest.load(a.freshbuild)
+        except imagemanifest.ManifestError as e:
+            ap.error(str(e))
+        if (manifest["image"] == "hd") != a.hd:
+            ap.error("%s is a manifest for the %s image: %s" % (
+                a.freshbuild, manifest["image"], "add --hd" if manifest["image"] == "hd" else "leave out --hd"))
+        a.fresh = True
     if a.test is not None and a.test not in SUITES:
         ap.error("unknown test suite %r (known: %s)" % (a.test, ", ".join(SUITES)))
     return a
@@ -518,8 +534,10 @@ def main():
             files = [f for f in files if f[0] != 'LPTEST.CMD']
     # the user's disk (the default image): installed applications go on the hard disk without being asked for
     yours = not test and not custom
-    if hd and not test and os.path.isdir(APPS):
-        installed = [os.path.join(APPS, d) for d in sorted(os.listdir(APPS)) if os.path.isdir(os.path.join(APPS, d))]
+    if hd and not test and not a.freshbuild and os.path.isdir(APPS):
+        # (a folder marked ".manifest-only", from tools/export_userareas.py, is for a manifest, not for user 0)
+        installed = [os.path.join(APPS, d) for d in sorted(os.listdir(APPS))
+                     if os.path.isdir(os.path.join(APPS, d)) and not os.path.exists(os.path.join(APPS, d, ".manifest-only"))]
         add += [d for d in installed if os.path.abspath(d) not in map(os.path.abspath, add)]
     shared = set(system)
     for folder in add:
@@ -532,6 +550,14 @@ def main():
     img = custom or (suite_img if test else default)
     os.makedirs(os.path.dirname(os.path.abspath(img)), exist_ok=True)
     maker = mkhd if hd else mkfloppy
+    if a.freshbuild:
+        try:
+            files = imagemanifest.resolve(imagemanifest.load(a.freshbuild),
+                                          [(n, d, n in shared) for n, d in files], ROOT)
+        except imagemanifest.ManifestError as e:
+            sys.exit(str(e))
+        print("--freshbuild %s:" % a.freshbuild)
+        print("\n".join("  " + l for l in imagemanifest.summary(files)))
     used = maker.build(img + ".new", open(os.path.join(work, "boot.cmd"), "rb").read(),
                        open(os.path.join(work, "mpmldr.cmd"), "rb").read(), files, shared)
     if yours:

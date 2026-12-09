@@ -233,6 +233,40 @@ def check_manual():
         ok("the disk tool's manual names every command and option")
 
 
+def check_manifest():
+    """The image manifests in images/ have the right shape; a hand-made bad one is refused; the build knows
+    --freshbuild and the exporter's options are in the manual."""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import imagemanifest
+    folder = os.path.join(ROOT, "images")
+    names = sorted(f for f in os.listdir(folder) if f.endswith(".json")) if os.path.isdir(folder) else []
+    bad = []
+    for n in names:
+        try:
+            imagemanifest.load(os.path.join(folder, n))
+        except imagemanifest.ManifestError as e:
+            bad.append(str(e))
+    broken = {"image": "hd", "contents": [{"user": 16, "source": {"type": "tape"}}]}
+    probe = os.path.join(ROOT, "build", "check", "bad-manifest.json")
+    os.makedirs(os.path.dirname(probe), exist_ok=True)
+    open(probe, "w").write(__import__("json").dumps(broken))
+    try:
+        imagemanifest.load(probe)
+        bad.append("a manifest with a bad user area and source was accepted")
+    except imagemanifest.ManifestError:
+        pass
+    manual = open(os.path.join(ROOT, "docs", "image-manifest.md"), encoding="utf-8").read()
+    code = open(os.path.join(ROOT, "tools", "export_userareas.py"), encoding="utf-8").read()
+    wanted = sorted(set(re.findall(r'add_argument\("(--[a-z-]+)"', code))) + ["--freshbuild"]
+    missing = [w for w in wanted if w not in manual]
+    if missing:
+        bad.append("docs/image-manifest.md does not describe: " + ", ".join(missing))
+    if bad:
+        fail("image manifests: " + "; ".join(bad))
+    else:
+        ok("the image manifests are well formed (%s) and their manual is complete" % ", ".join(names or ["none"]))
+
+
 def check_divergences():
     """docs/divergences.md has a row for every numbered change tools/build_utils.py makes to DRI's source."""
     code = open(os.path.join(ROOT, "tools", "build_utils.py"), encoding="utf-8").read()
@@ -295,6 +329,7 @@ def main():
     check_keep()
     check_diskimage()
     check_manual()
+    check_manifest()
     check_divergences()
     changed = staged_files() if "--staged" in a else []
     if force or any(f.startswith(BUILD_INPUTS) for f in changed) or ("--staged" not in a):

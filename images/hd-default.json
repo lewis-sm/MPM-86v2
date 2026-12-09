@@ -1,0 +1,22 @@
+{
+  "image": "hd",
+  "description": "The default contents of the hard-disk image: today's layout of the user areas. Build with: python tools/build_pc1640.py --hd --freshbuild images/hd-default.json (docs/image-manifest.md). The folders under build/apps are other people's programs and are not in the repository: tools/export_userareas.py makes them from an existing image, tools/install_*.py from the originals.",
+  "contents": [
+    {"user": 0, "name": "MP/M-86 2.0 and its utilities (this build)",
+     "source": {"type": "build", "what": "system"}},
+    {"user": 0, "name": "WordStar 3.3 (programs shared from user 0)",
+     "source": {"type": "folder", "path": "build/apps/wordstar"}},
+    {"user": 0, "name": "dBASE II (programs shared from user 0)",
+     "source": {"type": "folder", "path": "build/apps/dbase"}},
+    {"user": 0, "name": "Other files from the earlier image (BASIC, MBASIC86, WINSTALL, WS.INS, test text)",
+     "source": {"type": "folder", "path": "build/apps/user00-extras"}},
+    {"user": 1, "name": "MBASIC 5.22 (user 1, no description known)",
+     "source": {"type": "folder", "path": "build/apps/user01"}},
+    {"user": 2, "name": "Rogue",
+     "source": {"type": "folder", "path": "build/apps/rogue"}},
+    {"user": 3, "name": "SuperCalc 2",
+     "source": {"type": "folder", "path": "build/apps/sc2"}},
+    {"user": 10, "name": "Turbo Pascal 3",
+     "source": {"type": "folder", "path": "build/apps/tp3"}}
+  ]
+}
