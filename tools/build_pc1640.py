@@ -109,7 +109,9 @@ SUITES = {
     "hdp2": ["scr c\r", "dir *.txt\r", "scr d p2a\r", "scr c\r", "dir *.dat\r", "scr d p2b\r",
              "scr c\r", "type new1.txt\r", "scr d p2c\r", "era copy.txt\r", "scr d done2\r"],
     # hard-disk acceptance (ticket 06): the concurrency test, then file writes whose result the host verifies
-    "hdfull": ["ctest a\r", "ctest b\r", "ctest c\r", "pip copy.txt=hello.txt\r", "pip bigcopy.dat=mpm.sys\r", "scr d done\r"],
+    "hdfull": ["ctest a\r", "ctest b\r", "ctest c\r", "pip copy.txt=hello.txt\r", "pip bigcopy.dat=mpm.sys\r",
+              "scr c\r", "tod\r", "scr d clk\r",     # the date comes from the PC's clock (ticket 32)
+              "scr d done\r"],
     # the console's terminal codes: TYPE a file full of them, dump the screen
     "terminal": ["type term.txt\r", "scr d t1\r",
                  # console 0 as a VT100 while console 1 stays an H19

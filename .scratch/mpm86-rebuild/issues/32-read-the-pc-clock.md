@@ -1,6 +1,6 @@
 # 32: Set the date and time from the PC's clock at boot
 
-**What to build:** Our XIOS never reads the PC's clock, so every boot starts at day 0 (1 January 1978, 00:00:00) until someone runs `TOD`. Read the PC's real-time clock when the system starts and put the date and time into MP/M's time-of-day structure, so the first `TOD` already shows the right date and time. Found in the year 2000 audit (`docs/research/year-2000.md`, ticket 16).
+**What to build:** Our XIOS never reads the PC's clock, so every boot starts at the date stored in the system file (25 September 1981, 12:00:00) until someone runs `TOD`. Read the PC's real-time clock when the system starts and put the date and time into MP/M's time-of-day structure, so the first `TOD` already shows the right date and time. Found in the year 2000 audit (`docs/research/year-2000.md`, ticket 16).
 
 **Where to look:**
 - The structure is in SYSDAT at offset 7Eh: a 16-bit day count from 1 January 1978 (day 1), then hour, minute and second as BCD bytes. `CLOCK.RSP` (`05/CLOCK.A86`) keeps it running and adds a day at midnight.
@@ -14,11 +14,15 @@
 
 **Blocked by:** None (can start immediately); related to 16 (done) and 21 (machine profiles: other PCs differ in clock hardware)
 
-**Status:** needs-triage
+**Status:** done (2026-12-09), except the fixed-date test
 
 **Priority:** low
 
-- [ ] Decision recorded: which BIOS calls, the century handling and the behaviour on an unset clock
-- [ ] After boot, `TOD` shows the PC's date and time (within a few seconds), including a date after 1999
-- [ ] An unattended test: the 86Box machine clock is set to a known date (for example 29 February 2024) and the test reads the date back
-- [ ] `README.md` Dates line and `docs/research/year-2000.md` updated; `docs/divergences.md` updated if the change touches DRI's code (a change in our own XIOS does not)
+- [x] Decision recorded: INT 1Ah functions 4 and 2; the century comes in the year word; a failed call or a date outside 1978 to 2077 leaves the system file's stored date (`docs/research/year-2000.md`)
+- [x] After boot, `TOD` shows the PC's date and time, including a date after 1999 (the current date, 2026)
+- [ ] An unattended test with a chosen date (for example 29 February 2024): not done. 86Box takes the PC's clock from the host, so the `hdfull` suite compares `TOD` with the host's date instead
+- [x] `README.md` Dates line and `docs/research/year-2000.md` updated; `docs/divergences.md` needs no change (our own XIOS)
+
+## Comments
+
+- 2026-12-09: the leap-day and month branches of the conversion (`pcclock`) were checked by reading only. A way to run them: 86Box's `time_sync = disabled` plus a set NVR, or a host-side model of the routine.

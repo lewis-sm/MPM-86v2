@@ -18,7 +18,7 @@ timeout), stops 86Box, and judges the files.
 
 Usage: test86.py [--suite concurrency|utils] [--image PATH] [--timeout S] [--keep-open]
 """
-import argparse, glob, os, re, shutil, subprocess, sys, time
+import argparse, datetime, glob, os, re, shutil, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cpmdisk
@@ -323,6 +323,13 @@ def check_hdfull(img):
     res.append(("PIP copy of MPM.SYS", mpm is not None and read_file(img, "BIGCOPY.DAT") == mpm, "BIGCOPY.DAT missing or different"))
     p = check_alloc(img)
     res.append(("directory and allocation consistent", not p, "; ".join(p[:3])))
+    # TOD shows the host's date (86Box gives the PC its clock from the host's), allowing for midnight
+    shown = screen(img, "CLK")
+    days = [datetime.date.today() + datetime.timedelta(d) for d in (-1, 0, 1)]
+    want = ["%s %02d/%02d/%02d" % (d.strftime("%a"), d.month, d.day, d.year % 100) for d in days]
+    res.append(("TOD shows the PC's date", shown is not None and any(w in shown for w in want),
+                "wanted one of %s; screen: %s" % (want, " | ".join(
+                    l.strip() for l in (shown or "no dump").splitlines() if l.strip())[:300])))
     res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
     return res
 

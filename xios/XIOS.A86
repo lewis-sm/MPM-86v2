@@ -420,6 +420,12 @@ buf_ok:	mov secbuf,bx
 	mov cdisk,0ffh
 
 ;-----------------------------------------------------
+;	TIME OF DAY from the PC's clock (before our tick
+;	takes over INT 08h; ticket 32)
+;-----------------------------------------------------
+	call pcclock
+
+;-----------------------------------------------------
 ;	SUP/RTM INITIALIZATION: clock tick on INT 08h
 ;-----------------------------------------------------
 	push es
@@ -480,6 +486,101 @@ init_pg:	call clrpage
 
 	pop ds
 	retf
+
+;=========
+pcclock:	; set MP/M's time of day (SYSDAT tod) from the PC's clock
+;=========
+;	BIOS INT 1Ah: function 4 (date) and 2 (time), both BCD, carry set
+;	if the clock is not running.  Called from init, DS = CS = sysdat.
+;	Leaves tod alone (day 0) if either call fails or the date is not
+;	in 1978 to 2077, the years TOD (and our dates) can show.
+;	MP/M's day count: 1 January 1978 = day 1.
+
+	push bx ! push cx ! push dx ! push si ! push di ! push bp ! push es
+	pushf
+	mov bios_ss,ss
+	mov bios_sp,sp
+	mov ax,cs ! mov ss,ax
+	mov sp,offset biostack
+	mov ah,4 ! int 1ah
+	mov pc_cx,cx ! mov pc_dx,dx
+	mov ax,0 ! jc pc_bad		;AX=0: failed
+	mov ah,2 ! int 1ah
+	mov pc_cx2,cx ! mov pc_dx2,dx
+	mov ax,0 ! jc pc_bad
+	mov ax,1
+pc_bad:	cli
+	mov ss,bios_ss
+	mov sp,bios_sp
+	popf
+	cmp ax,0 ! je pc_skip
+
+	mov al,byte ptr pc_cx+1 ! call bcdbin	;century
+	mov bl,100 ! mul bl			;AX = century * 100
+	mov di,ax
+	mov al,byte ptr pc_cx ! call bcdbin	;year in the century
+	mov ah,0 ! add di,ax			;DI = the year
+	cmp di,1978 ! jb pc_skip
+	cmp di,2077 ! ja pc_skip
+	mov al,byte ptr pc_dx+1 ! call bcdbin	;month
+	cmp al,1 ! jb pc_skip
+	cmp al,12 ! ja pc_skip
+	mov dl,al				;DL = month
+	mov al,byte ptr pc_dx ! call bcdbin	;day of the month
+	cmp al,1 ! jb pc_skip
+	cmp al,31 ! ja pc_skip
+	mov dh,al				;DH = day
+	mov al,byte ptr pc_cx2+1 ! call bcdbin	;the time must be sane too
+	cmp al,24 ! jae pc_skip
+	mov al,byte ptr pc_cx2 ! call bcdbin
+	cmp al,60 ! jae pc_skip
+	mov al,byte ptr pc_dx2+1 ! call bcdbin
+	cmp al,60 ! jae pc_skip
+
+	jmps pc_go
+pc_skip:	jmp pc_done			;(conditional jumps reach only 127 bytes)
+pc_go:
+	mov ax,0				;AX = days before the year
+	mov bx,1978
+pc_year:cmp bx,di ! jae pc_yeard
+	add ax,365
+	test bx,3 ! jnz pc_noleap		;2100 is outside the years we accept
+	inc ax
+pc_noleap:
+	inc bx
+	jmps pc_year
+pc_yeard:
+	mov bl,dl ! mov bh,0 ! dec bx ! shl bx,1
+	add ax,mdays[bx]			;days before the month
+	cmp dl,2 ! jbe pc_nofeb
+	test di,3 ! jnz pc_nofeb
+	inc ax					;after 29 February of a leap year
+pc_nofeb:
+	mov bl,dh ! mov bh,0 ! add ax,bx	;and the day
+	mov word ptr tod,ax
+	mov al,byte ptr pc_cx2+1 ! mov tod+2,al	;BCD, as MP/M keeps them
+	mov al,byte ptr pc_cx2 ! mov tod+3,al
+	mov al,byte ptr pc_dx2+1 ! mov tod+4,al
+pc_done:
+	pop es ! pop bp ! pop di ! pop si ! pop dx ! pop cx ! pop bx
+	ret
+
+bcdbin:		; AL = BCD byte -> AL = its value (AH = 0)
+	push bx ! push cx
+	mov ah,al
+	and al,0fh
+	mov ch,al				;units
+	mov cl,4 ! shr ah,cl			;tens
+	mov al,ah ! mov bl,10 ! mul bl		;AX = tens * 10
+	add al,ch ! mov ah,0
+	pop cx ! pop bx
+	ret
+
+mdays	dw 0,31,59,90,120,151,181,212,243,273,304,334
+pc_cx	dw 0
+pc_dx	dw 0
+pc_cx2	dw 0
+pc_dx2	dw 0
 
 ;*****************************************************
 ;*	ENTRY POINT CODE AREA
