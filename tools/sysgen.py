@@ -9,6 +9,10 @@ import configparser, os, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOP = 0xA000            # the first paragraph above the 640K of RAM
+# The PC1640's video memory holds 8 text pages. With more than 8 consoles, consoles 7 and up share page 7 and
+# keep their screens in RAM (one 4K page each, 100h paragraphs), at the top of memory: docs/research/consoles.md
+DIRECT_PAGES = 7
+PAGE_PARAS = 0x100
 RSPS = ["CLOCK", "MPMSTAT", "TMP"]      # the order GENSYS asks about them
 TERMINALS = ["H19", "VT100"]            # what a console can start as, in the order of the XIOS's termdef
 
@@ -32,8 +36,9 @@ def Q(*a, **kw):
 QUESTIONS = [
     Q("os_start", "Starting paragraph of Operating System", "1008", "num",
       fixed="the boot process loads the system there"),
-    Q("consoles", "Number Of System Consoles", "2", "num", 1, 8,
-      help="1-8; Alt-F1 to Alt-F8 show them. The XIOS is built for this number."),
+    Q("consoles", "Number Of System Consoles", "2", "num", 1, 16,
+      help="1-16; Alt-F1 to Alt-F10 show consoles 0-9, Alt-1 to Alt-6 show 10-15. The XIOS is built for this number. "
+           "More than 8 need memory: see the note under [memory]."),
     Q("printers", "Number Of System Printers", "1", "num", 1, 2,
       help="1 = the parallel port (printer 0); 2 = also COM1 (printer 1)"),
     Q("character_control_blocks", "Total Character Control Blocks", "5", "num", 1,
@@ -62,6 +67,12 @@ CAUTION = ("flags", "extra_process_descriptors", "queue_control_blocks", "queue_
            "extra_memory_descriptors")
 DEFAULT_PARTITIONS = ", ".join("%X:1000" % s for s in range(0x2000, 0xA000, 0x1000))
 PARTITIONS_HELP = "start:length in paragraphs (16 bytes), separated by commas; 1000 = 64K; all below A000"
+# shown in the settings file, under the partitions
+PARTITIONS_NOTE = ["With more than 8 consoles the XIOS keeps the screens of consoles 7 and up in RAM at the top of the",
+                   "640K (4K each: 9 consoles from 9F00, 16 consoles from 9700). MP/M gives programs only the memory in",
+                   "these partitions and knows nothing of that RAM, so the partitions must end below it, or programs",
+                   "and screens would overwrite each other. The build refuses settings that overlap. For 16 consoles:",
+                   "2000:1000, 3000:1000, 4000:1000, 5000:1000, 6000:1000, 7000:1000, 8000:1000, 9000:700"]
 
 
 def defaults():
@@ -123,6 +134,15 @@ def terminal(text):
     return t
 
 
+def screen_store(consoles):
+    """-> (first paragraph, paragraphs) of the RAM that holds the screens of consoles 7 and up, or None when
+    there are 8 consoles or fewer (each has a video page of its own)."""
+    if consoles <= 8:
+        return None
+    paras = (consoles - DIRECT_PAGES) * PAGE_PARAS
+    return TOP - paras, paras
+
+
 def partitions(text):
     """-> [(start, length)] from "2000:1000, 3000:1000". Raises SettingsError."""
     out = []
@@ -168,6 +188,14 @@ def validate(values, hd):
         parts = partitions(values["partitions"])
         if max(length for _, length in parts) < 0x1000:
             warnings.append("no memory partition is 64K (1000) or more: larger programs will not load")
+        store = screen_store(int(good["consoles"], 16)) if "consoles" in good else None
+        if store:
+            for start, length in parts:
+                if start + length > store[0]:
+                    errors.append("partition %X:%X reaches into the screen store (%X to %X) that %d consoles need; "
+                                  "end the partitions at %X or lower" % (start, length, store[0], TOP,
+                                                                         int(good["consoles"], 16), store[0]))
+                    break
     except SettingsError as e:
         errors.append(str(e))
     if errors:
@@ -229,7 +257,8 @@ def render(values, hd):
         if q.fixed:
             out.append("#   cannot be changed: %s" % q.fixed)
         out.append("%s = %s" % (q.key, values[q.key]))
-    out += ["", "[memory]", "# Memory partitions: " + PARTITIONS_HELP, "partitions = %s" % values["partitions"],
+    out += ["", "[memory]", "# Memory partitions: " + PARTITIONS_HELP] + ["# " + n for n in PARTITIONS_NOTE]
+    out += ["partitions = %s" % values["partitions"],
             "", "[resident]", "# Resident system processes to include (Y or N). TMP cannot be left out."]
     out += ["%s = %s" % (r, values[r]) for r in RSPS]
     out += ["", "[xios]", "# Settings of this project's XIOS (GENSYS does not ask them).",

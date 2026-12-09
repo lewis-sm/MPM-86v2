@@ -96,9 +96,15 @@ sc2:	cmp si,bx
 	jne sc3
 	inc si
 	jmp sc2
-sc3:	mov al,[si]
-	sub al,'0'
-	cmp al,8
+sc3:	mov al,[si]			;the console: 0-9, A-F (hexadecimal)
+	cmp al,'a'
+	jb sc3a
+	sub al,20h
+sc3a:	sub al,'0'
+	cmp al,10
+	jb sc3b
+	sub al,7
+sc3b:	cmp al,16
 	jae scdone
 	mov con,al
 scdone:
@@ -235,6 +241,35 @@ grab:				;copy the 25 text rows from video memory
 	shl ax,cl
 	add ax,0b800h
 	mov es,ax
+	cmp con,7			;with more than 8 consoles, consoles 7 and up share page 7 while
+	jb gb0				;shown and keep their screens in RAM otherwise. The XIOS leaves
+	mov ax,40h			;the shown console at 40:F0 and the RAM's segment at 40:F2.
+	mov es,ax
+	mov bx,0f0h
+	mov dx,es:2[bx]			;0: every console has a page of its own
+	or dx,dx
+	jnz gb_st
+	mov al,con			;(so its own page, as above)
+	mov ah,0
+	mov cl,8
+	shl ax,cl
+	add ax,0b800h
+	mov es,ax
+	jmp gb0
+gb_st:	mov al,es:[bx]
+	cmp al,con
+	jne gb_buf
+	mov ax,0b800h+700h		;it is the one shown: page 7
+	mov es,ax
+	jmp gb0
+gb_buf:	mov al,con
+	mov ah,0
+	sub ax,7
+	mov cl,8
+	shl ax,cl
+	add ax,dx
+	mov es,ax
+gb0:
 	mov di,offset outbuf
 	mov si,offset m_tick		;first line: 'TICK xxxx'
 gb1:	mov al,[si]

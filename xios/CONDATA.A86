@@ -119,4 +119,4 @@ h19id	db	1bh,'/K',0		;a VT52
 vtid	db	1bh,'[?1;0c',0		;a VT100 without options
 vtok	db	1bh,'[0n',0
 
-trecs	rb	8*t_size		;one record for each console (CONOUT.A86)
+trecs	rb	nconsoles*t_size		;one record for each console (CONOUT.A86)

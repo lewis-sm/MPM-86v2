@@ -575,6 +575,24 @@ def check_sysgen(img):
     return res
 
 
+def check_consoles16(img):
+    """-> list of (check, ok, detail). All 16 consoles each ran CONSOLE on a hidden screen; console 0 then dumped
+    every screen (zN, N in hexadecimal) after consoles 7 to 15 had each been shown in turn (the shared page and
+    the RAM buffers swap), and the screens of consoles 9 and 15 (sN) while they were shown."""
+    res = []
+    for k in range(16):
+        h = "%x" % k
+        for dump, what in (("z" + h, "after the switches"), ("s" + h, "while shown")):
+            if dump[0] == "s" and k not in (9, 15):
+                continue
+            t = screen(img, dump)
+            nums = re.findall(r"Console =\s+(\d+)", t or "")
+            res.append(("console %d %s" % (k, what), nums == [str(k)],
+                        "no %s dump" % dump if t is None else "numbers on the screen: %s" % (nums or "none")))
+    res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
+
+
 def check_consoles(img):
     """-> list of (check, ok, detail). Console 0 runs SCR S (15 s, console attached, writes SLEEP.TXT with the
     timer words at start and end); meanwhile console 1 types a file and dumps its screen (c1a); later both
@@ -612,6 +630,7 @@ def check_consoles(img):
 SUITES = {
     "concurrency": {"image": "mpm86-pc1640-test.img", "marker": "RESULT.TXT", "timeout": 200},
     "consoles": {"image": "mpm86-pc1640-consoles.img", "marker": "DONE.TXT", "timeout": 400},
+    "consoles16": {"image": "mpm86-pc1640-consoles16.img", "marker": "DONE.TXT", "timeout": 700},
     "hdboot": {"image": "mpm86-pchd-hdboot.img", "marker": "DONE.TXT", "timeout": 400},
     "hdfull": {"image": "mpm86-pchd-hdfull.img", "marker": "DONE.TXT", "timeout": 400},
     # two boots: hdp1 changes files; its MPM.SYS is then replaced by hdp2's and the disk is booted again
@@ -738,7 +757,7 @@ def main():
     if not img:
         print("FAIL: could not read the disk image")
         sys.exit(1)
-    checks = {"consoles": check_consoles, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
+    checks = {"consoles": check_consoles, "consoles16": check_consoles16, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
               "terminal": check_terminal, "sysgen": check_sysgen, "noprinter": check_noprinter, "wordstar": check_wordstar,
               "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase}
     captured = lambda n: (open(os.path.join(ROOT, "build", "test86", n), "rb").read()

@@ -16,7 +16,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
   - A 360 KB floppy-disk image (drive A: and B:).
   - A 20 MB hard-disk image (615 cylinders, 4 heads, 17 sectors), with a boot sector, a partition table entry and a CP/M-86 file system. On the hard-disk system A: and B: are the floppy drives and C: is the hard disk, where each console starts (`0C>`, `1C>`). The PC tries drive A: first when it starts, so put a data floppy there only after booting.
 - **Several things at once.** Background programs and the system clock run while you use the prompt. An automatic test starts three programs and checks from the timestamps that they really overlapped.
-- **Two consoles.** Each has its own screen page and prompt, with Alt-F1/Alt-F2 to switch. Console 1 can work while console 0 is busy.
+- **Two consoles, or up to sixteen.** Each console has its own screen and prompt; Alt-F1 and Alt-F2 switch between the two shipped ones (`0A>`, `1A>`), Alt-F1 to Alt-F10 and Alt-1 to Alt-6 reach up to 16. Console 1 can work while console 0 is busy. The number is a system setting ([how](docs/sysgen.md#more-than-8-consoles), [how it works](docs/research/consoles.md)); 2, 8 and 16 are tested.
 - **Writes persist.** Copying, deleting and renaming files on the hard disk survive a reboot, and the host checks the disk's directory and allocation afterwards.
 - **Terminals.** Each console acts as a Heath H19 (which includes VT52) or as a VT100/ANSI terminal, chosen with `term` or a system setting, so full-screen programs can be set up for it ([codes and keys](docs/terminal.md)).
 - **WordStar.** A user-supplied copy of WordStar 3.30 for CP/M-86 can be installed for this terminal; creating, editing and saving a new file works, also on both consoles at once ([notes](docs/research/wordstar.md)). WordStar is not part of this project.
@@ -28,7 +28,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 ## Limitations (please read)
 
 - **Emulator only so far.** Everything is tested in [86Box](https://86box.net/) configured as an Amstrad PC1640. It has not been run on real hardware, on other emulators or on other machines. Testing on other machines (Olivetti M24, 286, 386) and under MAME is planned, not done.
-- **Only two consoles.** More are not yet supported or tested.
+- **Consoles.** Two are generated unless you ask for more (the PC's serial ports are left free). More than 8 take memory for the screens of the extra consoles: the top of the 640K (36K for 16), so the last memory partitions are shorter. Up to 16 are supported and tested; more are not tried.
 - **Floppy size.** The boot floppy is 360 KB, as the PC1640's BIOS requires for drive A. Larger floppy formats are not supported on this target yet.
 - **No graphics or serial file transfer.** Text mode only, no colour graphics. The operating system drives the serial port only as an optional second printer, at a fixed 9600 baud.
 - **Dates.** `TOD` sets and shows dates from 1978 to 2077 (two digits: 78 to 99 are 19xx, 00 to 77 are 20xx), leap days in 2000 and 2024 included ([audit](docs/research/year-2000.md)). At start-up the system takes the date and time from the PC's clock; `TOD` changes MP/M's copy only, not the PC's.
@@ -37,7 +37,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
   - Under 86Box with a modern keyboard, after Num Lock has been toggled a separate cursor key can type a number-pad digit. A loadable keyboard driver is planned (ticket 25).
   - A program that starts another program a second time can fail (error 0x20): MP/M refuses because the console now belongs to the first program (from the source; not tested).
   - GENSYS and MPMLDR on the disk only explain that the PC build does their work ([details](docs/utilities.md)).
-  - The Alt-F1/Alt-F2 keys are recognised only when typed on the keyboard, not when sent by other means.
+  - The console keys (Alt-F1 and the others) are recognised only when typed on the keyboard, not when sent by other means.
   - The arrow keys, Home, End, Page Up, Page Down, Insert and Del send WordStar's commands, and only to programs that read the keyboard directly; at the command prompt they do nothing. The function keys do nothing.
 - **The build needs software this repository cannot give you.** Intel's PL/M-86 compiler, the Amstrad BIOS ROMs and some disk images are not redistributable. You download them yourself (see "Building").
 - **Licence position of the Digital Research parts is not fully settled** (see "Licences").

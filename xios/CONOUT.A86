@@ -182,8 +182,11 @@ conout:	    ; Function 2:  Console Output
 ;	input:	CL = character
 ;		DL = console device #
 ;	Writes straight into the console's own text page (video segment
-;	vidseg + 100h * console) and keeps its own cursor, so a hidden
-;	console keeps its screen.
+;	vidseg + 100h * console; with more than 8 consoles, consoles 7 and
+;	up use the shared page 7 while shown and a RAM buffer while hidden:
+;	pgseg says which) and keeps its own cursor, so a hidden console keeps
+;	its screen.  Dispatch is off during the call (nodisp), so no other
+;	process, and no switch of screens, comes in the middle.
 ;
 ;	Inside this file: SI = the console's record, ES = its page, AX = the
 ;	cursor cell (0..1999), DH = the character.  Routines keep SI and ES,
@@ -192,13 +195,15 @@ conout:	    ; Function 2:  Console Output
 
 	push ax ! push bx ! push cx ! push dx ! push si ! push di ! push es
 	pushf
+	mov al,nodisp ! push ax		;no switch of process (or of screen) inside:
+	mov nodisp,1			;the tick waits, see switchcons
 	mov dh,cl
 	mov bl,dl ! mov bh,0
 	cmp bx,nconsoles ! jb co_ok
 	mov bx,0			;(init may not know its console yet)
 co_ok:	call trecof
-	mov ax,bx ! mov cl,8 ! shl ax,cl ! add ax,vidseg ! mov es,ax
 	shl bx,1
+	mov ax,pgseg[bx] ! mov es,ax	;where its screen is now
 	mov ax,cur[bx]
 	call co_char
 	mov bl,t_con[si] ! mov bh,0 ! shl bx,1
@@ -206,7 +211,8 @@ co_ok:	call trecof
 	shr bx,1
 	cmp bl,active ! jne co_end
 	call hwcursor
-co_end:	popf
+co_end:	pop ax ! mov nodisp,al
+	popf
 	pop es ! pop di ! pop si ! pop dx ! pop cx ! pop bx ! pop ax
 	ret
 
@@ -355,10 +361,10 @@ rd2:	mov al,bh ! mov ah,160 ! mul ah
 
 clrpage:	; BX = console: blank its page and home its cursor
 	push ax ! push cx ! push di ! push es
-	mov ax,bx ! mov cl,8 ! shl ax,cl ! add ax,vidseg ! mov es,ax
+	shl bx,1 ! mov ax,pgseg[bx] ! mov es,ax
 	xor di,di ! mov cx,2000 ! mov ax,0720h
 	cld ! rep stosw
-	shl bx,1 ! mov cur[bx],0 ! shr bx,1
+	mov cur[bx],0 ! shr bx,1
 	pop es ! pop di ! pop cx ! pop ax
 	ret
 

@@ -34,9 +34,9 @@ For the floppy, leave off `--hd`; its file is `sysgen-floppy.ini`. Each image ha
 | Question | Shipped (hex) | Allowed |
 |---|---|---|
 | Starting paragraph of the operating system | 1008 | fixed: the boot process loads the system there |
-| System consoles | 2 | 1 to 8. The XIOS is built for the same number. Alt-F1 to Alt-F8 show them. 2 and 8 are tested. |
+| System consoles | 2 | 1 to 16. The XIOS is built for the same number. Alt-F1 to Alt-F10 show consoles 0 to 9, Alt-1 to Alt-6 show 10 to 15. 2, 8 and 16 are tested. **With more than 8 consoles the top of memory is a screen store** (see below). |
 | System printers | 1 | 1 or 2. Printer 0 is the parallel port; 2 adds COM1 as printer 1 ([printing](printing.md)). With 1, the system leaves COM1 alone. The XIOS is built for the same number. |
-| Total character control blocks | 5 | at least consoles + printers (8 consoles need 9) |
+| Total character control blocks | 5 | at least consoles + printers (8 consoles need 9, 16 need 11 hex = 17) |
 | Compatibility attributes | N | Y or N |
 | Ticks per second | 32 (50) | fixed: the XIOS sets the timer to 50 a second. GENSYS's own default, 3C, would make the clock wrong. |
 | System drive | boot | a drive of the system. The build puts the commands on the boot disk only (C: hard disk, A: floppy), so another drive gives a warning. |
@@ -58,10 +58,16 @@ The allowed ranges are what our checks accept. They do not prove that every comb
 
 **Memory partitions.** A program loads into one free partition, so the partitions set how many programs run at once and how large each can be. 1000 paragraphs are 64K. If the first partition starts inside the operating system, GENSYS shortens it and the build says so.
 
+## More than 8 consoles
+
+The PC1640's video memory holds 8 text pages, so up to 8 consoles each have a page of their own. With more, consoles 0 to 6 keep their pages and consoles 7 and up share page 7: the one that is shown is on the page, the others keep their screens in RAM and swap in when you switch to them (an estimated 5 ms). The RAM, 4K a console from 7 up (`(consoles - 7) * 100` paragraphs), is the **top of the 640K**: 9 consoles start it at 9F00, 16 at 9700. MP/M hands programs only the memory in the partitions you give it and knows nothing of this RAM, so every partition must end below it: a program loaded over a hidden screen would overwrite it, and the screen being written would corrupt the program. The build refuses a setting where one does not, and says where to end it. The settings file carries the same note. The default partitions run to A000, so with more than 8 consoles shorten or leave out the last ones, for example for 16 consoles `2000:1000, 3000:1000, ..., 8000:1000, 9000:700`. [How it works](research/consoles.md).
+
+Each console also costs the operating system about 850 bytes (its terminal record, a process and its stack): with 16 the system ends at paragraph 1E5D, with 2 at 1B7E. The system must stay within 64K (it cannot pass 2008), so 16 consoles leave 6K, room for about seven more. 16 is the most the User's Guide recommends and the most we allow; more were not tried.
+
 ## After a build
 
 `build/pchd/gensys.log` (floppy: `build/pc1640/`) is GENSYS's own report, including where the operating system ends. On the machine, `mpmstat` shows the consoles and memory partitions in use.
 
 ## Test images
 
-`--test` builds always use the shipped values, so your settings cannot break the tests. The `sysgen` suite builds with `tests/sysgen-test.ini` (8 consoles, four 128K partitions, no day file, no CLOCK) and checks them in 86Box: `python tools/test86.py --build --suite sysgen`.
+`--test` builds always use the shipped values, so your settings cannot break the tests. The `sysgen` suite builds with `tests/sysgen-test.ini` (8 consoles, four 128K partitions, no day file, no CLOCK) and checks them in 86Box: `python tools/test86.py --build --suite sysgen`. The `consoles16` suite uses `tests/consoles16-test.ini` (16 consoles, partitions to 9700): `python tools/test86.py --build --suite consoles16`.

@@ -46,8 +46,27 @@ def _keys(scans):
     return "".join("\x05" + c + "\x01" for c in scans)
 
 
+def _consoles16():
+    """All 16 consoles: each types `console` while it is hidden (consoles 7 and up are then in RAM), the screen
+    is shown on each of 7..15 in turn (they take the shared page and give it up), and console 0 dumps every
+    screen."""
+    hexd = "0123456789abcdef"
+    t = []
+    for k in range(16):
+        t += ["\x02" + hexd[k], "user 0\r", "scr c\r", "console\r", "\x01"]
+    for k in range(7, 16):
+        t += ["\x03" + hexd[k], "\x01"]
+        if k in (9, 15):                    # dumped while shown: the page 7 route
+            t += ["\x020", "scr d s%s %s\r" % (hexd[k], hexd[k]), "\x01", "\x02" + hexd[k]]
+    t += ["\x020", "\x030", "\x01"]
+    for k in range(16):
+        t += ["scr d z%s %s\r" % (hexd[k], hexd[k]), "\x01"]
+    return t + ["scr d done\r"]
+
+
 SUITES = {
     "concurrency": ["ctest a\r", "ctest b\r", "ctest c\r"],
+    "consoles16": _consoles16(),
     # one block per utility: clear the screen, run it, dump the screen to a file (scr d NAME)
     # hard-disk boot (build with --hd): DIR must list the system files; SCR writes the dump to the disk
     "hdboot": ["scr c\r", "dir\r", "scr d hd1\r", "scr d done\r"],
@@ -206,7 +225,7 @@ SUITES = {
 
 
 # suites that are built with system settings of their own
-SUITE_SETTINGS = {"sysgen": "tests/sysgen-test.ini", "serial": "tests/two-printers-test.ini",
+SUITE_SETTINGS = {"sysgen": "tests/sysgen-test.ini", "consoles16": "tests/consoles16-test.ini", "serial": "tests/two-printers-test.ini",
                   "noprinter": "tests/two-printers-test.ini"}
 
 
@@ -386,9 +405,11 @@ def main():
         assert len(items) < 600, "persistence suite text too long"
         auto += "\tdb\t0\r\n" * (600 - len(items))
     open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
+    store = sysgen.screen_store(nconsoles)      # RAM for the screens of consoles 7 and up (more than 8 consoles)
     open(os.path.join(work, "sysgen.lib"), "w", newline="").write(
         "nconsoles\tequ\t%d\r\nnlists\t\tequ\t%d\r\ntermdef\t\tequ\t%d\r\n"
-        % (nconsoles, int(settings["printers"], 16), sysgen.TERMINALS.index(sysgen.terminal(settings["terminal"]))))
+        % (nconsoles, int(settings["printers"], 16), sysgen.TERMINALS.index(sysgen.terminal(settings["terminal"])))
+        + ("bufseg\t\tequ\t0%Xh\r\n" % store[0] if store else ""))
     open(os.path.join(work, "curs.lib"), "w", newline="").write("cur\t\tdw\t%s\r\n" % ",".join(["0"] * nconsoles))
     defn = "PCHD" if hd else "PC360"
     lddefn = "PCHDLD" if hd else defn       # the loader knows only the drive it boots from, as its A:

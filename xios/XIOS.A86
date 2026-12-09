@@ -62,11 +62,17 @@ include system.lib
 cr		equ	0dh
 lf		equ	0ah
 
-include sysgen.lib		;nconsoles equ 1..8, nlists equ 1..2, termdef equ 0 (H19) or
-				;1 (VT100), from the system settings;
-				;video pages 0..7, switch keys Alt-F1..Alt-F8
+include sysgen.lib		;nconsoles equ 1..16, nlists equ 1..2, termdef equ 0 (H19) or
+				;1 (VT100), and with more than 8 consoles bufseg (the
+				;screen store), from the system settings;
+				;switch keys Alt-F1..Alt-F10 and Alt-1..Alt-6
 
 vidseg		equ	0b800h		;text page 0; page n is at vidseg + n*100h
+swpage		equ	7		;more than 8 consoles: consoles 7 and up share this
+				;page, each keeping its screen in RAM (bufseg + 100h*(n-7))
+swseg		equ	vidseg+swpage*100h
+ica		equ	0f0h		;in the BIOS data area (40h): byte = the console shown,
+				;word at ica+2 = bufseg (0 if none): for the test helper SCR
 crtc		equ	03d4h		;6845/EGA CRT controller index port
 lptdata		equ	0378h		;list device 0: the parallel port (data;
 lptstat		equ	0379h		;status and
@@ -174,7 +180,8 @@ bios_ss		dw	0	;caller stack during a BIOS call
 bios_sp		dw	0
 old8		rw	2	;BIOS INT 8 vector (offset,segment)
 old9		rw	2	;BIOS INT 9 (keyboard) vector
-nodisp		db	0	;nonzero: tick must not dispatch
+nodisp		db	0	;nonzero: tick must not dispatch (BIOS calls, and console output)
+swpend		db	0ffh	;console the screen is to switch to at the next tick (0ffh = none)
 bios_div	db	bios_ratio
 
 ;=======
@@ -216,10 +223,14 @@ chain_done:
 do_tick_flag:
 		; check to set tick flag
 
-	cmp clockon,true ! jne tick_done
+	cmp clockon,true ! jne tick_sw
 	    mov dx,tick_flag
 	    mov cl,f_flagset ! call supif
 
+tick_sw:	; a switch of the screen asked for by a key
+	cmp swpend,0ffh ! je tick_done
+	cmp nodisp,0 ! jne tick_done	;wait: console output or a BIOS call is under way
+	call doswitch
 tick_done:	;restore context
 	pop es ! pop di ! pop si ! pop bp
 	pop dx ! pop cx ! pop bx ! pop ax
@@ -468,12 +479,24 @@ endif
 
 	call bios10cls
 	mov bx,0
+init_seg:	mov ax,bx ! mov cl,8 ! shl ax,cl
+if nconsoles gt 8
+	cmp bx,swpage ! jb is_dir
+	    add ax,bufseg-swpage*100h ! jmps is_set
+is_dir:
+endif
+	add ax,vidseg
+is_set:	push bx ! shl bx,1 ! mov pgseg[bx],ax ! pop bx
+	inc bx
+	cmp bx,nconsoles ! jb init_seg
+	mov bx,0
 init_pg:	call clrpage
 	call tinit
 	inc bx
 	cmp bx,nconsoles
 	jb init_pg
 	call hwcursor
+	call icaset
 	mov bx,offset signon
 	call pmsg
 
@@ -683,12 +706,12 @@ ar_pause:
 	mov autowait,ax
 	jmps ar_none
 ar_tgt:	mov al,1[bx]
-	sub al,'0'
+	call hexval
 	mov autotgt,al
 	add autoptr,2
 	jmps ar_loop
 ar_sw:	mov al,1[bx]
-	sub al,'0'
+	call hexval
 	add autoptr,2
 	call switchcons
 	jmps ar_loop
@@ -701,6 +724,12 @@ ar_key:	call putkey
 ar_none:
 	mov al,0
 ar_ret:	ret
+
+hexval:		; AL = '0'..'9', 'a'..'f' -> its value
+	sub al,'0'
+	cmp al,10 ! jb hv_ret
+	sub al,'a'-'0'-10
+hv_ret:	ret
 
 putkey:		; BX -> 05h n: the key goes into the BIOS keyboard buffer
 	push es ! push di		;put extended key n in the BIOS buffer
@@ -769,6 +798,11 @@ hwcursor:	; show console 'active': display start = its page, cursor at its curso
 	push ax ! push bx ! push cx ! push dx
 	mov bl,active ! mov bh,0
 	mov ax,bx
+if nconsoles gt 8
+	cmp ax,swpage ! jbe hw_pg
+	    mov ax,swpage		;consoles 7 and up are shown from the shared page
+hw_pg:
+endif
 	mov cl,11 ! shl ax,cl		;AX = page start (cells)
 	shl bx,1
 	mov cx,ax			;CX = start address
@@ -788,15 +822,66 @@ hw_shown:
 	popf
 	ret
 
-switchcons:	; AL = console to show (ignored if there is no such console)
+switchcons:	; AL = console to show (ignored if there is no such console).  Done at the next
+		; tick, when no console output is half way (it swaps screens)
 	cmp al,nconsoles ! jae sw_ret
-	mov active,al
-	call hwcursor
+	mov swpend,al
 sw_ret:	ret
 
+doswitch:	; called by the tick, dispatch off: show console swpend
+	mov al,swpend ! mov swpend,0ffh
+	cmp al,nconsoles ! jae dw_ret
+	cmp al,active ! je dw_ret
+if nconsoles gt 8
+	mov bl,active
+	cmp bl,swpage ! jb dw_new
+	    call dw_save		;the console leaving the shared page keeps its screen in RAM
+dw_new:	cmp al,swpage ! jb dw_set
+	    mov bl,al ! call dw_load	;the one arriving gets its screen back
+dw_set:
+endif
+	mov active,al
+	call hwcursor
+	call icaset
+dw_ret:	ret
+
+if nconsoles gt 8
+dw_save:	; BL = console leaving the shared page: copy the page to its buffer
+	push ax ! push bx ! push cx ! push si ! push di ! push ds ! push es
+	mov bh,0
+	mov ax,bx ! sub ax,swpage ! mov cl,8 ! shl ax,cl ! add ax,bufseg
+	shl bx,1 ! mov pgseg[bx],ax	;its screen is now in the buffer
+	mov es,ax ! xor di,di
+	mov ax,swseg ! mov ds,ax ! xor si,si
+	jmps dw_copy
+dw_load:	; BL = console arriving: copy its buffer to the shared page
+	push ax ! push bx ! push cx ! push si ! push di ! push ds ! push es
+	mov bh,0
+	mov ax,bx ! sub ax,swpage ! mov cl,8 ! shl ax,cl ! add ax,bufseg
+	shl bx,1 ! mov pgseg[bx],swseg	;its screen is now on the page
+	mov ds,ax ! xor si,si
+	mov ax,swseg ! mov es,ax ! xor di,di
+dw_copy:mov cx,2048 ! cld ! rep movsw	;one page, 4K
+	pop es ! pop ds ! pop di ! pop si ! pop cx ! pop bx ! pop ax
+	ret
+endif
+
+icaset:		; tell the test helper SCR which console is shown, and where the screen store is
+	push ax ! push bx ! push es
+	mov ax,40h ! mov es,ax ! mov bx,ica
+	mov al,active ! mov es:[bx],al
+	mov ax,0
+if nconsoles gt 8
+	mov ax,bufseg
+endif
+	mov es:2[bx],ax
+	pop es ! pop bx ! pop ax
+	ret
+
 kbdint:		; keyboard interrupt (INT 09h): the BIOS handler first; then, if the key
-		; it just stored is Alt-F1..Alt-F8 (BIOS code AL = 0, AH = 68h..6Fh), take it
-		; back out of the buffer and show that console
+		; it just stored is Alt-F1..Alt-F10 (BIOS code AL = 0, AH = 68h..71h: consoles
+		; 0..9) or Alt-1..Alt-6 (AH = 78h..7Dh: consoles 10..15), take it back out of
+		; the buffer and show that console
 	pushf
 	callf cs:dword ptr old9
 	push ax ! push bx ! push di ! push ds ! push es
@@ -811,8 +896,12 @@ kbdint:		; keyboard interrupt (INT 09h): the BIOS handler first; then, if the ke
 	mov bx,kbend-2
 ks_k:	mov ax,es:[bx]
 	cmp al,0 ! jne ks_ret
-	sub ah,68h ! jb ks_ret
-	cmp ah,nconsoles ! jae ks_ret
+	cmp ah,78h ! jb ks_f
+	    cmp ah,7dh ! ja ks_ret
+	    sub ah,78h-10 ! jmps ks_n	;Alt-1..Alt-6: consoles 10..15
+ks_f:	sub ah,68h ! jb ks_ret
+	cmp ah,10 ! jae ks_ret		;Alt-F1..Alt-F10: consoles 0..9
+ks_n:	cmp ah,nconsoles ! jae ks_ret
 	mov es:2[di],bx			;drop the key (tail back by one)
 	mov al,ah
 	call switchcons
@@ -1282,6 +1371,7 @@ secarea	rs 1024
 ;*	SUP/RTM DATA AREA
 ;*****************************************************
 active		db	0		;console shown on the screen (and reading the keyboard)
+pgseg		rw	nconsoles	;segment where each console's screen is now (a video page, or its buffer)
 include curs.lib		;cur: a zero word, the cursor cell, for each console
 include condata.a86		;the terminal's tables and per-console records
 stoppoll	dw	false	;disallows poll_device
