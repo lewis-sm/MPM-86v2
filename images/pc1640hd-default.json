@@ -6,6 +6,8 @@
      "source": {"type": "build", "what": "system"}},
     {"user": 0, "name": "BASIC apps",
      "source": {"type": "folder", "path": "build/apps/user00-basic"}},
+    {"user": 0, "name": "misc utilities",
+     "source": {"type": "folder", "path": "build/apps/user00-utility"}},
     {"user": 1, "name": "WordStar 3.3",
      "source": {"type": "folder", "path": "build/apps/wordstar"}},
     {"user": 2, "name": "dBASE II",
@@ -24,6 +26,5 @@
      "source": {"type": "folder", "path": "build/apps/rasm86"}},
     {"user": 12, "name": "CIS COBOL Level II (from a Victor 9000 disk: tools/victor_extract.py)",
      "source": {"type": "folder", "path": "build/apps/l2cobol"}}
-
   ]
 }

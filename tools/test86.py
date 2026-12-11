@@ -18,7 +18,7 @@ timeout), stops 86Box, and judges the files.
 
 Usage: test86.py [--suite concurrency|utils] [--image PATH] [--timeout S] [--keep-open]
 """
-import argparse, datetime, glob, os, re, shutil, subprocess, sys, time
+import argparse, threading, datetime, glob, os, re, shutil, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cpmdisk
@@ -91,7 +91,7 @@ hdd_01_fn = {image}
 """
 
 
-def write_config(vmdir, image, hd, floppy_b=None, printer=True):
+def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
     """Write VMDIR/86box.cfg: a PC1640 that boots IMAGE from drive A:, or (HD) from the hard disk with drive A:
     empty. FLOPPY_B puts that image in a second 360K drive. What reaches the parallel port (printer 0) is
     written to VMDIR/parallel.txt, what reaches COM1 to VMDIR/serial.txt; without PRINTER the parallel port
@@ -105,6 +105,12 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True):
             + (HD_CONFIG.format(image=image) if hd else ""))
     if not printer:
         text = text.replace("serial1_device = file\n", "serial1_device = none\n")
+    if pipe:                                    # COM1 or COM2 (PIPE) is a Windows named pipe that 86Box serves
+        if pipe == 1:
+            text = text.replace("serial1_device = file\n", "serial1_device = pipe\n")
+        else:
+            text = text.replace("serial1_enabled = 1\n", "serial1_enabled = 1\nserial2_enabled = 1\nserial2_device = pipe\n")
+        text += "\n[Named Pipe (COM) #%d]\npath = mpm86-com%d\nmode = 1\n" % (pipe, pipe)
     if floppy_b:
         floppy_b = os.path.abspath(floppy_b).replace("\\", "/")
         text = text.replace("fdd_02_type = none\n", "fdd_02_type = 525_2dd\nfdd_02_fn = %s\n" % floppy_b)
@@ -640,6 +646,11 @@ SUITES = {
     "sysgen": {"image": "mpm86-pc1640-sysgen.img", "marker": "DONE.TXT", "timeout": 400},
     "parallel": {"image": "mpm86-pc1640-parallel.img", "marker": "DONE.TXT", "timeout": 500},
     "terminal": {"image": "mpm86-pc1640-terminal.img", "marker": "DONE.TXT", "timeout": 300},
+    # needs the user's Kermit sources (docs/kermit.md); a host Kermit (tests/kermit_host.py) is on COM1
+    "kermit": {"image": "mpm86-pc1640-kermit.img", "marker": "DONE.TXT", "timeout": 600, "add": "build/kermit-add",
+               "prepare": ["tools/build_kermit.py", "--out", "build/kermit-add/KERMITPC.CMD"], "pipe": 1},
+    "kermit2": {"image": "mpm86-pc1640-kermit2.img", "marker": "DONE.TXT", "timeout": 600, "add": "build/kermit-add",
+                "prepare": ["tools/build_kermit.py", "--out", "build/kermit-add/KERMITPC.CMD"], "pipe": 2},
     # needs the user's WordStar: python tools/install_wordstar.py
     "wordstar": {"image": "mpm86-pchd-wordstar.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
     "wsshare": {"image": "mpm86-pchd-wsshare.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
@@ -647,6 +658,42 @@ SUITES = {
     "dbase": {"image": "mpm86-pchd-dbase.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/dbase"},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
 }
+
+
+def check_kermit(img, peer, timed=False):
+    """-> list of (check, ok, detail): Kermit received the host's file and sent it back. Plain: it could not be
+    aborted, and CONNECT passes text. TIMED (suite kermit2): on COM2, and it spoke up by itself when the host
+    went silent."""
+    from kermit_host import HOLD, test_data
+    data, got = test_data(), peer.get("received", b"")
+    on_disk = read_file(img, "UP.BIN") or b""
+    log = peer.get("log", [])
+    detail = "%s; %d retries; %s" % (peer.get("error", "no error"), len(log), "; ".join(log[-4:]))
+    print("  host: %d packets had to be repeated" % len(log))
+    results = [("the host sent UP.BIN and every packet was acknowledged", peer.get("sent", False), detail),
+               ("UP.BIN on the disk is what was sent", on_disk[:len(data)] == data,
+                "%d bytes, first difference at %s" % (len(on_disk), next((i for i, (x, y) in
+                 enumerate(zip(on_disk, data)) if x != y), "the end"))),
+               ("Kermit sent UP.BIN back unchanged", got[:len(data)] == data and len(got) < len(data) + 128,
+                "%d bytes; %s" % (len(got), detail))]
+    if timed:
+        shown = (screen(img, "sh") or "").upper()
+        results.append(("SHOW names COM2 and 1200 baud", "COM2" in shown and "1200" in shown, shown.strip()[-300:]))
+        for key, kind, seq, what in (("nak", "N", HOLD + 1, "receiving: the PC asked again"),
+                                     ("resend", "D", HOLD, "sending: the PC sent the packet again")):
+            secs, k, n = peer.get(key, (0, None, None))
+            print("  %s after %.1f s of silence" % (what, secs))
+            results.append((what + " by itself, in 3 to 10 s (the host asked for 5)",
+                            k == kind and n == seq and 3 <= secs <= 10, "%s %s after %.1f s" % (k, n, secs)))
+        return results
+    connected = screen(img, "ct") or ""
+    aborted = screen(img, "ab") or ""
+    return results + [
+        ("ABORT from console 1 left Kermit running", "ABORT" in aborted.upper() and peer.get("sent", False),
+         aborted.strip()[-200:]),
+        ("CONNECT: what was typed reached the host", b"to-host\r" in peer.get("typed", b""),
+         repr(peer.get("typed", b"")[-80:])),
+        ("CONNECT: what the host wrote is on the screen", "FROM-HOST" in connected, connected.strip()[-200:])]
 
 
 def main():
@@ -661,6 +708,10 @@ def main():
     suite = SUITES[a.suite]
     if a.build:
         tests = {"hdpersist": ["hdp1", "hdp2"], "concurrency": [""]}.get(a.suite, [a.suite])
+        if suite.get("prepare"):
+            os.makedirs(os.path.join(ROOT, suite["add"]), exist_ok=True)
+            if subprocess.run([sys.executable] + suite["prepare"], cwd=ROOT).returncode:
+                sys.exit("build failed")
         for t in tests:
             cmd = [sys.executable, os.path.join(ROOT, "tools", "build_pc1640.py")] + (["--hd"] if a.hd else []) + ["--test"] + ([t] if t else [])
             for folder in suite.get("add", "").split():
@@ -676,6 +727,8 @@ def main():
     image = a.image or os.path.join(bdir, suite["image"].replace("pc1640", "pchd") if a.hd else suite["image"])
     timeout = a.timeout or suite["timeout"]
     concurrency = a.suite == "concurrency"
+
+    peer = {}
 
     def run_vm(image, marker):
         """Boot a throwaway copy of IMAGE until the file MARKER shows on it. -> (disk bytes, finished, seconds)"""
@@ -697,13 +750,21 @@ def main():
             hd = cpmdisk.load(img_path)
             hd.put("BIG.DAT", BIG)
             cpmdisk.save(img_path, hd.img)
-        write_config(work, img_path, a.hd, floppy_b, suite.get("printer", True))
+        write_config(work, img_path, a.hd, floppy_b, suite.get("printer", True), suite.get("pipe", False))
 
         proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms"),
                                  "--noconfirm"])      # lets taskkill close it
         t0 = time.time()
         img = b""
         finished = False
+        stop = threading.Event()
+        if suite.get("pipe"):
+            sys.path.insert(0, os.path.join(ROOT, "tests"))
+            import kermit_host
+            peer.clear()
+            talk = threading.Thread(target=kermit_host.run,
+                                    args=(stop, peer, suite["pipe"], a.suite == "kermit2"), daemon=True)
+            talk.start()
         try:
             while time.time() - t0 < timeout:
                 time.sleep(5)
@@ -717,6 +778,9 @@ def main():
                     img = open(img_path, "rb").read()
                     break
         finally:
+            stop.set()
+            if suite.get("pipe"):
+                talk.join(10)
             if not a.keep_open:
                 if os.name == "nt":
                     subprocess.run(["taskkill", "/PID", str(proc.pid)], capture_output=True)
@@ -764,6 +828,8 @@ def main():
                           if os.path.exists(os.path.join(ROOT, "build", "test86", n)) else b"")
     if a.suite == "parallel":
         results = check_parallel(img, captured("parallel.txt"), captured("serial.txt"))
+    elif a.suite in ("kermit", "kermit2"):
+        results = check_kermit(img, peer, a.suite == "kermit2")
     elif a.suite == "serial":
         results = check_serial(img, captured("serial.txt"), captured("parallel.txt"))
     else:

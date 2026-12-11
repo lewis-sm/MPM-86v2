@@ -1,0 +1,468 @@
+; * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+; C86XPC.A86: the machine module of CP/M-86 Kermit-86 2.9 for an IBM PC
+; compatible (Amstrad PC1640) running MP/M-86.  Serial port COM1 or COM2
+; (8250 UART), receive interrupt into a ring buffer, H19 screen codes.
+;
+; Part of the MP/M-86 2.0 rebuild; MIT licence, see LICENSE.  It is written
+; to the interface Kermit-86's README.TXT gives for its machine module; the
+; other six modules are Columbia University's and are not part of this
+; repository.  tools/build_kermit.py includes this file as C86XXX.A86.
+;
+; MP/M-86 notes:
+;  - A system call (INT 224) does not preserve SI, DI or BP.  All calls,
+;    the portable modules' too (the build rewrites them), go through DOSYS.
+;  - While the interrupt is in use the process is marked KEEP, so that
+;    control-C or ABORT cannot free its memory under the interrupt vector.
+; * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+
+		CSEG $
+
+; Kermit counts its time-out in loop passes, 10*(7470/clckrt) to the second;
+; clckrt was meant as the clock rate in MHz * 10.  A pass here holds a system
+; call, so the figure is set by measurement (--suite kermit2), not the 8 MHz.
+clckrt		equ	24
+
+pc_com1		equ	03f8h		;port bases
+pc_com2		equ	02f8h
+pc_vec1		equ	0030h		;vector of IRQ4 (COM1) in segment 0
+pc_vec2		equ	002ch		;vector of IRQ3 (COM2)
+pc_bit1		equ	10h		;their bits in the 8259's mask
+pc_bit2		equ	08h
+pic_cmd		equ	20h
+pic_mask	equ	21h
+
+u_ier		equ	1		;8250 registers, from the base
+u_iir		equ	2
+u_lcr		equ	3
+u_mcr		equ	4
+u_lsr		equ	5
+u_msr		equ	6
+
+pd_flag		equ	6		;process descriptor: flag word
+pd_keep		equ	0002h		;do not terminate
+
+f_delay		equ	141		;MP/M: delay DX ticks
+f_pdaddr	equ	156		;MP/M: ES:BX = our process descriptor
+
+pc_size		equ	1024		;ring buffer, a power of two
+pc_high		equ	768		;send XOFF at this fill
+pc_low		equ	256		;and XON again at this one
+
+;----------------------------------------------------------------------------
+; A system call that keeps SI, DI and BP.
+
+dosys:		push si ! push di ! push bp
+		int bdos
+		pop bp ! pop di ! pop si
+		ret
+
+;----------------------------------------------------------------------------
+; Port routines.
+
+; inchr - AL = the next character received (there is one: instat said so).
+
+inchr:		push bx
+		cli
+		mov bx,pc_tail
+		mov al,pc_ring[bx]
+		inc bx ! and bx,pc_size-1
+		mov pc_tail,bx
+		dec pc_count
+		sti
+		cmp parflg,parnon ! je inchr1
+		and al,7fh			;strip the parity bit
+inchr1:		cmp pc_xofsnt,0 ! je inchr2
+		cmp pc_count,pc_low ! ja inchr2
+		mov pc_xofsnt,0
+		push ax ! mov al,xon ! call pc_send ! pop ax
+inchr2:		pop bx
+		ret
+
+; instat - return to the skip location if a character is waiting.
+
+instat:		cmp pc_count,0 ! jne instat1
+		ret
+instat1:	jmp rskp
+
+; pc_send - send AL as it is, giving up if the transmitter never empties.
+
+pc_send:	push dx ! push cx ! push ax
+		mov dx,pc_base ! add dx,u_lsr
+		mov cx,0ffffh
+pc_send1:	in al,dx
+		test al,20h ! jnz pc_send2	;holding register empty
+		loop pc_send1
+pc_send2:	pop ax
+		mov dx,pc_base
+		out dx,al
+		pop cx ! pop dx
+		ret
+
+; prtout - send AL with the chosen parity, waiting a while if held by XOFF.
+
+prtout:		push ax ! push cx
+		call dopar
+		mov cx,0ffffh
+prtout1:	cmp pc_xofrcv,0 ! je prtout2
+		loop prtout1
+		mov pc_xofrcv,0			;waited long enough
+prtout2:	call pc_send
+		pop cx ! pop ax
+		ret
+
+; cfibf - throw away what has been received.
+
+cfibf:		cli
+		mov pc_head,0
+		mov pc_tail,0
+		mov pc_count,0
+		sti
+		ret
+
+; prtbrk - hold the line in the break state for about 280 ms.
+
+prtbrk:		mov dx,pc_base ! add dx,u_lcr
+		in al,dx
+		or al,40h ! out dx,al
+		mov dx,14 ! mov cl,f_delay
+		call dosys
+		mov dx,pc_base ! add dx,u_lcr
+		in al,dx
+		and al,0bfh ! out dx,al
+		ret
+
+;----------------------------------------------------------------------------
+; The receive interrupt.  It makes no system calls.
+
+pc_ax		dw	0		;in the code segment: reached by CS:
+pc_sp		dw	0
+pc_ss		dw	0
+pc_ds		dw	0
+
+pc_isr:		mov cs:pc_ax,ax
+		mov cs:pc_sp,sp
+		mov ax,ss ! mov cs:pc_ss,ax
+		mov ax,cs:pc_ds
+		mov ss,ax
+		mov sp,offset pc_stktop
+		push ds ! push bx ! push cx ! push dx
+		mov ds,ax
+pc_isr1:	mov dx,pc_base ! add dx,u_lsr
+		in al,dx
+		test al,1 ! jz pc_isr9		;nothing more
+		mov dx,pc_base
+		in al,dx
+		cmp floctl,floxon ! jne pc_isr3
+		mov bl,al ! and bl,7fh
+		cmp bl,xoff ! jne pc_isr2
+		mov pc_xofrcv,1
+		jmps pc_isr1
+pc_isr2:	cmp bl,xon ! jne pc_isr3
+		mov pc_xofrcv,0
+		jmps pc_isr1
+pc_isr3:	cmp pc_count,pc_size ! jae pc_isr1	;full: dropped
+		mov bx,pc_head
+		mov pc_ring[bx],al
+		inc bx ! and bx,pc_size-1
+		mov pc_head,bx
+		inc pc_count
+		cmp floctl,floxon ! jne pc_isr1
+		cmp pc_xofsnt,0 ! jne pc_isr1
+		cmp pc_count,pc_high ! jb pc_isr1
+		mov pc_xofsnt,1
+		mov al,xoff ! call pc_send
+		jmps pc_isr1
+pc_isr9:	mov al,20h ! out pic_cmd,al	;end of interrupt
+		pop dx ! pop cx ! pop bx ! pop ds
+		mov ax,cs:pc_ss
+		mov ss,ax
+		mov sp,cs:pc_sp
+		mov ax,cs:pc_ax
+		iret
+
+;----------------------------------------------------------------------------
+; pc_line - set the speed (pc_baud) and 8 data bits, no parity, 1 stop bit.
+
+pc_line:	mov dx,pc_base ! add dx,u_lcr
+		mov al,80h ! out dx,al		;divisor latch
+		mov bl,pc_baud ! mov bh,0 ! add bx,bx
+		mov ax,pc_div[bx]
+		mov dx,pc_base ! out dx,al
+		inc dx ! mov al,ah ! out dx,al
+		mov dx,pc_base ! add dx,u_lcr
+		mov al,03h ! out dx,al
+		ret
+
+; serini - take over the port.  What it was set to is put back by pc_remove.
+
+serini:		cmp pc_inst,0 ! je serin1
+		ret
+serin1:		mov ax,ds ! mov cs:pc_ds,ax
+
+		mov cl,f_pdaddr			;mark ourselves KEEP
+		call dosys
+		mov pc_pdseg,es
+		mov pc_pd,bx
+		mov ax,es:pd_flag[bx]
+		mov pc_oldflag,ax
+		or ax,pd_keep
+		mov es:pd_flag[bx],ax
+
+		mov pc_base,pc_com1
+		mov pc_vec,pc_vec1
+		mov pc_bit,pc_bit1
+		cmp portno,0 ! je serin2
+		mov pc_base,pc_com2
+		mov pc_vec,pc_vec2
+		mov pc_bit,pc_bit2
+serin2:		call cfibf
+		mov pc_xofsnt,0
+		mov pc_xofrcv,0
+		cli
+		mov dx,pc_base ! add dx,u_lcr	;remember the line settings
+		in al,dx ! mov pc_oldlcr,al
+		or al,80h ! out dx,al
+		mov dx,pc_base
+		in al,dx ! mov pc_olddll,al
+		inc dx
+		in al,dx ! mov pc_olddlm,al
+		mov dx,pc_base ! add dx,u_lcr
+		mov al,pc_oldlcr ! and al,7fh ! out dx,al
+		mov dx,pc_base ! add dx,u_ier
+		in al,dx ! mov pc_oldier,al
+		mov dx,pc_base ! add dx,u_mcr
+		in al,dx ! mov pc_oldmcr,al
+
+		push es				;the vector
+		xor ax,ax ! mov es,ax
+		mov bx,pc_vec
+		mov ax,es:[bx] ! mov pc_oldoff,ax
+		mov ax,es:2[bx] ! mov pc_oldseg,ax
+		mov ax,offset pc_isr ! mov es:[bx],ax
+		mov ax,cs ! mov es:2[bx],ax
+		pop es
+
+		call pc_line
+		mov dx,pc_base ! add dx,u_mcr
+		mov al,0bh ! out dx,al		;DTR, RTS, OUT2 (gates IRQ)
+		mov dx,pc_base ! add dx,u_ier
+		mov al,01h ! out dx,al		;interrupt on receive
+		mov dx,pc_base ! add dx,u_lsr
+		in al,dx			;clear what is pending
+		mov dx,pc_base
+		in al,dx
+		mov dx,pc_base ! add dx,u_iir
+		in al,dx
+		mov dx,pc_base ! add dx,u_msr
+		in al,dx
+		in al,pic_mask
+		mov pc_oldmask,al
+		mov ah,pc_bit ! not ah
+		and al,ah
+		out pic_mask,al
+		mov pc_inst,1
+		sti
+		ret
+
+; pc_remove - give the port and the vector back.
+
+pc_remove:	cmp pc_inst,0 ! jne pc_rem1
+		ret
+pc_rem1:	cli
+		mov dx,pc_base ! add dx,u_ier
+		mov al,pc_oldier ! out dx,al
+		mov al,pc_oldmask ! and al,pc_bit	;our mask bit as it was
+		mov ah,al
+		in al,pic_mask
+		mov bl,pc_bit ! not bl
+		and al,bl ! or al,ah
+		out pic_mask,al
+		mov dx,pc_base ! add dx,u_mcr
+		mov al,pc_oldmcr ! out dx,al
+		mov dx,pc_base ! add dx,u_lcr
+		mov al,80h ! out dx,al
+		mov dx,pc_base
+		mov al,pc_olddll ! out dx,al
+		inc dx
+		mov al,pc_olddlm ! out dx,al
+		mov dx,pc_base ! add dx,u_lcr
+		mov al,pc_oldlcr ! out dx,al
+		push es
+		xor ax,ax ! mov es,ax
+		mov bx,pc_vec
+		mov ax,pc_oldoff ! mov es:[bx],ax
+		mov ax,pc_oldseg ! mov es:2[bx],ax
+		pop es
+		mov pc_inst,0
+		sti
+		test pc_oldflag,pd_keep ! jnz pc_rem2
+		push es
+		mov es,pc_pdseg
+		mov bx,pc_pd
+		mov ax,es:pd_flag[bx]
+		and ax,not pd_keep
+		mov es:pd_flag[bx],ax
+		pop es
+pc_rem2:	ret
+
+serfin:		call clrscr
+		call pc_remove
+		ret
+
+;----------------------------------------------------------------------------
+; SET BAUD and SET PORT, and their lines of SHOW.
+
+bdset:		mov dx,offset bdtab
+		mov bx,offset bdhlp
+		mov ah,cmkey
+		call comnd
+		 jmp r
+		mov temp1,bx
+		mov ah,cmcfm
+		call comnd
+		 jmp r
+		mov bx,temp1
+		mov pc_baud,bl
+		cli
+		call pc_line
+		sti
+		jmp rskp
+
+prtset:		mov dx,offset prttab
+		mov bx,offset prthlp
+		mov ah,cmkey
+		call comnd
+		 jmp r
+		mov temp1,bx
+		mov ah,cmcfm
+		call comnd
+		 jmp r
+		call pc_remove
+		mov bx,temp1
+		mov portno,bl
+		call serini
+		jmp rskp
+
+shobd:		mov dx,offset bdst
+		call tcrmsg
+		mov al,pc_baud
+		mov bx,offset bdtab
+		call tabprt
+		ret
+
+shoprt:		mov dx,offset prtst
+		call tcrmsg
+		mov al,portno
+		mov bx,offset prttab
+		call tabprt
+		ret
+
+;----------------------------------------------------------------------------
+; Screen control: H19 / VT52 codes (the MP/M console's default terminal).
+
+poscur:		mov si,dx
+		mov dx,offset anspos
+		mov cl,prstr
+		call dosys
+		mov dl,[si]
+		add dl,01fh			;row
+		mov cl,dconio
+		call dosys
+		mov dl,1[si]
+		add dl,01fh			;column
+		mov cl,dconio
+		call dosys
+		ret
+
+clrscr:		mov dx,offset anscls
+		call tmsg
+		ret
+
+clrlin:		mov dl,cr
+		call bout
+clreol:		mov dx,offset ansclr
+		call tmsg
+		ret
+
+revon:		mov dx,offset ansron
+		call tmsg
+		ret
+
+revoff:		mov dx,offset ansrof
+		call tmsg
+		ret
+
+bldon:		ret				;the H19 has no bold
+bldoff:		ret
+
+dotab:		jmp rskp			;the console expands tabs
+
+;----------------------------------------------------------------------------
+		DSEG $
+
+floctl		db	1		;XON/XOFF flow control: on
+pc_inst		db	0		;interrupt installed
+portno		db	0		;0 = COM1, 1 = COM2
+pc_baud		db	4		;9600
+pc_div		dw	384,96,48,24,12,6,3
+
+pc_base		dw	pc_com1
+pc_vec		dw	pc_vec1
+pc_bit		db	pc_bit1
+pc_oldmask	db	0
+pc_oldlcr	db	0
+pc_oldier	db	0
+pc_oldmcr	db	0
+pc_olddll	db	0
+pc_olddlm	db	0
+pc_oldoff	dw	0
+pc_oldseg	dw	0
+pc_pd		dw	0
+pc_pdseg	dw	0
+pc_oldflag	dw	0
+
+pc_xofsnt	db	0
+pc_xofrcv	db	0
+pc_head		dw	0
+pc_tail		dw	0
+pc_count	dw	0
+pc_ring		rb	pc_size
+
+		rw	64		;the interrupt's stack
+pc_stktop	dw	0
+
+prtst		db	'Port: $'
+prttab		db	2
+		db	4,'COM1$'
+		dw	0
+		db	4,'COM2$'
+		dw	1
+prthlp		db	cr,lf,'COM1 COM2$'
+
+bdtab		db	7		;keywords in alphabetical order
+		db	4,'1200$'
+		dw	1
+		db	5,'19200$'
+		dw	5
+		db	4,'2400$'
+		dw	2
+		db	3,'300$'
+		dw	0
+		db	5,'38400$'
+		dw	6
+		db	4,'4800$'
+		dw	3
+		db	4,'9600$'
+		dw	4
+bdhlp		db	cr,lf,'300 1200 2400 4800 9600 19200 38400$'
+
+anspos		db	esc,'Y$'
+anscls		db	esc,'H',esc,'J$'
+ansclr		db	esc,'K$'
+ansron		db	esc,'p$'
+ansrof		db	esc,'q$'
+
+delstr		db	' ',10O,10O,'$'
+system		db	'      IBM PC, MP/M-86$'
+
+		CSEG $

@@ -71,6 +71,18 @@ def _consoles16():
 SUITES = {
     "concurrency": ["ctest a\r", "ctest b\r", "ctest c\r"],
     "consoles16": _consoles16(),
+    # Kermit on COM1 (build with --add, a folder holding KERMITPC.CMD; tools/test86.py plays the other end):
+    # console 1 tries to abort it, then it receives UP.BIN and sends it back, then CONNECT passes text both ways
+    # (console 1 dumps console 0's screen meanwhile). 1200 baud: 86Box hands the PC received bytes a bit time
+    # apart, not a character time, so 1200 there is as hard on the PC as 9600 on a real line.
+    "kermit": ["kermitpc\r", "\x021", "user 0\r", "abort kermitpc 0\r", "\x01\x01", "scr d ab 1\r", "\x020",
+               "set baud 1200\r", "set file-type binary\r", "receive\r", "send up.bin\r", "connect\r",
+               "\x04", "\x01", "to-host\r", "\x01\x01", "\x021", "scr d ct 0\r", "\x01", "\x020",
+               "\x1cc", "\x01", "exit\r", "\x01", "scr d done\r"],
+    # the same on COM2 with Kermit's timer on; the host goes silent once each way (no CONNECT)
+    "kermit2": ["kermitpc\r", "set port com2\r", "set baud 1200\r", "set timer on\r", "set file-type binary\r",
+                "show\r", "\x021", "user 0\r", "scr d sh 0\r", "\x01", "\x020",
+                "receive\r", "send up.bin\r", "exit\r", "\x01", "scr d done\r"],
     # one block per utility: clear the screen, run it, dump the screen to a file (scr d NAME)
     # hard-disk boot (build with --hd): DIR must list the system files; SCR writes the dump to the disk
     "hdboot": ["scr c\r", "dir\r", "scr d hd1\r", "scr d done\r"],

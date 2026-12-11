@@ -4,7 +4,10 @@
 
 **Blocked by:** 08, 11 (shares the device/driver groundwork)
 
-**Status:** needs-triage
+**Status:** in progress (`docs/kermit.md`; transfers are not yet reliable)
+
+## Comments
+- 2026-12-11: Columbia's CP/M-86 Kermit-86 2.9 with our own PC machine module (`kermit/C86XPC.A86`, `tools/build_kermit.py`, `--suite kermit`). The receive interrupt is in the program, as CP/M-86 Kermits do it, not in the XIOS: MP/M-86 gives a transient program no call to read a serial device. At 9600 baud about one run in three failed or stalled under 86Box: it delivers received bytes a bit time apart, not a character time, so bytes are lost (`docs/kermit.md`). At 1200 baud on the PC the suite passes with no packet repeated, both directions and CONNECT. `--suite kermit2` passes on COM2 with `set timer on` (retry after the 5 s asked for, `clckrt` calibrated to 24). Open: real hardware, the owner's own use.
 
 **Priority:** low
 
