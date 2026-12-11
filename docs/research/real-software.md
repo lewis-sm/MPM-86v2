@@ -21,6 +21,13 @@ Two different programs at once: `SC2M` on console 0 while WordStar on console 1 
 
 Both programs below were written for single-user CP/M-86. `python tools/patch_apps.py` makes the patched copies and leaves the originals alone.
 
+## Digital Research C 1.32 (2026-12-11)
+Tried because Aztec C failed with open-file errors. MP/M-86 2.0 is short of two things it expects:
+- **Load drive.** The kernel puts the command's FCB drive code in base page byte 50h (0 = none typed, 1 = A:). DRC's start-up takes it as 0 = A: when the version call says MP/M (`ah` = 11h), so started from C: it looked for `DRC860` on A: ("Disk read error on drive A:"). Patch: the version test never matches.
+- **Relocation.** Its programs are CMD files with fix-up records, and MP/M-86 2.0 applies none. Their start-up (`m.init.reloc`, quoted in the upgrade disk's `STARTUP.A86`) falls back on an auxiliary group in base page byte 2Dh. `DRC861` has that group; `DRC`, `DRC862`, `DRCRPP` and everything LINK86 1.4 builds with `CLEARS.L86` have one fix-up (the test itself) and no group, and stop with "You must link with LINK86 V1.2 or later". Patch: store the value in the three programs, and drop the test from `CLEARS.L86`.
+
+Under 86Box, from the patched copy: `drc test`, `link86 test`, `test` runs with the right integer, long, float and double results; DRI's `R` loader (`r sample`) also runs a program linked with the unpatched library. The large model (`drc sample -b`, `link86 sample`, `sample`) runs with no help: its programs get the auxiliary group.
+
 ### MP/M-86 does not preserve BP across a system call
 
 The entry point for `INT 224` switches to the process's own stack with `mov bp,es ! mov ss,bp` (`x/02/SUPIF.SUP`, `user_entry`) and returns without restoring BP. So after any BDOS call, BP no longer holds what the program put in it. SI and DI are not preserved either.

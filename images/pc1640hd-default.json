@@ -4,7 +4,7 @@
   "contents": [
     {"user": 0, "name": "MP/M-86 2.0 and its utilities (this build)",
      "source": {"type": "build", "what": "system"}},
-    {"user": 0, "name": "BASIC apps",
+    {"user": 0, "name": "BASIC interpretors",
      "source": {"type": "folder", "path": "build/apps/user00-basic"}},
     {"user": 0, "name": "misc utilities",
      "source": {"type": "folder", "path": "build/apps/user00-utility"}},
@@ -25,6 +25,10 @@
     {"user": 11, "name": "RASM86",
      "source": {"type": "folder", "path": "build/apps/rasm86"}},
     {"user": 12, "name": "CIS COBOL Level II (from a Victor 9000 disk: tools/victor_extract.py)",
-     "source": {"type": "folder", "path": "build/apps/l2cobol"}}
+     "source": {"type": "folder", "path": "build/apps/l2cobol"}},
+    {"user": 13, "name": "Digital Research C 1.32 (patched copy: tools/patch_apps.py)",
+     "source": {"type": "folder", "path": "build/apps/drc_mpm"}},
+    {"user": 15, "name": "Digital Research MP/M 2.1 Files)",
+     "source": {"type": "folder", "path": "build/apps/MPM21"}}
   ]
 }

@@ -76,4 +76,4 @@ Each folder gets a `.shared` file (the image's read-only and system files) and a
 
 `images/pc1640hd-default.json` is the default for the PC1640 hard disk. In user 0: MP/M-86 and the BASIC programs. Then WordStar in user 1, dBASE in 2, SuperCalc in 3, Rogue in 9 (run `ROGUEM`) and Turbo Pascal in 10. To change where something lives, change its `"user"` and build again. A program in an area other than 0 is run from that area (`user 3`).
 
-Some programs need a patched copy to run under MP/M-86 (`SC2M.CMD`, `ROGUEM.CMD`): `python tools/patch_apps.py` writes them into the `build/apps` folders, where the next `--freshbuild` picks them up (docs/research/real-software.md).
+Some programs need a patched copy to run under MP/M-86 (`SC2M.CMD`, `ROGUEM.CMD`, the Digital Research C folder `drc_mpm`): `python tools/patch_apps.py` writes them into the `build/apps` folders, where the next `--freshbuild` picks them up (docs/research/real-software.md).
