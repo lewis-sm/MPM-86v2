@@ -16,7 +16,7 @@ import argparse, glob, os, shutil, stat, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-import cpm86, test86
+import cpm86, machines, test86
 
 # (suite, needs the hard disk): the first two prove "boots and runs concurrent processes" on both media
 ACCEPTANCE = [("concurrency", False), ("hdfull", True)]
@@ -52,10 +52,14 @@ def preflight():
 
 def hand_run_configs():
     """86Box configs for running the images by hand; an existing one is the user's and is left alone."""
-    for name, image, hd in (("86box", ("pc1640", "mpm86-pc1640.img"), False), ("86box-hd", ("pchd", "mpm86-pchd.img"), True)):
-        vmdir = os.path.join(ROOT, "build", name)
-        if not os.path.exists(os.path.join(vmdir, "86box.cfg")):
-            test86.write_config(vmdir, os.path.join(ROOT, "build", *image), hd)
+    for machine, p in machines.PROFILES.items():
+        for hd in (False, True):
+            # build/86box, build/86box-hd (the PC1640); build/86box-m24, build/86box-m24-hd
+            vmdir = os.path.join(ROOT, "build", "86box" + ("" if machine == machines.DEFAULT else "-" + machine) + ("-hd" if hd else ""))
+            if not os.path.exists(os.path.join(vmdir, "86box.cfg")):
+                test86.MACHINE = machine
+                test86.write_config(vmdir, os.path.join(machines.build_dir(machine, hd), "mpm86-%s.img" % machines.tag(machine, hd)), hd)
+    test86.MACHINE = machines.DEFAULT
 
 
 # (install script, the archive the user supplies)

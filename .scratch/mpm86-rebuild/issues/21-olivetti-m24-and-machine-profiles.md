@@ -4,16 +4,17 @@
 
 **Blocked by:** 08 (stable build); useful input to 22 and 23
 
-**Status:** needs-triage
+**Status:** in progress (first pass done: `docs/research/olivetti-m24.md`)
 
 **Priority:** low
 
-- [ ] Findings note: what works unchanged on the M24, what breaks and why
-- [ ] Machine profile mechanism in `tools/build_pc1640.py` (rename as needed) and the XIOS, with PC1640 still the default and its tests unchanged
-- [ ] `tools/test86.py` can run a suite on a chosen 86Box machine (machine name and ROM in the config it writes)
+- [x] Findings note: what works unchanged on the M24, what breaks and why
+- [x] Machine profile mechanism: `tools/machines.py`, `--machine` in `build_pc1640.py` and `test86.py`, `tools/build_m24.py`, `images/m24hd-default.json` (docs/machines.md); PC1640 still the default. The XIOS source has no per-machine switches yet (the head count is found at run time)
+- [x] `tools/test86.py` can run a suite on a chosen 86Box machine (machine name and ROM in the config it writes)
 - [ ] Concurrency, consoles and HD suites pass on the M24, or each failure is explained in the note
 - [ ] Timing check: tick rate and TOD advance correctly relative to wall clock on the faster machine
 
 ## Comments
 - 2026-11-25: this is where higher-capacity floppies (1.2 MB, 1.44 MB, and 720K as drive A or anywhere else) get tested. On the PC1640 target drive A stays 360K 5.25" (BIOS limit) and 720K is drive B only; do not change that default. See `docs/research/dos-media-and-1.44mb.md`. Machine profiles must therefore describe each drive's type and BIOS number.
 - Reference: the 86Box source is available read-only in `vendor/ref/86box` (`python tools/fetch.py --only 86box-src`); read `src/machine/` and `src/floppy/fdc.c` for what the emulated machine and controllers do before guessing. Ticket 24 covers MAME as a second emulator.
+- 2026-12-11: first pass. Floppy suites pass unchanged; the hard disk needed the BIOS's head count (5 on the M24); the screen needs a font ROM; the date is wrong (MM58174, no year). Open: the date, the applications and the timing check beyond `SCR S`.

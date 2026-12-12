@@ -294,7 +294,9 @@ def builds(extra_suites):
     # into build/check: the images in build/pc1640 and build/pchd are the user's and are not touched
     scratch = lambda name: ["--image", os.path.join(ROOT, "build", "check", name)]
     jobs = [(scratch("floppy.img"), "floppy image"), (["--hd", "--no-apps"] + scratch("hd.img"), "HD image"),   # not the user's programs
-            (["--hd", "--test", "hdfull"], "HD image with the test text")]
+            (["--hd", "--test", "hdfull"], "HD image with the test text"),
+            (["--machine", "m24"] + scratch("m24-floppy.img"), "Olivetti M24 floppy image"),
+            (["--machine", "m24", "--hd", "--no-apps"] + scratch("m24-hd.img"), "Olivetti M24 HD image")]
     if extra_suites:
         import build_pc1640
         jobs += [(["--test", s], "floppy suite %s" % s) for s in build_pc1640.SUITES if s not in ("hdp1", "hdp2", "hdfull", "hdboot", "wordstar", "wsshare", "hddrives", "dbase")]

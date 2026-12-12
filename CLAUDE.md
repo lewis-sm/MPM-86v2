@@ -37,6 +37,7 @@ Rebuild MP/M-86 (Multi-Programming Monitor for the 8086) 2.0 from the Digital Re
 - `docs/divergences.md` - every place we differ from DRI's MP/M-86 2.0; update it in the same commit as any change to DRI code, how it is built, or what replaces it.
 - `docs/sysgen.md` - user manual for the system generation settings (`tools/sysgen.py`, `--gensys`); update it in the same commit as any change to them.
 - `docs/disk-tool.md` - user manual for `tools/cpmdisk.py`. A change to what any script does that the manual describes (the disk tool, the image builders, the install scripts) updates the manual in the same commit.
+- `docs/machines.md` - machine profiles (`tools/machines.py`, `tools/build_m24.py`, `--machine`); update it when a profile changes.
 - `docs/NEXT.md` - handoff: current state, how to rebuild and run, ordered to-do list. Read this first when resuming.
 
 - `docs/research/` - source/toolchain research and System Guide notes (the original build outline in this file was found to contain errors; the corrections are listed there).

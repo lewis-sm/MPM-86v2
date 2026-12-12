@@ -5,3 +5,5 @@ __pycache__/
 # your system generation settings (tools/sysgen.py)
 /sysgen-hd.ini
 /sysgen-floppy.ini
+/sysgen-m24-hd.ini
+/sysgen-m24-floppy.ini

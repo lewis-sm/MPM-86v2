@@ -1165,7 +1165,19 @@ setchs:
 	push bx
 	mov bl,disk ! mov bh,0
 	mov al,bdrv[bx] ! mov drvtmp,al
-	mov cl,nhead[bx] ! mov ch,0
+	cmp al,80h ! jb sc_go
+	cmp geo[bx],0 ! jne sc_go
+	    mov geo[bx],1		;a hard disk: ask the BIOS once how many heads it has (the PC1640's
+	    push es ! push bx		;BIOS says 4, the Olivetti M24's 5), and keep the table's number
+	    mov dl,al ! mov ah,8	;if it will not say
+	    call bios13
+	    mov al,dh
+	    pop bx ! pop es
+	    jc sc_go
+	    inc al ! jz sc_go
+	    cmp al,17 ! jae sc_go
+	    mov nhead[bx],al
+sc_go:	mov cl,nhead[bx] ! mov ch,0
 	mov ax,trk ! xor dx,dx ! div cx	;AX = cylinder, DX = head
 	mov dh,dl
 	mov bl,ah ! and bl,3		;cylinder bits 8 and 9
@@ -1360,6 +1372,7 @@ coff	 dw 0
 secbuf	 dw 0		;offset of the DMA-safe 512 byte buffer
 
 	drvtmp	db 0
+	geo	db 0,0,0,0		;1 once the BIOS has been asked the geometry of that disk
 
 		include drives.lib	;ndisks; bdrv, nhead: BIOS drive and heads of each disk
 

@@ -28,7 +28,7 @@
      "source": {"type": "folder", "path": "build/apps/l2cobol"}},
     {"user": 13, "name": "Digital Research C 1.32 (patched copy: tools/patch_apps.py)",
      "source": {"type": "folder", "path": "build/apps/drc_mpm"}},
-    {"user": 15, "name": "Digital Research MP/M 2.1 Files)",
+    {"user": 15, "name": "Digital Research MP/M 2.1 Files",
      "source": {"type": "folder", "path": "build/apps/MPM21"}}
   ]
 }

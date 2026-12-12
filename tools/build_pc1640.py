@@ -20,12 +20,14 @@ areas it names (images/pc1640hd-default.json, docs/image-manifest.md); it keeps 
 as *.previous.img) and does not add the installed applications by itself.
 The system settings GENSYS asks for come from sysgen-hd.ini / sysgen-floppy.ini (created with the shipped values
 by the first build of your disk; docs/sysgen.md). --gensys asks for them as GENSYS does, saves them and builds.
---settings FILE uses another file. Test images always have the shipped values unless --settings is given.
+--settings FILE uses another file.
+--machine NAME builds for another machine (tools/machines.py, docs/machines.md); tools/build_m24.py is the same as
+--machine m24: build/m24 and build/m24hd, sysgen-m24-*.ini, images/m24hd-default.json. Test images always have the shipped values unless --settings is given.
 An option that is not listed by --help stops the script before it builds.
 """
 import argparse, os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cpm86, cpmimage, imagemanifest, mkfloppy, mkhd, sysgen
+import cpm86, cpmimage, imagemanifest, machines, mkfloppy, mkhd, sysgen
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V = os.path.join(ROOT, "vendor")
@@ -341,6 +343,8 @@ def options(argv=None):
     ap = argparse.ArgumentParser(description="Build a bootable MP/M-86 disk image for the PC1640 (360K floppy).",
                                  allow_abbrev=False)
     ap.add_argument("--hd", action="store_true", help="build the 20 MB hard-disk image instead")
+    ap.add_argument("--machine", default=machines.DEFAULT, choices=list(machines.PROFILES),
+                    help="the machine to build for (default %s)" % machines.DEFAULT)
     ap.add_argument("--add", action="append", default=[], metavar="FOLDER",
                     help="also put this folder's files on the image (may be repeated)")
     ap.add_argument("--image", metavar="FILE", help="write the image to FILE; nothing is kept from an old one")
@@ -381,7 +385,7 @@ def system_settings(a):
     given = a.settings
     if not given and a.test in SUITE_SETTINGS:
         given = os.path.join(ROOT, SUITE_SETTINGS[a.test])
-    path = given or sysgen.default_path(a.hd)
+    path = given or machines.settings_path(a.machine, a.hd)
     try:
         if a.test is not None and not given:
             return sysgen.defaults()
@@ -421,8 +425,8 @@ def main():
     suite = a.test or "concurrency"
     settings = system_settings(a)       # before anything slow: a mistake in them stops here
     nconsoles = int(settings["consoles"], 16)
-    if hd:
-        OUT = os.path.join(ROOT, "build", "pchd")
+    machine = a.machine
+    OUT = machines.build_dir(machine, hd)
     os.makedirs(OUT, exist_ok=True)
     work = os.path.join(OUT, "work")
     shutil.rmtree(work, ignore_errors=True)
@@ -449,7 +453,7 @@ def main():
     # per-medium parameters used by XIOS, LDBIOS and the boot sector
     # drive letters in order: BIOS drive number and heads of each (drives.lib: XIOS, ldrives.lib: loader)
     floppies = [(0, 2), (1, 2)]
-    harddisk = [(0x80, 4)]
+    harddisk = [(0x80, machines.get(machine)["hd_heads"])]
     for lib, drives in (("drives.lib", floppies + harddisk if hd else floppies),
                         ("ldrives.lib", harddisk if hd else floppies)):
         open(os.path.join(work, lib), "w", newline="").write(
@@ -492,7 +496,7 @@ def main():
     errs = [l for l in log.split("\n") if "NUMBER OF ERRORS" in l and "ERRORS:   0." not in l]
     errs += [l for l in log.split("\n") if "ERROR NO" in l]
     if errs:
-        print("\n".join(errs)); sys.exit("assembly errors, see build/pc1640/build.log")
+        print("\n".join(errs)); sys.exit("assembly errors, see build/%s/build.log" % os.path.basename(OUT))
 
     # GENSYS
     mods = os.path.join(OUT, "gensys-in")
@@ -559,7 +563,7 @@ def main():
         added, more = local_files(folder, {n for n, _ in files})
         files += added
         shared |= more
-    tag = "pchd" if hd else "pc1640"
+    tag = machines.tag(machine, hd)
     default = os.path.join(OUT, "mpm86-%s.img" % tag)
     suite_img = os.path.join(OUT, "mpm86-%s-%s.img" % (tag, "test" if suite == "concurrency" else suite))
     img = custom or (suite_img if test else default)

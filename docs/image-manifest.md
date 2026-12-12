@@ -1,6 +1,6 @@
 # Image manifest: the default contents of the hard-disk image
 
-A manifest is a JSON file that lists what goes into a disk image and in which user area, so that a clean image can be rebuilt with the same set of programs every time. The default is `images/pc1640hd-default.json`. The file lists names and paths only. The programs themselves are other people's and are not in the repository.
+A manifest is a JSON file that lists what goes into a disk image and in which user area, so that a clean image can be rebuilt with the same set of programs every time. The default is `images/pc1640hd-default.json` (`images/m24hd-default.json` for the Olivetti M24, built with `tools/build_m24.py --hd --freshbuild`; [machines.md](machines.md)). The file lists names and paths only. The programs themselves are other people's and are not in the repository.
 
 ```
 python tools/build_pc1640.py --hd --freshbuild images/pc1640hd-default.json

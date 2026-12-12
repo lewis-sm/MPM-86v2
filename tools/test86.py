@@ -21,7 +21,7 @@ Usage: test86.py [--suite concurrency|utils] [--image PATH] [--timeout S] [--kee
 import argparse, threading, datetime, glob, os, re, shutil, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cpmdisk
+import cpmdisk, machines
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRACK, BLOCK, DIR_OFF = 4608, 2048, 2 * 4608      # floppy; --hd switches to the hard-disk layout (tools/mkhd.py)
@@ -50,9 +50,9 @@ vid_renderer = qt_software
 [Machine]
 cpu_family = 8086
 cpu_multi = 1
-cpu_speed = 7159092
+cpu_speed = {speed}
 cpu_use_dynarec = 0
-machine = pc1640
+machine = {machine}
 mem_size = 640
 
 [Video]
@@ -82,13 +82,18 @@ append = 0
 """
 HD_CONFIG = """
 [Storage controllers]
-hdc = st506_xt_wd1002a_wx1
+hdc = {hdc}
 
 [Hard disks]
 hdd_01_parameters = 17, 4, 615, 0, mfm
 hdd_01_mfm_channel = 0
 hdd_01_fn = {image}
 """
+
+
+# the machine (tools/machines.py): 86Box machine name, CPU clock in Hz, hard-disk controller (internal: its own)
+MACHINES = {n: (p["box86"]["machine"], p["box86"]["speed"], p["box86"]["hdc"]) for n, p in machines.PROFILES.items()}
+MACHINE = machines.DEFAULT
 
 
 def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
@@ -101,8 +106,9 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
     floppy = "" if hd else f"fdd_01_fn = {image}\n"
     serial = os.path.abspath(os.path.join(vmdir, "serial.txt")).replace("\\", "/")
     parallel = serial[:-len("serial.txt")] + "parallel.txt" if printer else ""
-    text = (CONFIG.format(floppy=floppy, serial=serial, parallel=parallel)
-            + (HD_CONFIG.format(image=image) if hd else ""))
+    machine, speed, hdc = MACHINES[MACHINE]
+    text = (CONFIG.format(floppy=floppy, serial=serial, parallel=parallel, machine=machine, speed=speed)
+            + (HD_CONFIG.format(image=image, hdc=hdc) if hd else ""))
     if not printer:
         text = text.replace("serial1_device = file\n", "serial1_device = none\n")
     if pipe:                                    # COM1 or COM2 (PIPE) is a Windows named pipe that 86Box serves
@@ -704,7 +710,11 @@ def main():
     ap.add_argument("--build", action="store_true", help="build the suite's image(s) first (build_pc1640.py)")
     ap.add_argument("--keep-open", action="store_true")
     ap.add_argument("--hd", action="store_true", help="boot the hard-disk image (build_pc1640.py --hd --test ...), no floppy")
+    ap.add_argument("--machine", default=machines.DEFAULT, choices=list(MACHINES),
+                    help="the machine to build for and run (tools/machines.py; default %s)" % machines.DEFAULT)
     a = ap.parse_args()
+    global MACHINE
+    MACHINE = a.machine
     suite = SUITES[a.suite]
     if a.build:
         tests = {"hdpersist": ["hdp1", "hdp2"], "concurrency": [""]}.get(a.suite, [a.suite])
@@ -713,7 +723,7 @@ def main():
             if subprocess.run([sys.executable] + suite["prepare"], cwd=ROOT).returncode:
                 sys.exit("build failed")
         for t in tests:
-            cmd = [sys.executable, os.path.join(ROOT, "tools", "build_pc1640.py")] + (["--hd"] if a.hd else []) + ["--test"] + ([t] if t else [])
+            cmd = [sys.executable, os.path.join(ROOT, "tools", "build_pc1640.py")] + (["--hd"] if a.hd else []) + ["--machine", a.machine, "--test"] + ([t] if t else [])
             for folder in suite.get("add", "").split():
                 cmd += ["--add", os.path.join(ROOT, folder)]
             if subprocess.run(cmd).returncode:
@@ -723,8 +733,8 @@ def main():
         TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = 8704, 4096, 4 * 8704, 2, 512, 1, 5200
     elif a.suite in ("hdpersist", "wordstar", "wsshare", "hddrives", "dbase"):
         sys.exit("--suite %s needs --hd" % a.suite)
-    bdir = os.path.join(ROOT, "build", "pchd" if a.hd else "pc1640")
-    image = a.image or os.path.join(bdir, suite["image"].replace("pc1640", "pchd") if a.hd else suite["image"])
+    bdir = machines.build_dir(a.machine, a.hd)
+    image = a.image or os.path.join(bdir, machines.image_name(a.machine, a.hd, suite["image"]))
     timeout = a.timeout or suite["timeout"]
     concurrency = a.suite == "concurrency"
 
@@ -798,7 +808,7 @@ def main():
         if not fin1:
             print("FAIL: the first boot did not finish")
             sys.exit(1)
-        img2 = swap_file(img1, open(os.path.join(bdir, suite["image2"]), "rb").read(), "MPM.SYS")   # new autotype text
+        img2 = swap_file(img1, open(os.path.join(bdir, machines.image_name(a.machine, a.hd, suite["image2"])), "rb").read(), "MPM.SYS")   # new autotype text
         p2 = os.path.join(ROOT, "build", "test86-phase2.img")
         open(p2, "wb").write(img2)
         img2, fin2, t2 = run_vm(p2, suite["marker2"])

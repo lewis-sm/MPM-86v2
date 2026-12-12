@@ -29,7 +29,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 
 ## Limitations (please read)
 
-- **Emulator only so far.** Everything is tested in [86Box](https://86box.net/) configured as an Amstrad PC1640. It has not been run on real hardware, on other emulators or on other machines. Testing on other machines (Olivetti M24, 286, 386) and under MAME is planned, not done.
+- **Emulator only so far.** Everything is tested in [86Box](https://86box.net/) configured as an Amstrad PC1640. It has not been run on real hardware, on other emulators or on other machines. Machine profiles ([docs/machines.md](docs/machines.md)) give the Olivetti M24 its own build (`tools/build_m24.py`), images and manifest. Its floppy and hard-disk images boot and pass most tests on an emulated Olivetti M24 ([notes](docs/research/olivetti-m24.md); the date is wrong there). 286 and 386 machines and MAME are planned, not done.
 - **Consoles.** Two are generated unless you ask for more (the PC's serial ports are left free). More than 8 take memory for the screens of the extra consoles: the top of the 640K (36K for 16), so the last memory partitions are shorter. Up to 16 are supported and tested; more are not tried.
 - **Floppy size.** The boot floppy is 360 KB, as the PC1640's BIOS requires for drive A. Larger floppy formats are not supported on this target yet.
 - **No graphics.** Text mode only, no colour graphics.

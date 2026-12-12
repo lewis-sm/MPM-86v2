@@ -22,7 +22,7 @@ or edit `sysgen-hd.ini` in the project folder and build:
 python tools/build_pc1640.py --hd
 ```
 
-For the floppy, leave off `--hd`; its file is `sysgen-floppy.ini`. Each image has its own file. Your files on the disk are kept.
+For the floppy, leave off `--hd`; its file is `sysgen-floppy.ini`. Each image has its own file (the Olivetti M24 has `sysgen-m24-floppy.ini` and `sysgen-m24-hd.ini`; [machines.md](machines.md)). Your files on the disk are kept.
 
 - **The questions** are GENSYS's, in its order, followed by one of ours (the terminal). All numbers are hexadecimal. The value in parentheses is the current one; press Enter to keep it. A wrong answer is explained and asked again. Nothing is saved until the last question; Ctrl-C stops without saving or building.
 - **The file** is created with the shipped values by the first build of your disk, and each setting has a comment. Delete it to go back to the shipped values. It is yours: git ignores it.

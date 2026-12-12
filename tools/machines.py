@@ -1,0 +1,53 @@
+"""Machine profiles: what differs between the target machines, in one place.
+
+tools/build_pc1640.py (--machine NAME, or tools/build_m24.py) and tools/test86.py (--machine NAME) read this table.
+A profile names the build folders and image names, the settings and manifest files, the BIOS hard-disk head
+count the build starts from, and how 86Box is set up. See docs/machines.md.
+"""
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# floppy / hd: the build folder under build/ and the tag in the image names (build/<floppy>/mpm86-<floppy>.img)
+PROFILES = {
+    "pc1640": {
+        "title": "Amstrad PC1640",
+        "floppy": "pc1640", "hd": "pchd",
+        "settings": {"floppy": "sysgen-floppy.ini", "hd": "sysgen-hd.ini"},
+        "manifest": "images/pc1640hd-default.json",
+        "hd_heads": 4,                  # what the PC1640 BIOS reports for the 20 MB drive
+        "box86": {"machine": "pc1640", "speed": 7159092, "hdc": "st506_xt_wd1002a_wx1"},
+    },
+    "m24": {
+        "title": "Olivetti M24",
+        "floppy": "m24", "hd": "m24hd",
+        "settings": {"floppy": "sysgen-m24-floppy.ini", "hd": "sysgen-m24-hd.ini"},
+        "manifest": "images/m24hd-default.json",
+        "hd_heads": 5,                  # the M24 BIOS sets the controller to 5 heads (docs/research/olivetti-m24.md)
+        "box86": {"machine": "m24", "speed": 8000000, "hdc": "internal"},
+    },
+}
+DEFAULT = "pc1640"
+
+
+def get(name):
+    return PROFILES[name]
+
+
+def tag(name, hd):
+    return PROFILES[name]["hd" if hd else "floppy"]
+
+
+def build_dir(name, hd):
+    return os.path.join(ROOT, "build", tag(name, hd))
+
+
+def settings_path(name, hd):
+    return os.path.join(ROOT, PROFILES[name]["settings"]["hd" if hd else "floppy"])
+
+
+def image_name(name, hd, pc1640_name):
+    """The image file name for this machine, from the PC1640 name a suite lists (mpm86-pc1640-x.img, mpm86-pchd-x.img)."""
+    p = PROFILES[name]
+    n = pc1640_name.replace("pchd", "\0hd\0").replace("pc1640", "\0hd\0" if hd else "\0fl\0")
+    return n.replace("\0hd\0", p["hd"]).replace("\0fl\0", p["floppy"])

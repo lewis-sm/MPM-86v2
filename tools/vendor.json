@@ -70,6 +70,33 @@
       "file": "86box-roms/hdd/st506/wd1002a_wx1-62-000094-032.bin"
     },
     {
+      "id": "m24-rom-low",
+      "desc": "Olivetti M24 BIOS ROM, even bytes, for tools/test86.py --machine m24 (86Box roms repo; not redistributed by us)",
+      "required": false,
+      "kind": "download",
+      "url": "https://raw.githubusercontent.com/86Box/roms/master/machines/m24/olivetti_m24_bios_version_1.44_low_even.bin",
+      "sha256": "7b1e555e48c87581b0d170bda2707e7992f1eba802789f1a9ab6b136dba2437d",
+      "file": "86box-roms/machines/m24/olivetti_m24_bios_version_1.44_low_even.bin"
+    },
+    {
+      "id": "m24-rom-high",
+      "desc": "Olivetti M24 BIOS ROM, odd bytes",
+      "required": false,
+      "kind": "download",
+      "url": "https://raw.githubusercontent.com/86Box/roms/master/machines/m24/olivetti_m24_bios_version_1.44_high_odd.bin",
+      "sha256": "c664bb9113b94c2c8798e715279983cb1640432f7f25c636e0cbe56c2f44fb6c",
+      "file": "86box-roms/machines/m24/olivetti_m24_bios_version_1.44_high_odd.bin"
+    },
+    {
+      "id": "m24-video-font",
+      "desc": "Olivetti OGC video font ROM; without it the emulated M24's screen shows no text",
+      "required": false,
+      "kind": "download",
+      "url": "https://raw.githubusercontent.com/86Box/roms/master/video/ogc/ogc%20graphics%20board%20go380%20258%20pqbq.bin",
+      "sha256": "2e0388c9e5c53432679a4a87fbe7705f55585420a55d2004ad2c1ea78119fda8",
+      "file": "86box-roms/video/ogc/ogc graphics board go380 258 pqbq.bin"
+    },
+    {
       "id": "86box-src",
       "desc": "86Box emulator source (GPL), pinned to release v6.0, read-only reference for how machines, floppy/hard-disk controllers and timers behave (src/floppy/fdc.c, src/machine/). Check `86Box.exe --version` against it; a different installed version can differ.",
       "required": false,
