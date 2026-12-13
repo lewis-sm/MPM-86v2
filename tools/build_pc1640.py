@@ -126,6 +126,8 @@ SUITES = {
                "lptest c\r", "\x01" * 16,
                "\x020", "\x10", "dir hello.txt\r", "\x01", "\x10", "\x01",
                "spool hello.txt\r", "\x01\x01\x01", "scr d done\r"],
+    # MEMTEST asks for memory on a system with "maximum paragraphs per process" set to 3000 (tests/maxmem-test.ini)
+    "maxmem": ["scr c\r", "memtest\r", "scr d mem\r", "scr d done\r"],
     # a system generated with other settings (tests/sysgen-test.ini): the eighth console works, then MPMSTAT
     "sysgen": ["\x027", "\x037", "user 0\r", "scr c\r", "dir hello.txt\r", "scr d c7\r", "\x01\x01",
                "scr c\r", "type vtdef.txt\r", "scr d vd\r",
@@ -243,7 +245,7 @@ SUITES = {
 
 
 # suites that are built with system settings of their own
-SUITE_SETTINGS = {"sysgen": "tests/sysgen-test.ini", "consoles16": "tests/consoles16-test.ini", "serial": "tests/two-printers-test.ini",
+SUITE_SETTINGS = {"maxmem": "tests/maxmem-test.ini", "sysgen": "tests/sysgen-test.ini", "consoles16": "tests/consoles16-test.ini", "serial": "tests/two-printers-test.ini",
                   "noprinter": "tests/two-printers-test.ini"}
 
 
@@ -463,6 +465,7 @@ def main():
     open(os.path.join(work, "bootcfg.lib"), "w", newline="").write("spt1\tequ\t%d\r\n" % (18 if hd else 10))
     cpm86.crlf(os.path.join(ROOT, "tests", "CTEST.A86"), os.path.join(work, "CTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "SCR.A86"), os.path.join(work, "SCR.A86"))
+    cpm86.crlf(os.path.join(ROOT, "tests", "MEMTEST.A86"), os.path.join(work, "MEMTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "LPTEST.A86"), os.path.join(work, "LPTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "VTTEST.A86"), os.path.join(work, "VTTEST.A86"))
     for n in SHIMS:
@@ -488,6 +491,7 @@ def main():
         "mv xios.cmd xios.mpm",
         "emu2 asm86.cmd ctest", "emu2 gencmd.cmd ctest 8080",
         "emu2 asm86.cmd scr", "emu2 gencmd.cmd scr 8080",
+        "emu2 asm86.cmd memtest", "emu2 gencmd.cmd memtest 8080",
         "emu2 asm86.cmd lptest", "emu2 gencmd.cmd lptest 8080",
         "emu2 asm86.cmd vttest", "emu2 gencmd.cmd vttest 8080",
         "emu2 asm86.cmd term", "emu2 gencmd.cmd term 8080",
@@ -540,11 +544,12 @@ def main():
         files.append((command + ".CMD", open(os.path.join(work, source.lower() + ".cmd"), "rb").read()))
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
+    files.append(("MEMTEST.CMD", open(os.path.join(work, "memtest.cmd"), "rb").read()))
     files.append(("LPTEST.CMD", open(os.path.join(work, "lptest.cmd"), "rb").read()))
     files.append(("TERM.CMD", open(os.path.join(work, "term.cmd"), "rb").read()))
     # the programs in user area 0 get the system (and read-only) attributes, so that they run from every user area
     system = {n for n, _ in files if n.endswith(".CMD")}
-    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
+    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen", "maxmem") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
         files += [f for f in utils_suite_files(work, files, defn)
                   # the floppy's 64 directory entries: the terminal fixtures only where they are used
                   if f[0] not in ('VT.TXT', 'VTTEST.CMD') or suite == 'terminal'

@@ -564,6 +564,20 @@ def check_serial(img, serial, parallel):
     return res
 
 
+def check_maxmem(img):
+    """-> list of (check, ok, detail): "maximum paragraphs per process" is 3000 (tests/maxmem-test.ini) and the one
+    memory partition is 7000 paragraphs. MEMTEST reports the largest block it is given and whether 4000h can be had.
+    MP/M-86 2.0 does not enforce the setting (docs/sysgen.md), so these checks state that; if the kernel ever does,
+    they fail and should be turned round."""
+    t = screen(img, "mem") or ""
+    shown = "screen: " + " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-200:]
+    m = re.search(r"MAXMEM ([0-9A-F]{4})", t)
+    got = int(m.group(1), 16) if m else None
+    return [("the setting is not enforced: a process is given more than 3000 paragraphs", got is not None and got > 0x3000, shown),
+            ("the setting is not enforced: 4000h paragraphs can be had", "ALLOC4000 OK" in t, shown),
+            ("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran")]
+
+
 def check_sysgen(img):
     """-> list of (check, ok, detail): a system generated with tests/sysgen-test.ini."""
     res = []
@@ -649,6 +663,7 @@ SUITES = {
     "hdpersist": {"image": "mpm86-pchd-hdp1.img", "image2": "mpm86-pchd-hdp2.img", "marker": "DONE.TXT", "marker2": "DONE2.TXT", "timeout": 400},
     "serial": {"image": "mpm86-pc1640-serial.img", "marker": "DONE.TXT", "timeout": 500},
     "noprinter": {"image": "mpm86-pc1640-noprinter.img", "marker": "DONE.TXT", "timeout": 300, "printer": False},
+    "maxmem": {"image": "mpm86-pc1640-maxmem.img", "marker": "DONE.TXT", "timeout": 300},
     "sysgen": {"image": "mpm86-pc1640-sysgen.img", "marker": "DONE.TXT", "timeout": 400},
     "parallel": {"image": "mpm86-pc1640-parallel.img", "marker": "DONE.TXT", "timeout": 500},
     "terminal": {"image": "mpm86-pc1640-terminal.img", "marker": "DONE.TXT", "timeout": 300},
@@ -832,7 +847,7 @@ def main():
         print("FAIL: could not read the disk image")
         sys.exit(1)
     checks = {"consoles": check_consoles, "consoles16": check_consoles16, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
-              "terminal": check_terminal, "sysgen": check_sysgen, "noprinter": check_noprinter, "wordstar": check_wordstar,
+              "terminal": check_terminal, "sysgen": check_sysgen, "maxmem": check_maxmem, "noprinter": check_noprinter, "wordstar": check_wordstar,
               "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase}
     captured = lambda n: (open(os.path.join(ROOT, "build", "test86", n), "rb").read()
                           if os.path.exists(os.path.join(ROOT, "build", "test86", n)) else b"")

@@ -1,0 +1,86 @@
+	title	'MEMTEST: how much memory does one process get?'
+
+;*********************************************
+;* MEMTEST      asks for the largest block    *
+;* (function 53, length FFFF paragraphs) and  *
+;* prints 'MAXMEM xxxx' (the paragraphs we    *
+;* were given), then asks for 4000h with      *
+;* function 55 and prints 'ALLOC4000 OK' or   *
+;* 'ALLOC4000 NO'.  For the "maxmem" suite    *
+;* (the setting "maximum paragraphs per       *
+;* process").  8080 model CMD file.           *
+;*********************************************
+
+mpmint		equ	224
+c_write		equ	2
+c_writestr	equ	9
+m_maxmem	equ	53
+m_alloc		equ	55
+m_free		equ	57
+p_term		equ	143
+
+	cseg
+	org	100h
+
+start:
+	mov ax,cs
+	mov ds,ax
+	mov ss,ax
+	mov sp,offset stk
+	mov mcb_len,0ffffh
+	mov dx,offset mcb
+	mov cl,m_maxmem
+	int mpmint
+	mov ax,mcb_len
+	mov di,offset num
+	call puthex
+	mov dx,offset mcb
+	mov cl,m_free
+	int mpmint			;give it back
+	mov dx,offset msg1
+	mov cl,c_writestr
+	int mpmint
+	mov mcb_len,4000h		;a process takes 4000h paragraphs (256K) too?
+	mov mcb,0
+	mov dx,offset mcb
+	mov cl,m_alloc
+	int mpmint
+	mov dx,offset ok
+	cmp bx,0
+	je said
+	mov dx,offset no
+said:	mov cl,c_writestr
+	int mpmint
+	mov dx,0
+	mov cl,p_term
+	int mpmint
+halt:	jmp halt
+
+puthex:				;AX -> 4 hex digits at DI
+	mov cx,4
+ph1:	rol ax,1
+	rol ax,1
+	rol ax,1
+	rol ax,1
+	push ax
+	and al,0fh
+	add al,'0'
+	cmp al,'9'
+	jbe ph2
+	add al,7
+ph2:	mov [di],al
+	inc di
+	pop ax
+	loop ph1
+	ret
+
+
+mcb		dw	0		;base
+mcb_len		dw	0		;length
+mcb_ext		db	0
+msg1		db	13,10,'MAXMEM '
+num		db	'xxxx',13,10,'$'
+ok		db	'ALLOC4000 OK',13,10,'$'
+no		db	'ALLOC4000 NO',13,10,'$'
+		rw	32
+stk		equ	offset $

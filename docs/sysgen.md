@@ -46,7 +46,7 @@ For the floppy, leave off `--hd`; its file is `sysgen-floppy.ini`. Each image ha
 | Day file logging | Y | Y or N: show the time as each command loads |
 | Flags | 20 | 3 to FF |
 | Extra process descriptors | 20 | 0 to FF |
-| Maximum paragraphs per process | FFFF | 1 to FFFF |
+| Maximum paragraphs per process | FFFF | 1 to FFFF. **Has no effect**: the kernel stores it and only STAT displays it; with 3000 a process still gets a 6FC5-paragraph block (`--test maxmem`). Leave it at FFFF. |
 | Queue control blocks | 20 | 1 to FF |
 | Queue buffer area, bytes | 200 | 1 to FFFF |
 | Extra memory descriptors | 30 | 0 to FF |
