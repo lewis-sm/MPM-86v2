@@ -442,8 +442,9 @@ def main():
     open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
     store = sysgen.screen_store(nconsoles)      # RAM for the screens of consoles 7 and up (more than 8 consoles)
     open(os.path.join(work, "sysgen.lib"), "w", newline="").write(
-        "nconsoles\tequ\t%d\r\nnlists\t\tequ\t%d\r\ntermdef\t\tequ\t%d\r\n"
-        % (nconsoles, int(settings["printers"], 16), sysgen.TERMINALS.index(sysgen.terminal(settings["terminal"])))
+        "nconsoles\tequ\t%d\r\nnlists\t\tequ\t%d\r\ntermdef\t\tequ\t%d\r\nrtcyear\t\tequ\t%d\r\n"
+        % (nconsoles, int(settings["printers"], 16), sysgen.TERMINALS.index(sysgen.terminal(settings["terminal"])),
+           machines.get(machine)["rtc_year0"])
         + ("bufseg\t\tequ\t0%Xh\r\n" % store[0] if store else ""))
     open(os.path.join(work, "curs.lib"), "w", newline="").write("cur\t\tdw\t%s\r\n" % ",".join(["0"] * nconsoles))
     defn = "PCHD" if hd else "PC360"

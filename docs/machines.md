@@ -11,6 +11,7 @@ The build targets more than one machine. A **machine profile** (`tools/machines.
 | System settings ([sysgen.md](sysgen.md)) | `sysgen-floppy.ini`, `sysgen-hd.ini` | `sysgen-m24-floppy.ini`, `sysgen-m24-hd.ini` |
 | Default manifest ([image-manifest.md](image-manifest.md)) | `images/pc1640hd-default.json` | `images/m24hd-default.json` |
 | Hard-disk heads the build starts from | 4 | 5 (the XIOS and loader also ask the BIOS) |
+| Date and time at boot | BIOS INT 1Ah | the MM58174 clock chip, read directly (below) |
 | 86Box machine, CPU clock | `pc1640`, 7.16 MHz | `m24`, 8 MHz |
 
 ```
@@ -28,5 +29,8 @@ To start an image by hand in 86Box, use the config `rebuild.py` writes (an exist
 
 `test86.py --machine NAME` builds with that machine's profile and runs it on that 86Box machine. The two manifests start as copies; edit each for its machine. Each machine keeps its own settings files and user files, so a build for one never touches the other's disk.
 
+## The M24 date
+The M24 BIOS's INT 1Ah gives no usable date (it showed 09/25/81), so on the M24 the XIOS reads the clock chip itself (`rtcread` in `xios/XIOS.A86`, ports 70h to 7Fh; the build sets `rtcyear` in `sysgen.lib` from `rtc_year0` in the profile). The chip keeps month, day and time but **no year**: the M24 counts years from a leap year in the low three bits of register 0Fh, so the year is known only modulo 8. The XIOS takes the year in the 8 years starting at `rtc_year0` (2024 to 2031). From 2032 set `rtc_year0` later in `tools/machines.py` and rebuild, or `TOD` shows a year 8 too early. The chip model is 86Box's (`src/machine/m_xt_olivetti.c`); real M24 hardware is untested, so treat the year rule as unconfirmed there.
+
 ## Adding a machine
-Add an entry to `PROFILES` in `tools/machines.py` (folders and tags, settings and manifest files, head count, 86Box machine, clock and hard-disk controller) and, if you want a short command, a script like `tools/build_m24.py`. Differences the build cannot know in advance (the BIOS's head count, for one) are found by the XIOS at run time, which is why the XIOS source has no per-machine switches yet.
+Add an entry to `PROFILES` in `tools/machines.py` (folders and tags, settings and manifest files, head count, clock source `rtc_year0`, 86Box machine, clock and hard-disk controller) and, if you want a short command, a script like `tools/build_m24.py`. Differences the build cannot know in advance (the BIOS's head count, for one) are found by the XIOS at run time, which is why the XIOS source has no per-machine switches yet.

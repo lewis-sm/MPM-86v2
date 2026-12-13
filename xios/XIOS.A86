@@ -525,6 +525,11 @@ pcclock:	; set MP/M's time of day (SYSDAT tod) from the PC's clock
 	mov bios_sp,sp
 	mov ax,cs ! mov ss,ax
 	mov sp,offset biostack
+if rtcyear gt 0
+	call rtcread			;the Olivetti M24: read its clock chip (the BIOS's date is wrong)
+	mov ax,1
+endif
+if rtcyear eq 0
 	mov ah,4 ! int 1ah
 	mov pc_cx,cx ! mov pc_dx,dx
 	mov ax,0 ! jc pc_bad		;AX=0: failed
@@ -532,6 +537,7 @@ pcclock:	; set MP/M's time of day (SYSDAT tod) from the PC's clock
 	mov pc_cx2,cx ! mov pc_dx2,dx
 	mov ax,0 ! jc pc_bad
 	mov ax,1
+endif
 pc_bad:	cli
 	mov ss,bios_ss
 	mov sp,bios_sp
@@ -599,6 +605,50 @@ bcdbin:		; AL = BCD byte -> AL = its value (AH = 0)
 	pop cx ! pop bx
 	ret
 
+if rtcyear gt 0
+;-----------------------------------------------------
+;	The Olivetti M24's clock chip, a National MM58174, ports 70h-7Fh, one BCD digit
+;	to a register (units, then tens at the next port).  It keeps no year: the M24
+;	BIOS counts years from a leap year in the low 3 bits of register 0Fh, so the
+;	year is known modulo 8 only, and we take the one in the 8 years from rtcyear
+;	(tools/machines.py rtc_year0).  Fills pc_cx, pc_dx, pc_cx2, pc_dx2 as INT 1Ah
+;	would (BCD).  A month of 0 (chip not running) is refused by the caller.
+;-----------------------------------------------------
+rtcread:
+	mov si,3			;tries: the seconds must not change while we read
+rr_again:
+	mov dx,72h ! call rdbcd ! mov pc_sec,al
+	mov dx,74h ! call rdbcd ! mov byte ptr pc_cx2,al	;minutes
+	mov dx,76h ! call rdbcd ! mov byte ptr pc_cx2+1,al	;hours
+	mov dx,78h ! call rdbcd ! mov byte ptr pc_dx,al		;day
+	mov dx,7bh ! call rdbcd ! mov byte ptr pc_dx+1,al	;month
+	mov dx,7fh ! in al,dx ! and al,7 ! mov bh,al		;years since a leap year
+	mov dx,72h ! call rdbcd
+	cmp al,pc_sec ! je rr_same
+	dec si ! jnz rr_again
+rr_same:
+	mov al,pc_sec ! mov byte ptr pc_dx2+1,al
+	mov al,bh ! sub al,(rtcyear and 7) ! and al,7 ! mov ah,0
+	add ax,rtcyear			;AX = the year
+	mov cl,100 ! div cl		;AL = century, AH = year in the century
+	mov bl,ah
+	call binbcd ! mov byte ptr pc_cx+1,al
+	mov al,bl ! call binbcd ! mov byte ptr pc_cx,al
+	ret
+
+rdbcd:		; DX = port of a units digit, tens digit at DX+1 -> AL = BCD
+	in al,dx ! and al,0fh ! mov ah,al
+	inc dx ! in al,dx ! and al,0fh
+	mov cl,4 ! shl al,cl ! or al,ah
+	ret
+
+binbcd:		; AL = 0..99 -> AL = BCD
+	aam
+	mov cl,4 ! shl ah,cl ! or al,ah
+	ret
+
+pc_sec	db 0
+endif
 mdays	dw 0,31,59,90,120,151,181,212,243,273,304,334
 pc_cx	dw 0
 pc_dx	dw 0

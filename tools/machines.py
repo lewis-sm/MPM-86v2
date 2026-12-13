@@ -16,6 +16,7 @@ PROFILES = {
         "settings": {"floppy": "sysgen-floppy.ini", "hd": "sysgen-hd.ini"},
         "manifest": "images/pc1640hd-default.json",
         "hd_heads": 4,                  # what the PC1640 BIOS reports for the 20 MB drive
+        "rtc_year0": 0,                 # 0: the date comes from the BIOS (INT 1Ah)
         "box86": {"machine": "pc1640", "speed": 7159092, "hdc": "st506_xt_wd1002a_wx1"},
     },
     "m24": {
@@ -24,6 +25,8 @@ PROFILES = {
         "settings": {"floppy": "sysgen-m24-floppy.ini", "hd": "sysgen-m24-hd.ini"},
         "manifest": "images/m24hd-default.json",
         "hd_heads": 5,                  # the M24 BIOS sets the controller to 5 heads (docs/research/olivetti-m24.md)
+        "rtc_year0": 2024,              # the MM58174 keeps the year modulo 8: the XIOS reads the clock chip itself and
+                                        # takes the year in 2024..2031 (move this on when 2031 has passed and rebuild)
         "box86": {"machine": "m24", "speed": 8000000, "hdc": "internal"},
     },
 }
