@@ -4,18 +4,19 @@
 
 **Blocked by:** 08 (stable build); useful input to 22 and 23
 
-**Status:** in progress (first pass done: `docs/research/olivetti-m24.md`)
+**Status:** done except the floppy drive types (720K and 1.2 MB, untested; see the 2026-11-25 comment). `docs/research/olivetti-m24.md`
 
 **Priority:** low
 
 - [x] Findings note: what works unchanged on the M24, what breaks and why
 - [x] Machine profile mechanism: `tools/machines.py`, `--machine` in `build_pc1640.py` and `test86.py`, `tools/build_m24.py`, `images/m24hd-default.json` (docs/machines.md); PC1640 still the default. The XIOS source has no per-machine switches yet (the head count is found at run time)
 - [x] `tools/test86.py` can run a suite on a chosen 86Box machine (machine name and ROM in the config it writes)
-- [ ] Concurrency, consoles and HD suites pass on the M24, or each failure is explained in the note
-- [ ] Timing check: tick rate and TOD advance correctly relative to wall clock on the faster machine
+- [x] Concurrency, consoles and HD suites pass on the M24, or each failure is explained in the note (`wsshare` and `dbase` fail on the PC1640 too: not the M24)
+- [x] Timing check: tick rate and TOD advance correctly relative to wall clock on the faster machine (`--suite timing`: 70 s of MP/M time took 70.12 s on the M24, 70.13 s on the PC1640)
 
 ## Comments
 - 2026-11-25: this is where higher-capacity floppies (1.2 MB, 1.44 MB, and 720K as drive A or anywhere else) get tested. On the PC1640 target drive A stays 360K 5.25" (BIOS limit) and 720K is drive B only; do not change that default. See `docs/research/dos-media-and-1.44mb.md`. Machine profiles must therefore describe each drive's type and BIOS number.
 - Reference: the 86Box source is available read-only in `vendor/ref/86box` (`python tools/fetch.py --only 86box-src`); read `src/machine/` and `src/floppy/fdc.c` for what the emulated machine and controllers do before guessing. Ticket 24 covers MAME as a second emulator.
 - 2026-12-11: first pass. Floppy suites pass unchanged; the hard disk needed the BIOS's head count (5 on the M24); the screen needs a font ROM; the date is wrong (MM58174, no year). Open: the date, the applications and the timing check beyond `SCR S`.
 - 2026-12-13: the M24 date is read from the MM58174 directly (year modulo 8, window from `rtc_year0`); `hdfull` passes on both machines. Open: the applications on the M24 and the timing check beyond `SCR S`.
+- 2026-12-14: the applications and the remaining suites pass on the M24; new `timing` suite (a byte on COM1 every 10 s of MP/M time, timed by the host); `hdboot`'s stale check fixed. Left: 720K and 1.2 MB floppy types, and `wsshare` (fails on both machines, not investigated).

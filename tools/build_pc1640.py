@@ -126,6 +126,8 @@ SUITES = {
                "lptest c\r", "\x01" * 16,
                "\x020", "\x10", "dir hello.txt\r", "\x01", "\x10", "\x01",
                "spool hello.txt\r", "\x01\x01\x01", "scr d done\r"],
+    # TIMING sends a byte on COM1 every 10 s of MP/M time; tools/test86.py compares the arrivals with the wall clock
+    "timing": ["timing\r", "\x01" * 28, "scr d done\r"],
     # MEMTEST asks for memory on a system with "maximum paragraphs per process" set to 3000 (tests/maxmem-test.ini)
     "maxmem": ["scr c\r", "memtest\r", "scr d mem\r", "scr d done\r"],
     # a system generated with other settings (tests/sysgen-test.ini): the eighth console works, then MPMSTAT
@@ -466,6 +468,7 @@ def main():
     cpm86.crlf(os.path.join(ROOT, "tests", "CTEST.A86"), os.path.join(work, "CTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "SCR.A86"), os.path.join(work, "SCR.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "MEMTEST.A86"), os.path.join(work, "MEMTEST.A86"))
+    cpm86.crlf(os.path.join(ROOT, "tests", "TIMING.A86"), os.path.join(work, "TIMING.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "LPTEST.A86"), os.path.join(work, "LPTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "VTTEST.A86"), os.path.join(work, "VTTEST.A86"))
     for n in SHIMS:
@@ -492,6 +495,7 @@ def main():
         "emu2 asm86.cmd ctest", "emu2 gencmd.cmd ctest 8080",
         "emu2 asm86.cmd scr", "emu2 gencmd.cmd scr 8080",
         "emu2 asm86.cmd memtest", "emu2 gencmd.cmd memtest 8080",
+        "emu2 asm86.cmd timing", "emu2 gencmd.cmd timing 8080",
         "emu2 asm86.cmd lptest", "emu2 gencmd.cmd lptest 8080",
         "emu2 asm86.cmd vttest", "emu2 gencmd.cmd vttest 8080",
         "emu2 asm86.cmd term", "emu2 gencmd.cmd term 8080",
@@ -545,6 +549,7 @@ def main():
     files.append(("CTEST.CMD", open(os.path.join(work, "ctest.cmd"), "rb").read()))
     files.append(("SCR.CMD", open(os.path.join(work, "scr.cmd"), "rb").read()))
     files.append(("MEMTEST.CMD", open(os.path.join(work, "memtest.cmd"), "rb").read()))
+    files.append(("TIMING.CMD", open(os.path.join(work, "timing.cmd"), "rb").read()))
     files.append(("LPTEST.CMD", open(os.path.join(work, "lptest.cmd"), "rb").read()))
     files.append(("TERM.CMD", open(os.path.join(work, "term.cmd"), "rb").read()))
     # the programs in user area 0 get the system (and read-only) attributes, so that they run from every user area

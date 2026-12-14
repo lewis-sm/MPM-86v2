@@ -274,16 +274,17 @@ def check_utils(img):
 
 def check_hdboot(img):
     """-> list of (check, ok, detail). The HD image booted and ran DIR and SCR: the screen dump of DIR must list
-    the system files, and the file SCR wrote shows that writing to the hard disk works."""
+    MPM.SYS (the programs have the system attribute, which DIR does not list: docs/divergences.md), and the file
+    SCR wrote shows that writing to the hard disk works."""
     ok, detail = False, ""
     t = screen(img, "HD1")
     if t is None:
         detail = "no HD1 dump: the system did not get as far as running SCR from the hard disk"
     else:
         low = t.lower()
-        miss = [n for n in ("mpm", "dir", "type", "scr") if n not in low]
+        miss = [n for n in ("mpm",) if n not in low]
         ok, detail = not miss, ("missing %s; screen: %s" % (miss, " | ".join(l for l in t.split("\r\n") if l.strip())[-300:]))
-    return [("DIR lists the system files", ok, detail), ("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran")]
+    return [("DIR lists MPM.SYS", ok, detail), ("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran")]
 
 
 def check_hdpersist(img1, img2):
@@ -663,6 +664,7 @@ SUITES = {
     "hdpersist": {"image": "mpm86-pchd-hdp1.img", "image2": "mpm86-pchd-hdp2.img", "marker": "DONE.TXT", "marker2": "DONE2.TXT", "timeout": 400},
     "serial": {"image": "mpm86-pc1640-serial.img", "marker": "DONE.TXT", "timeout": 500},
     "noprinter": {"image": "mpm86-pc1640-noprinter.img", "marker": "DONE.TXT", "timeout": 300, "printer": False},
+    "timing": {"image": "mpm86-pc1640-timing.img", "marker": "DONE.TXT", "timeout": 300, "pipe": 1, "host": "timing_host"},
     "maxmem": {"image": "mpm86-pc1640-maxmem.img", "marker": "DONE.TXT", "timeout": 300},
     "sysgen": {"image": "mpm86-pc1640-sysgen.img", "marker": "DONE.TXT", "timeout": 400},
     "parallel": {"image": "mpm86-pc1640-parallel.img", "marker": "DONE.TXT", "timeout": 500},
@@ -679,6 +681,21 @@ SUITES = {
     "dbase": {"image": "mpm86-pchd-dbase.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/dbase"},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
 }
+
+
+def check_timing(img, peer):
+    """-> list of (check, ok, detail): TIMING (tests/TIMING.A86) sent a byte on COM1 every 10 s of MP/M time (500
+    ticks, 8 bytes); the host noted when each arrived. The ticks come from the timer the XIOS reprogrammed to
+    50 a second, so the gaps show it against the host's clock (86Box runs the emulated machine at its own pace)."""
+    st = peer.get("stamps", [])
+    gaps = [b - a for a, b in zip(st, st[1:])]
+    shown = "gaps %s%s" % (" ".join("%.2f" % g for g in gaps), "; " + peer["error"] if "error" in peer else "")
+    total = sum(gaps)
+    return [("all 8 bytes arrived", len(st) == 8, shown),
+            ("every gap is 10 s +-5%", len(gaps) == 7 and all(9.5 <= g <= 10.5 for g in gaps), shown),
+            ("70 s of MP/M time took 70 s of the wall clock +-2%% (%.2f s)" % total, len(gaps) == 7 and 68.6 <= total <= 71.4,
+             "%.2f s in all" % total),
+            ("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran")]
 
 
 def check_kermit(img, peer, timed=False):
@@ -785,10 +802,11 @@ def main():
         stop = threading.Event()
         if suite.get("pipe"):
             sys.path.insert(0, os.path.join(ROOT, "tests"))
-            import kermit_host
+            import kermit_host, timing_host
             peer.clear()
-            talk = threading.Thread(target=kermit_host.run,
-                                    args=(stop, peer, suite["pipe"], a.suite == "kermit2"), daemon=True)
+            talk = (threading.Thread(target=timing_host.run, args=(stop, peer, suite["pipe"]), daemon=True)
+                    if suite.get("host") == "timing_host" else
+                    threading.Thread(target=kermit_host.run, args=(stop, peer, suite["pipe"], a.suite == "kermit2"), daemon=True))
             talk.start()
         try:
             while time.time() - t0 < timeout:
@@ -853,6 +871,8 @@ def main():
                           if os.path.exists(os.path.join(ROOT, "build", "test86", n)) else b"")
     if a.suite == "parallel":
         results = check_parallel(img, captured("parallel.txt"), captured("serial.txt"))
+    elif a.suite == "timing":
+        results = check_timing(img, peer)
     elif a.suite in ("kermit", "kermit2"):
         results = check_kermit(img, peer, a.suite == "kermit2")
     elif a.suite == "serial":
