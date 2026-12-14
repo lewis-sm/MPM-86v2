@@ -94,6 +94,7 @@ hdd_01_fn = {image}
 # the machine (tools/machines.py): 86Box machine name, CPU clock in Hz, hard-disk controller (internal: its own)
 MACHINES = {n: (p["box86"]["machine"], p["box86"]["speed"], p["box86"]["hdc"]) for n, p in machines.PROFILES.items()}
 MACHINE = machines.DEFAULT
+FDD = None          # --fdd: 86Box type of drive A: (525_2dd 360K, 525_2hd 1.2 MB, 35_2dd 720K, 35_2hd 1.44 MB)
 
 
 def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
@@ -117,6 +118,8 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
         else:
             text = text.replace("serial1_enabled = 1\n", "serial1_enabled = 1\nserial2_enabled = 1\nserial2_device = pipe\n")
         text += "\n[Named Pipe (COM) #%d]\npath = mpm86-com%d\nmode = 1\n" % (pipe, pipe)
+    if FDD:
+        text = text.replace("fdd_01_check_bpb = 0\n", "fdd_01_check_bpb = 0\nfdd_01_type = %s\n" % FDD)
     if floppy_b:
         floppy_b = os.path.abspath(floppy_b).replace("\\", "/")
         text = text.replace("fdd_02_type = none\n", "fdd_02_type = 525_2dd\nfdd_02_fn = %s\n" % floppy_b)
@@ -744,9 +747,12 @@ def main():
     ap.add_argument("--hd", action="store_true", help="boot the hard-disk image (build_pc1640.py --hd --test ...), no floppy")
     ap.add_argument("--machine", default=machines.DEFAULT, choices=list(MACHINES),
                     help="the machine to build for and run (tools/machines.py; default %s)" % machines.DEFAULT)
+    ap.add_argument("--fdd", choices=["525_2dd", "525_2hd", "35_2dd", "35_2hd"],
+                    help="86Box drive type of drive A: (default: the machine's own, 360K)")
     a = ap.parse_args()
-    global MACHINE
+    global MACHINE, FDD
     MACHINE = a.machine
+    FDD = a.fdd
     suite = SUITES[a.suite]
     if a.build:
         tests = {"hdpersist": ["hdp1", "hdp2"], "concurrency": [""]}.get(a.suite, [a.suite])

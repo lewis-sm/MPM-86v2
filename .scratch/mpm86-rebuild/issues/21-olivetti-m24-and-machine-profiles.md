@@ -4,7 +4,7 @@
 
 **Blocked by:** 08 (stable build); useful input to 22 and 23
 
-**Status:** done except the floppy drive types (720K and 1.2 MB, untested; see the 2026-11-25 comment). `docs/research/olivetti-m24.md`
+**Status:** done; floppy drive types tried (720K boots our 360K image, 1.2 MB does not get past the M24 BIOS diagnostics; a real 720K/1.2 MB format needs an XIOS definition, see the 2026-12-14 comment). `docs/research/olivetti-m24.md`
 
 **Priority:** low
 
@@ -20,3 +20,4 @@
 - 2026-12-11: first pass. Floppy suites pass unchanged; the hard disk needed the BIOS's head count (5 on the M24); the screen needs a font ROM; the date is wrong (MM58174, no year). Open: the date, the applications and the timing check beyond `SCR S`.
 - 2026-12-13: the M24 date is read from the MM58174 directly (year modulo 8, window from `rtc_year0`); `hdfull` passes on both machines. Open: the applications on the M24 and the timing check beyond `SCR S`.
 - 2026-12-14: the applications and the remaining suites pass on the M24; new `timing` suite (a byte on COM1 every 10 s of MP/M time, timed by the host); `hdboot`'s stale check fixed. Left: 720K and 1.2 MB floppy types, and `wsshare` (fails on both machines, not investigated).
+- 2026-12-14 (later): `test86.py --fdd TYPE` sets drive A's 86Box type. M24 with `35_2dd` (720K) passes `concurrency` booting the 360K image; with `525_2hd` (1.2 MB) the BIOS stops at "Fixed Disk" in its diagnostics, before our boot sector (cause not investigated). Using a disk of 720K or 1.2 MB needs an XIOS definition (not started).
