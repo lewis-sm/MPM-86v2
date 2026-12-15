@@ -52,7 +52,8 @@ For the floppy, leave off `--hd`; its file is `sysgen-floppy.ini`. Each image ha
 | Extra memory descriptors | 30 | 0 to FF |
 | Memory partitions | eight of 64K, 2000 to 9000 | start:length in paragraphs (16 bytes), upwards, not overlapping, ending at A000 (640K) or below |
 | Resident processes | CLOCK, MPMSTAT, TMP | CLOCK and MPMSTAT may be left out; TMP gives each console its prompt |
-| Terminal each console starts as | H19 | H19 (includes VT52) or VT100 (ANSI): see [terminals](terminal.md). This one is our XIOS's, not a GENSYS question: it is asked last, and the file keeps it under `[xios]`. |
+| Terminal each console starts as | H19 | H19 (includes VT52) or VT100 (ANSI): see [terminals](terminal.md). This one is our XIOS's, not a GENSYS question: it is asked after the resident processes, and the file keeps it under `[xios]`. |
+| Keep row 25 for the status line | N | Y gives every console 24 rows for programs and keeps the bottom row free (ticket 35: the status line itself is not written yet, so the row stays blank). Cursor movement, scrolling, clearing and scroll regions stop at row 24. Also ours, under `[xios]` as `statusline`; asked last. |
 
 The allowed ranges are what our checks accept. They do not prove that every combination works: values below the shipped ones for flags, process descriptors, queues and memory descriptors give a warning because nobody has tried them.
 

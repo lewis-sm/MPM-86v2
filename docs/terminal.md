@@ -26,7 +26,7 @@ Install each program for the terminal its console will use. Changing the termina
 
 ## Both terminals
 
-The screen is 80 columns by **25** lines. Return, line feed, backspace and tab do what you expect; the bell is silent; form feed clears the screen.
+The screen is 80 columns by **25** lines (24 when the system is generated with `statusline = Y`, see [system settings](sysgen.md): the bottom row is then kept for the status line and no code reaches it). Return, line feed, backspace and tab do what you expect; the bell is silent; form feed clears the screen.
 
 ## H19 / VT52
 
@@ -75,7 +75,7 @@ A character written in column 80 leaves the cursor there; the next one starts th
 
 ### Where it differs from a real VT100
 
-- 25 lines, not 24. A program that assumes 24 leaves the last line unused, or scrolls a line later than it expects.
+- 25 lines, not 24 (unless the status line keeps row 25). A program that assumes 24 leaves the last line unused, or scrolls a line later than it expects.
 - Tab stops are every 8 columns; setting them (`ESC H`, `ESC [ g`) is ignored.
 - Underline is not shown. Erasing uses the normal colours, not the current background.
 - No 132 columns, double-width or double-height lines, smooth scrolling, whole-screen reverse, or application keypad (`ESC =` is ignored).

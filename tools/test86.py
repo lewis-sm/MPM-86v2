@@ -595,6 +595,20 @@ def check_maxmem(img):
             ("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran")]
 
 
+def check_statusrow(img):
+    """-> list of (check, ok, detail): with the status line on, programs have 24 rows and row 25 stays blank."""
+    d = screen(img, "sr")
+    rows = [] if d is None else [l.rstrip() for l in d.split("\r\n")][1:]
+    shown = "no sr dump" if d is None else "rows: %r" % rows[-8:]
+    # ROWS.TXT: 30 lines, then ESC Y to row 25 and BAD. The cursor stops at row 24 (index 23), BAD is written there;
+    # the prompt, the command and the day-file line then scroll it up three rows, to index 20 (21 on 25 rows)
+    ok = len(rows) > 24
+    return [("row 25 stays blank after scrolling and a cursor move to row 25", ok and rows[24] == "", shown),
+            ("the screen scrolls inside the first 24 rows", ok and rows[19] == "LINE30", shown),
+            ("a cursor move to row 25 stops at row 24", ok and rows[20] == "BAD", shown),
+            ("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran")]
+
+
 def check_sysgen(img):
     """-> list of (check, ok, detail): a system generated with tests/sysgen-test.ini."""
     res = []
@@ -683,6 +697,7 @@ SUITES = {
     "timing": {"image": "mpm86-pc1640-timing.img", "marker": "DONE.TXT", "timeout": 300, "pipe": 1, "host": "timing_host"},
     "maxmem": {"image": "mpm86-pc1640-maxmem.img", "marker": "DONE.TXT", "timeout": 300},
     "sysgen": {"image": "mpm86-pc1640-sysgen.img", "marker": "DONE.TXT", "timeout": 400},
+    "statusrow": {"image": "mpm86-pc1640-statusrow.img", "marker": "DONE.TXT", "timeout": 300},
     "parallel": {"image": "mpm86-pc1640-parallel.img", "marker": "DONE.TXT", "timeout": 500},
     "terminal": {"image": "mpm86-pc1640-terminal.img", "marker": "DONE.TXT", "timeout": 300},
     # needs the user's Kermit sources (docs/kermit.md); a host Kermit (tests/kermit_host.py) is on COM1
@@ -893,7 +908,7 @@ def main():
         print("FAIL: could not read the disk image")
         sys.exit(1)
     checks = {"consoles": check_consoles, "consoles16": check_consoles16, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
-              "terminal": check_terminal, "sysgen": check_sysgen, "maxmem": check_maxmem, "noprinter": check_noprinter, "wordstar": check_wordstar,
+              "terminal": check_terminal, "statusrow": check_statusrow, "sysgen": check_sysgen, "maxmem": check_maxmem, "noprinter": check_noprinter, "wordstar": check_wordstar,
               "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase}
     captured = lambda n: (open(os.path.join(ROOT, "build", "test86", n), "rb").read()
                           if os.path.exists(os.path.join(ROOT, "build", "test86", n)) else b"")

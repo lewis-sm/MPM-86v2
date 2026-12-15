@@ -81,6 +81,7 @@ def defaults():
     for r in RSPS:
         v[r] = "Y"
     v["terminal"] = "H19"       # not a GENSYS question: our XIOS's
+    v["statusline"] = "N"       # likewise: row 25 kept for the status line (ticket 35)
     return v
 
 
@@ -184,6 +185,8 @@ def validate(values, hd):
         terminal(values["terminal"])
     except SettingsError as e:
         errors.append("terminal: %s" % e)
+    if values["statusline"].strip().upper() not in ("Y", "N"):
+        errors.append("statusline: answer Y or N")
     try:
         parts = partitions(values["partitions"])
         if max(length for _, length in parts) < 0x1000:
@@ -232,7 +235,7 @@ def load(path, hd):
         raise SettingsError("cannot read %s: %s" % (path, e))
     values = defaults()
     known = {"system": {q.key: q.key for q in QUESTIONS}, "memory": {"partitions": "partitions"},
-             "resident": {r.lower(): r for r in RSPS}, "xios": {"terminal": "terminal"}}
+             "resident": {r.lower(): r for r in RSPS}, "xios": {"terminal": "terminal", "statusline": "statusline"}}
     for section in ini.sections():
         if section not in known:
             raise SettingsError("%s: unknown section [%s]" % (path, section))
@@ -263,7 +266,9 @@ def render(values, hd):
     out += ["%s = %s" % (r, values[r]) for r in RSPS]
     out += ["", "[xios]", "# Settings of this project's XIOS (GENSYS does not ask them).",
             "# The terminal each console starts as: H19 (includes VT52) or VT100 (ANSI). TERM changes it.",
-            "terminal = %s" % values["terminal"]]
+            "terminal = %s" % values["terminal"],
+            "# Y keeps the bottom row of every console (row 25) for the status line: programs get 24 rows.",
+            "statusline = %s" % values["statusline"]]
     return "\n".join(out) + "\n"
 
 
@@ -354,6 +359,11 @@ def ask(values, hd, read=input, say=print):
         answer = one("Terminal Each Console Starts As, H19 or VT100", values["terminal"].upper(), terminal)
         if answer is not None:
             values["terminal"] = answer
+
+        answer = one("Keep Row 25 For The Status Line, Y or N", values["statusline"].upper(),
+                     lambda t: clean(Question("", "statusline", "statusline", "N", "yn"), t, hd))
+        if answer is not None:
+            values["statusline"] = answer
 
         errors, warnings = validate(values, hd)
         for w in warnings:

@@ -130,6 +130,8 @@ SUITES = {
     "timing": ["timing\r", "\x01" * 28, "scr d done\r"],
     # MEMTEST asks for memory on a system with "maximum paragraphs per process" set to 3000 (tests/maxmem-test.ini)
     "maxmem": ["scr c\r", "memtest\r", "scr d mem\r", "scr d done\r"],
+    # row 25 kept for the status line (tests/statusrow-test.ini, ticket 35): 30 lines scroll, then ESC Y to row 25
+    "statusrow": ["type rows.txt\r", "scr d sr\r", "scr d done\r"],
     # a system generated with other settings (tests/sysgen-test.ini): the eighth console works, then MPMSTAT
     "sysgen": ["\x027", "\x037", "user 0\r", "scr c\r", "dir hello.txt\r", "scr d c7\r", "\x01\x01",
                "scr c\r", "type vtdef.txt\r", "scr d vd\r",
@@ -248,7 +250,7 @@ SUITES = {
 
 # suites that are built with system settings of their own
 SUITE_SETTINGS = {"maxmem": "tests/maxmem-test.ini", "sysgen": "tests/sysgen-test.ini", "consoles16": "tests/consoles16-test.ini", "serial": "tests/two-printers-test.ini",
-                  "noprinter": "tests/two-printers-test.ini"}
+                  "noprinter": "tests/two-printers-test.ini", "statusrow": "tests/statusrow-test.ini"}
 
 
 def _at(row, col):
@@ -289,6 +291,8 @@ VT = _csi("^[2J^[H", "^[4;6HCUP36",
           "^[21;1H\x1b(0lqqk\x1b(Blq\x1b)0\x0ex\x0fx",
           "^[22;1HOK1^[1;31;44mcol^[0m^[?25l^[?25h\x1b=\x1b>^[4h^[2 qOK2",
           "^[23;5Hd\x1bDe\x1bEf", "^[H")
+# for the "statusrow" suite: 30 lines, then the cursor is sent to row 25 (ESC Y 8 space), which must stay clear
+ROWS = b"".join(b"LINE%02d\r\n" % n for n in range(1, 31)) + b"\x1bY8 BAD"
 # for the "sysgen" suite, whose consoles start as VT100s
 VTDEF = _csi("^[2J^[10;1HVTDEFAULT^[H")
 
@@ -306,7 +310,7 @@ def utils_suite_files(work, have, defn="PC360"):
     out += [("HELLO.TXT", pad(text)), ("DELE.TXT", pad(b"DELETE ME\r\n")), ("DELE2.TXT", pad(b"DELETE ME TOO\r\n")),
             ("OLD1.TXT", pad(b"RENAME ME\r\n")), ("SETA.TXT", pad(b"ATTRIBUTES\r\n"))]
     out.append(("TERM.TXT", pad(TERM)))
-    out += [("VT.TXT", pad(VT)), ("VTDEF.TXT", pad(VTDEF)),
+    out += [("VT.TXT", pad(VT)), ("VTDEF.TXT", pad(VTDEF)), ("ROWS.TXT", pad(ROWS)),
             ("VTTEST.CMD", open(os.path.join(work, "vttest.cmd"), "rb").read())]
     out.append(("JOB.SUB", pad(b"pip $1=hello.txt\r\npip sub2.txt=hello.txt\r\n")))
     hi = ["\tcseg", "\torg 100h", "\tmov dx,offset msg", "\tmov cl,9", "\tint 224", "\tmov cl,0", "\tmov dl,0",
@@ -460,9 +464,9 @@ def main():
     open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
     store = sysgen.screen_store(nconsoles)      # RAM for the screens of consoles 7 and up (more than 8 consoles)
     open(os.path.join(work, "sysgen.lib"), "w", newline="").write(
-        "nconsoles\tequ\t%d\r\nnlists\t\tequ\t%d\r\ntermdef\t\tequ\t%d\r\nrtcyear\t\tequ\t%d\r\n"
+        "nconsoles\tequ\t%d\r\nnlists\t\tequ\t%d\r\ntermdef\t\tequ\t%d\r\nrtcyear\t\tequ\t%d\r\nstatline\t\tequ\t%d\r\n"
         % (nconsoles, int(settings["printers"], 16), sysgen.TERMINALS.index(sysgen.terminal(settings["terminal"])),
-           machines.get(machine)["rtc_year0"])
+           machines.get(machine)["rtc_year0"], 1 if settings["statusline"].strip().upper() == "Y" else 0)
         + ("bufseg\t\tequ\t0%Xh\r\n" % store[0] if store else ""))
     open(os.path.join(work, "curs.lib"), "w", newline="").write("cur\t\tdw\t%s\r\n" % ",".join(["0"] * nconsoles))
     defn = "PCHD" if hd else "PC360"
@@ -589,12 +593,13 @@ def main():
     files.append(("TERM.CMD", open(os.path.join(work, "term.cmd"), "rb").read()))
     # the programs in user area 0 get the system (and read-only) attributes, so that they run from every user area
     system = {n for n, _ in files if n.endswith(".CMD")}
-    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen", "maxmem") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
+    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen", "maxmem", "statusrow") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
         files += [f for f in utils_suite_files(work, files, defn)
                   # the floppy's 64 directory entries: the terminal fixtures only where they are used
                   if f[0] not in ('VT.TXT', 'VTTEST.CMD') or suite == 'terminal'
                   if f[0] != 'TERM.TXT' or suite != 'utils'
-                  if f[0] != 'VTDEF.TXT' or suite == 'sysgen']
+                  if f[0] != 'VTDEF.TXT' or suite == 'sysgen'
+                  if f[0] != 'ROWS.TXT' or suite == 'statusrow']
         if suite == 'utils':        # that suite ends with the directory full: DONE.TXT needs the last entry
             files = [f for f in files if f[0] != 'LPTEST.CMD']
     # the user's disk (the default image): installed applications go on the hard disk without being asked for

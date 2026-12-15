@@ -49,6 +49,13 @@ f_so		equ	80h		;G1 selected
 f_saved		equ	0e4h		;the flags ESC 7 saves
 f_keep		equ	01ah		;the flags ESC 8 leaves (not f_wrap)
 
+;	the rows programs may use: 25, or 24 when the bottom row is kept for the status line
+;	(statline, sysgen.lib; ticket 35).  The XIOS paints that row, never conout.
+nrows		equ	25 - statline
+lastrow		equ	nrows - 1
+ncells		equ	80 * nrows
+lastline	equ	80 * lastrow	;first cell of the last row
+
 ;=====
 trecof:		; BL = console: SI = its record.  Other registers kept.
 ;=====
@@ -70,7 +77,7 @@ tdefault:	; SI = record: everything but the mode and the input queue
 	mov t_sgr[si],0 ! mov t_ssgr[si],0
 	mov t_fg[si],7 ! mov t_sfg[si],7
 	mov t_bg[si],0 ! mov t_sbg[si],0
-	mov t_top[si],0 ! mov t_bot[si],24
+	mov t_top[si],0 ! mov t_bot[si],lastrow
 	mov t_scur[si],0
 	ret
 
@@ -246,9 +253,9 @@ gr5:	cmp dh,07h ! je sg_ret
 	jmp c_ff
 gr6:	call store			;H19: wraps at once
 	inc ax
-	cmp ax,2000 ! jb sg_ret
-	mov bx,24 ! call rows_up	;BH = 0
-	mov ax,1920
+	cmp ax,ncells ! jb sg_ret
+	mov bx,lastrow ! call rows_up	;BH = 0
+	mov ax,lastline
 	ret
 
 vt_control:	; DH < 20h
@@ -385,7 +392,7 @@ v_index:	; down a row; at the foot of the scroll region the region scrolls
 	cmp ch,t_bot[si] ! jne ix1
 	    mov bh,t_top[si] ! mov bl,t_bot[si]
 	    jmp rows_up
-ix1:	cmp ch,24 ! jae ix2
+ix1:	cmp ch,lastrow ! jae ix2
 	    add ax,80
 ix2:	ret
 
@@ -414,13 +421,13 @@ c_tab:	call unwrap
 tab_add: add al,bh ! adc ah,0
 	ret
 tab_h19: add al,bh ! adc ah,0
-	cmp ax,2000 ! jb tab_ret
-	    mov bx,24 ! call rows_up
-	    mov ax,1920
+	cmp ax,ncells ! jb tab_ret
+	    mov bx,lastrow ! call rows_up
+	    mov ax,lastline
 tab_ret: ret
 
 c_ff:	call unwrap
-	mov di,0 ! mov cx,2000 ! call blank
+	mov di,0 ! mov cx,ncells ! call blank
 	mov ax,0
 	ret
 
@@ -441,8 +448,8 @@ find_hit:
 find_no: ret
 
 s_row:	sub dh,32			;ESC Y: row, then column
-	cmp dh,24 ! jbe sr1
-	    mov dh,24
+	cmp dh,lastrow ! jbe sr1
+	    mov dh,lastrow
 sr1:	mov t_erow[si],dh
 	mov t_state[si],3
 	ret
@@ -469,7 +476,7 @@ cs_on:	or t_flags[si],bl
 h_up:	cmp ax,80 ! jb hu1
 	    sub ax,80
 hu1:	ret
-h_down:	cmp ax,1920 ! jae hd1
+h_down:	cmp ax,lastline ! jae hd1
 	    add ax,80
 hd1:	ret
 h_right: call rowcol
@@ -484,7 +491,7 @@ h_home:	mov ax,0
 	ret
 h_eos:	; erase from the cursor to the end of the screen
 	mov di,ax
-	mov cx,2000 ! sub cx,ax
+	mov cx,ncells ! sub cx,ax
 	jmp blank
 h_eol:	; erase to the end of the line
 	call rowcol
@@ -641,7 +648,7 @@ vu2:	    mov ch,bh
 vu3:	jmp cellof
 v_down:	call n1 ! call rowcol
 	mov bh,t_bot[si] ! cmp ch,bh ! jbe vd1
-	    mov bh,24
+	    mov bh,lastrow
 vd1:	add ch,bl ! jc vd2
 	cmp ch,bh ! jbe vd3
 vd2:	    mov ch,bh
@@ -667,8 +674,8 @@ torow:		; BL = row from 1 (in origin mode, of the region) -> CH = screen row
 	    cmp bl,t_bot[si] ! jbe tr3
 tr1:	    mov bl,t_bot[si]
 	    jmps tr3
-tr2:	cmp bl,24 ! jbe tr3
-	    mov bl,24
+tr2:	cmp bl,lastrow ! jbe tr3
+	    mov bl,lastrow
 tr3:	mov ch,bl
 	ret
 tocol:		; BL = column from 1 -> CL
@@ -697,7 +704,7 @@ ve1:	cmp t_par[si],1 ! jne ve2
 	    mov di,0 ! mov cx,ax ! inc cx
 	    jmp blank
 ve2:	cmp t_par[si],2 ! jne ve3
-	    mov di,0 ! mov cx,2000
+	    mov di,0 ! mov cx,ncells
 	    jmp blank
 ve3:	ret
 v_eline:	; ESC [ n K
@@ -714,10 +721,10 @@ vk2:	cmp t_par[si],2 ! jne vk3
 	    jmp blank
 vk3:	ret
 
-linecount:	; BL = lines asked for, at most 25; CF set if the cursor is
+linecount:	; BL = lines asked for, at most nrows; CF set if the cursor is
 		; outside the scroll region.  CH = row, CL = column
-	call n1 ! cmp bl,25 ! jbe lc1
-	    mov bl,25
+	call n1 ! cmp bl,nrows ! jbe lc1
+	    mov bl,nrows
 lc1:	call rowcol
 	cmp ch,t_top[si] ! jb lc_out
 	cmp ch,t_bot[si] ! ja lc_out
@@ -831,8 +838,8 @@ a13:	mov t_attr[si],bl
 v_region:	; ESC [ top ; bottom r
 	call n1				;BL = top, from 1
 	mov bh,t_par+1[si] ! cmp bh,0 ! je rg1
-	cmp bh,25 ! jbe rg2
-rg1:	    mov bh,25
+	cmp bh,nrows ! jbe rg2
+rg1:	    mov bh,nrows
 rg2:	cmp bl,bh ! jae rg_ret
 	dec bl ! dec bh
 	mov t_top[si],bl ! mov t_bot[si],bh

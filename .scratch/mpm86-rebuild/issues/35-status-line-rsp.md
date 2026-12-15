@@ -18,7 +18,7 @@
 **Not in scope:** the kernel stays unmodified (ticket 26 deferred); no change to `vendor/dri-src`. The RSP is our own source in `rsp/` or beside the CLOCK build, whichever the repo already uses.
 
 - [x] Read the System Guide process-descriptor and system-data layouts and CLOCK RSP source; offsets noted in `docs/research/status-line-rsp.md` (to be confirmed against the System Guide PD table)
-- [ ] Reserve row 25 in `conout` (scroll, clear, cursor limits); both consoles
+- [x] Reserve row 25 in `conout` (scroll, clear, cursor limits): the `statusline` setting (default N) and the `statusrow` suite (`tests/statusrow-test.ini`)
 - [ ] Status buffer and XIOS paint code; tick or switch trigger chosen and measured
 - [ ] Status RSP: loop with a delay, fill the buffer for every console
 - [ ] SYSGEN setting to include the RSP and to choose the attribute (`tools/sysgen.py`, `docs/sysgen.md`)
