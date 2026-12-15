@@ -94,6 +94,8 @@ hdd_01_fn = {image}
 # the machine (tools/machines.py): 86Box machine name, CPU clock in Hz, hard-disk controller (internal: its own)
 MACHINES = {n: (p["box86"]["machine"], p["box86"]["speed"], p["box86"]["hdc"]) for n, p in machines.PROFILES.items()}
 MACHINE = machines.DEFAULT
+DRIVE_A = "360"     # --drive-a: drive A: boots a 720K disk (M24; builds with --drive-a 720)
+DRIVE_B = "360"     # --drive-b: the floppy in drive B: of the hddrives suite is 360K (525_2dd) or 720K (35_2dd)
 FDD = None          # --fdd: 86Box type of drive A: (525_2dd 360K, 525_2hd 1.2 MB, 35_2dd 720K, 35_2hd 1.44 MB)
 
 
@@ -118,11 +120,13 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
         else:
             text = text.replace("serial1_enabled = 1\n", "serial1_enabled = 1\nserial2_enabled = 1\nserial2_device = pipe\n")
         text += "\n[Named Pipe (COM) #%d]\npath = mpm86-com%d\nmode = 1\n" % (pipe, pipe)
+    if "720" in (DRIVE_A, DRIVE_B) and not FDD and machines.get(MACHINE)["bios_720_head_bit"]:
+        text = text.replace("fdd_01_check_bpb = 0\n", "fdd_01_check_bpb = 0\nfdd_01_type = 35_2dd\n")  # the M24's one switch: both drives 720K
     if FDD:
         text = text.replace("fdd_01_check_bpb = 0\n", "fdd_01_check_bpb = 0\nfdd_01_type = %s\n" % FDD)
     if floppy_b:
         floppy_b = os.path.abspath(floppy_b).replace("\\", "/")
-        text = text.replace("fdd_02_type = none\n", "fdd_02_type = 525_2dd\nfdd_02_fn = %s\n" % floppy_b)
+        text = text.replace("fdd_02_type = none\n", "fdd_02_type = %s\nfdd_02_fn = %s\n" % ("35_2dd" if DRIVE_B == "720" else "525_2dd", floppy_b))
     open(os.path.join(vmdir, "86box.cfg"), "w").write(text)
 
 
@@ -414,6 +418,7 @@ USER1_TEXT = b"FROM USER AREA ONE\r\n"
 # no two records alike, so a block or extent in the wrong place shows
 TWOENT = b"".join(b"%-126d\r\n" % i for i in range(320))      # 40K: two directory entries on a floppy
 BIG = b"".join(b"%-126d\r\n" % i for i in range(4800))        # 600K: extent numbers past 31
+FILL720 = BIG[:400 * 1024]                                     # fills the first 400K of a 720K disk
 MID = b"".join(b"%-126d\r\n" % i for i in range(208))         # 26K: one entry that goes past 16K
 
 
@@ -446,6 +451,14 @@ def check_hddrives(img):
                     "not on C:" if got is None else "%d bytes instead of %d" % (len(got), len(want))))
     res.append(("(directory consistent)", not check_alloc(img), "; ".join(check_alloc(img)[:3])))
     res.append(("PIP wrote a file to B:", b"HELLO FROM MPM-86" in b and b"TOB     TXT" in b, "TOB.TXT not on the floppy"))
+    if DRIVE_B == "720":        # more than a 360K disk holds: a 400K file the host wrote is read, and a file MP/M writes after it
+        got = read_file(img, "BACK720.DAT")
+        res.append(("MP/M read a 400K file from the 720K disk in B:", got is not None and got.startswith(FILL720),
+                    "no BACK720.DAT on C:" if got is None else "BACK720.DAT differs (%d bytes)" % len(got)))
+        vol = cpmdisk.Volume(bytearray(b)) if b else None
+        hi = vol.read("HI720.TXT") if vol else None
+        res.append(("MP/M wrote a file to B: past the first 400K, the host reads it", hi is not None and hi.startswith(b"HELLO FROM MPM-86"),
+                    "HI720.TXT missing or different on the floppy image"))
     shows("empty drive A: is reported, system still running", "a1", "dir a:", "0C>")
     res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
     return res
@@ -747,12 +760,17 @@ def main():
     ap.add_argument("--hd", action="store_true", help="boot the hard-disk image (build_pc1640.py --hd --test ...), no floppy")
     ap.add_argument("--machine", default=machines.DEFAULT, choices=list(MACHINES),
                     help="the machine to build for and run (tools/machines.py; default %s)" % machines.DEFAULT)
+    ap.add_argument("--drive-a", choices=["360", "720"], default="360",
+                    help="drive A: is a 720K 3.5 inch drive and boots a 720K disk (M24; builds with --drive-a 720)")
+    ap.add_argument("--drive-b", choices=["360", "720"], default="360",
+                    help="hddrives: drive B: is a 720K 3.5 inch drive with a 720K disk (builds with --drive-b 720)")
     ap.add_argument("--fdd", choices=["525_2dd", "525_2hd", "35_2dd", "35_2hd"],
                     help="86Box drive type of drive A: (default: the machine's own, 360K)")
     a = ap.parse_args()
-    global MACHINE, FDD
+    global MACHINE, FDD, DRIVE_A, DRIVE_B
     MACHINE = a.machine
     FDD = a.fdd
+    DRIVE_A, DRIVE_B = a.drive_a, a.drive_b
     suite = SUITES[a.suite]
     if a.build:
         tests = {"hdpersist": ["hdp1", "hdp2"], "concurrency": [""]}.get(a.suite, [a.suite])
@@ -761,7 +779,7 @@ def main():
             if subprocess.run([sys.executable] + suite["prepare"], cwd=ROOT).returncode:
                 sys.exit("build failed")
         for t in tests:
-            cmd = [sys.executable, os.path.join(ROOT, "tools", "build_pc1640.py")] + (["--hd"] if a.hd else []) + ["--machine", a.machine, "--test"] + ([t] if t else [])
+            cmd = [sys.executable, os.path.join(ROOT, "tools", "build_pc1640.py")] + (["--hd"] if a.hd else []) + ["--machine", a.machine, "--drive-a", a.drive_a, "--drive-b", a.drive_b, "--test"] + ([t] if t else [])
             for folder in suite.get("add", "").split():
                 cmd += ["--add", os.path.join(ROOT, folder)]
             if subprocess.run(cmd).returncode:
@@ -769,9 +787,11 @@ def main():
     global TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK
     if a.hd:
         TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = 8704, 4096, 4 * 8704, 2, 512, 1, 5200
+    elif a.drive_a == "720":
+        TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = 4608, 2048, 2 * 4608, 2, 256, 0, 355
     elif a.suite in ("hdpersist", "wordstar", "wsshare", "hddrives", "dbase"):
         sys.exit("--suite %s needs --hd" % a.suite)
-    bdir = machines.build_dir(a.machine, a.hd)
+    bdir = machines.build_dir(a.machine, a.hd, a.drive_b, a.drive_a)
     image = a.image or os.path.join(bdir, machines.image_name(a.machine, a.hd, suite["image"]))
     timeout = a.timeout or suite["timeout"]
     concurrency = a.suite == "concurrency"
@@ -788,10 +808,12 @@ def main():
         floppy_b = None
         if suite.get("floppy_b"):
             floppy_b = os.path.join(work, "floppyb.img")
-            floppy = cpmdisk.Volume(cpmdisk.blank(cpmdisk.FORMATS["360"]))
+            floppy = cpmdisk.Volume(cpmdisk.blank(cpmdisk.FORMATS[DRIVE_B]))
             floppy.put("ONFLOPPY.TXT", FLOPPY_TEXT)
             floppy.put("USER1.TXT", USER1_TEXT, user=1)
             floppy.put("TWOENT.DAT", TWOENT)
+            if DRIVE_B == "720":
+                floppy.put("FILL720.DAT", FILL720)
             floppy.put("WILDMID.DAT", MID)
             floppy.put("WILDBIG.DAT", TWOENT)
             cpmdisk.save(floppy_b, floppy.img)

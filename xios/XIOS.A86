@@ -1105,6 +1105,21 @@ diskerr:			;print the message at BX, then ' on drive X:'
 	call conout
 	mov bx,offset msgend
 	call pmsg
+	mov al,errcode		;the BIOS's status (INT 13h AH) as two hex digits
+	mov cl,4 ! shr al,cl
+	call hexdig
+	mov al,errcode ! and al,0fh
+	call hexdig
+	mov bx,offset msgcrlf
+	call pmsg
+	ret
+
+hexdig:				;print the digit 0..15 in AL
+	add al,'0'
+	cmp al,'9' ! jbe hexd1
+	    add al,7
+hexd1:	mov cl,al
+	call conout
 	ret
 
 ;=====
@@ -1229,7 +1244,7 @@ setchs:
 	    mov nhead[bx],al
 sc_go:	mov cl,nhead[bx] ! mov ch,0
 	mov ax,trk ! xor dx,dx ! div cx	;AX = cylinder, DX = head
-	mov dh,dl
+	mov dh,dl ! or dh,dhbit[bx]	;dhbit: 80h for a 720K drive on the M24 (drives.lib)
 	mov bl,ah ! and bl,3		;cylinder bits 8 and 9
 	mov ch,al
 	mov cl,6 ! shl bl,cl
@@ -1389,7 +1404,8 @@ int_trp	db	' Uninitialized Interrupt',cr,lf,0
 msgrd	db	cr,lf,'Disk read error',0
 msgwr	db	cr,lf,'Disk write error',0
 msgdrv	db	' on drive ',0
-msgend	db	':',cr,lf,0
+msgend	db	': BIOS status ',0
+msgcrlf	db	cr,lf,0
 
 loc_stk	rw  32	;local stack for initialization
 stkbase	equ offset $
@@ -1424,7 +1440,7 @@ secbuf	 dw 0		;offset of the DMA-safe 512 byte buffer
 	drvtmp	db 0
 	geo	db 0,0,0,0		;1 once the BIOS has been asked the geometry of that disk
 
-		include drives.lib	;ndisks; bdrv, nhead: BIOS drive and heads of each disk
+		include drives.lib	;ndisks; bdrv, nhead, dhbit: BIOS drive, heads and head-number flag of each disk
 
 	include disks.lib ;disk definitions (GENDEF output)
 

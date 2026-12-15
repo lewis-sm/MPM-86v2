@@ -305,7 +305,7 @@ setchs:
 	    mov nhead[bx],al
 sc_go:	mov cl,nhead[bx] ! mov ch,0
 	mov ax,trk ! xor dx,dx ! div cx	;AX = cylinder, DX = head
-	mov dh,dl
+	mov dh,dl ! or dh,dhbit[bx]	;dhbit: 80h for a 720K drive on the M24 (ldrives.lib)
 	mov bl,ah ! and bl,3		;cylinder bits 8 and 9
 	mov ch,al
 	mov cl,6 ! shl bl,cl
@@ -366,7 +366,7 @@ segtable db 1
 	drvtmp	db 0
 	geo	db 0,0,0,0		;1 once the BIOS has been asked the geometry of that disk
 
-		include ldrives.lib	;ndisks; bdrv, nhead of the loader's drives
+		include ldrives.lib	;ndisks; bdrv, nhead, dhbit of the loader's drives
 
 	include ldisks.lib
 

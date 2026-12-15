@@ -36,7 +36,7 @@ Run an image by hand: `86Box.exe -P build/86box -R vendor/86box-roms` for the fl
 
 ## Decisions to remember
 - The 2.1 kernel build path is dropped (`docs/adr/0001-drop-the-2.1-kernel-path.md`); only GENSYS and GENDEF still come from the 2.1 disks.
-- PC1640 floppies: drive A is always 360 KB 5.25" (BIOS limit); 720 KB is drive B only; 1.44 MB waits for the other machines (`docs/research/dos-media-and-1.44mb.md`).
+- PC1640 floppies: drive A is always 360 KB 5.25" (BIOS limit); 720 KB is drive B only (build with `--drive-b 720`: works on the PC1640 and the M24; the M24 also boots a 720K drive A: with `--drive-a 720`, ticket 34); 1.44 MB waits for the other machines (`docs/research/dos-media-and-1.44mb.md`).
 - Licensing: MIT for our own work, DRI-derived files and third-party material keep their terms (`NOTICE.md`, `docs/research/licences.md`). Never publish built images, ROMs, the Intel tools, the 2.1/CompuPro binaries or the manuals.
 
 ## Gotchas worth remembering

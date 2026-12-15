@@ -55,7 +55,7 @@ python tools/cpmdisk.py new IMAGE [--format 320|360|720|hd]
 |---|---|
 | `--format 360` | 360K floppy (the default). Use this for the PC1640. |
 | `--format 320` | 320K floppy for IBM PC CP/M-86. **MP/M on this project cannot read it** ([320K disks](#cpm-86-320k-disks)). |
-| `--format 720` | 720K floppy. **MP/M on this project cannot read it yet.** |
+| `--format 720` | 720K floppy. MP/M reads it as drive B: of an image built with `--drive-b 720` (PC1640 and M24), and an M24 image built with `--drive-a 720` boots from it (see [machines.md](machines.md)); the standard images do not. |
 | `--format hd` | 20 MB hard-disk volume. |
 
 `new` never overwrites an existing file. A new image does not boot; `tools/build_pc1640.py` makes the bootable ones.
@@ -233,7 +233,7 @@ Files you add to your own hard-disk image (`build/pchd/mpm86-pchd.img`) are kept
 |---|---|---|---|---|---|---|---|---|
 | `320` | 327,680 | 40 x 2 x 8, [side 1 backwards](#track-order-of-the-320k-format) | 1 | 2K | 316K | 64 | 32K | none |
 | `360` | 368,640 | 40 x 2 x 9 | 2 | 2K | 348K | 64 | 32K | `xios/PC360.DEF` |
-| `720` | 737,280 | 80 x 2 x 9 | 2 | 2K | 702K | 256 | 16K | none yet |
+| `720` | 737,280 | 80 x 2 x 9 | 2 | 2K | 702K | 256 | 16K | drive B: of a `--drive-b 720` build (`xios/PC360.DEF` with B: changed, see `tools/build_pc1640.py`) |
 | `hd` | 21,411,840 | 615 x 4 x 17 | 4 | 4K | 20,784K | 512 | 32K | `xios/PCHD.DEF` |
 
 A file takes whole blocks and at least one directory entry (a bigger file takes more), so a disk can run out of entries before it runs out of space. All formats use 512-byte sectors and no skew. A CP/M "track" is one head of one cylinder. An image file holds the tracks in the order cylinder 0 head 0, cylinder 0 head 1, cylinder 1 head 0, and so on.

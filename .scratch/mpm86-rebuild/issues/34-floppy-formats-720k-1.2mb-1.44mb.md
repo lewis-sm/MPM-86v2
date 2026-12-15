@@ -8,11 +8,15 @@
 - 1.44 MB (`35_2hd`) not tried.
 - Design background: `docs/research/dos-media-and-1.44mb.md`.
 
-- [ ] Find why the M24 BIOS hangs with a 1.2 MB drive (or record that no workaround exists)
-- [ ] 720K definition in the XIOS, `cpmdisk.py` and `tools/diskdefs` agree, a test that reads and writes a 720K disk as drive B (PC1640) or A (M24)
+- [ ] Find why the M24 BIOS hangs with a 1.2 MB drive (or record that no workaround exists). The ROM's switch (port 67h) has only the 360K/720K choice and no 1.2 MB drive type, so the M24 may not support one
+- [x] 720K definition for drive B: (`--drive-b 720`; PC1640 passes `test86.py --hd --drive-b 720 --suite hddrives`: a 400K file read, a file written past it). also passes on the M24 (see the 2026-12-15 comment). 720K as the boot drive A: works on the M24 (`--drive-a 720`, `concurrency` and `utils`); the PC1640's BIOS makes A: 360K
 - [ ] 1.2 MB and 1.44 MB definitions, if the drives work on a machine we support
 - [ ] `docs/disk-tool.md`, `docs/divergences.md` (if DRI code changes) and `docs/machines.md` updated
 
 **Priority:** low
 
 **Blocked by:** nothing; ticket 19's host tool already writes the 720K image
+
+## Comments
+- 2026-12-15: 720K drive B: works on the PC1640. The M24 first failed with BIOS status 04 on every read. Reading the M24 BIOS ROM showed why: its INT 13h reads a drive-type switch (port 67h bit 0, set when any drive is a 3.5" 720K) and then double-steps all drives unless bit 7 of the head number is set (`FE805`: DH xor switch; the seek at `FEEF2` doubles the cylinder when DH bit 7 is set after that). The XIOS now ORs `dhbit` into DH for B: on the M24 (`bios_720_head_bit` in `tools/machines.py`); `hddrives --drive-b 720` passes on both machines. Function 17h (media type) was tried first and is not used.
+- 2026-12-15 (later): 720K boot drive A: on the M24: `tools/build_pc1640.py --machine m24 --drive-a 720` (`mkfloppy.build(fmt="720")`, `xios/LDBIOS.A86` and `ldrives.lib` take `dhbit` like the XIOS); `test86.py --machine m24 --drive-a 720` passes `concurrency` and `utils`; the default 360K builds, HD boots and the `--drive-b 720` suite are unchanged. Left in this ticket: 1.2 MB and 1.44 MB.

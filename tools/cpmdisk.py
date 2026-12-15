@@ -45,13 +45,13 @@ class Format:
         return physical * self.track + within
 
 
-# the diskdefs in xios/*.DEF must agree with "360" and "hd"; "720" has none yet (see docs/disk-tool.md). "320" is
+# the diskdefs in xios/*.DEF must agree with "360" and "hd"; "720" is drive B: of a build_pc1640.py --drive-b 720 build (docs/machines.md). "320" is
 # IBM PC CP/M-86's double-sided disk (the parameters in its CPM.SYS), which MP/M here cannot read
 FORMATS = {f.name: f for f in (
     Format("320", 80 * 4096, 4096, 1, 2048, 158, 64, "320K IBM PC CP/M-86 floppy (40 x 2 x 8); MP/M here cannot read it",
            up_and_over=True, id=(511, 1)),
     Format("360", 80 * 4608, 4608, 2, 2048, 175, 64, "360K floppy (40 x 2 x 9)"),
-    Format("720", 160 * 4608, 4608, 2, 2048, 355, 256, "720K floppy (80 x 2 x 9); MP/M here cannot read it yet"),
+    Format("720", 160 * 4608, 4608, 2, 2048, 355, 256, "720K floppy (80 x 2 x 9); MP/M reads it as drive B: of a --drive-b 720 build"),
     Format("hd", 615 * 4 * 8704, 8704, 4, 4096, 5200, 512, "20 MB hard disk (615 x 4 x 17)"),
 )}
 

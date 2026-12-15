@@ -6,7 +6,7 @@ CP/M "track" T = one head of one cylinder (T = cyl*2 + head) = 36 records of 128
 image offset = T * 4608.  Tracks 0-1 are reserved: the boot sector, then the MPMLDR code
 (17 sectors).  Directory: 64 entries in block 0 at track 2; 2K blocks; 1-byte pointers.
 """
-import os, sys
+import os, sys, types
 import cpmdisk
 
 FORMAT = cpmdisk.FORMATS["360"]
@@ -28,7 +28,14 @@ def make_boot(boot_cmd):
     return body.ljust(510, b"\0") + b"\x55\xaa"
 
 
-def build(out, boot_cmd, loader_cmd, files, shared=()):
+def geometry(fmt):
+    """What cpmimage.Layout needs of a floppy format ("360" or "720"), in the shape of this module's constants."""
+    f = cpmdisk.FORMATS[fmt]
+    return types.SimpleNamespace(DIR_OFF=f.dir_off, BLOCK=f.block, NBLOCKS=f.nblocks, IMG_SIZE=f.size)
+
+
+def build(out, boot_cmd, loader_cmd, files, shared=(), fmt="360"):
+    FORMAT = cpmdisk.FORMATS[fmt]
     img = cpmdisk.blank(FORMAT)
     img[0:512] = make_boot(boot_cmd)
     body = cmd_body(loader_cmd)
