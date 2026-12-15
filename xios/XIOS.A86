@@ -72,7 +72,11 @@ swpage		equ	7		;more than 8 consoles: consoles 7 and up share this
 				;page, each keeping its screen in RAM (bufseg + 100h*(n-7))
 swseg		equ	vidseg+swpage*100h
 ica		equ	0f0h		;in the BIOS data area (40h): byte = the console shown,
-				;word at ica+2 = bufseg (0 if none): for the test helper SCR
+				;word at ica+2 = bufseg (0 if none): for the test helper SCR,
+				;word at ica+4 = offset of statbuf in this segment (0 if none)
+				;for the status RSP (statline, ticket 35)
+statattr	equ	70h		;the status line is shown in reverse video
+statcell	equ	80*24		;row 25, where it is painted
 crtc		equ	03d4h		;6845/EGA CRT controller index port
 lptdata		equ	0378h		;list device 0: the parallel port (data;
 lptstat		equ	0379h		;status and
@@ -220,6 +224,9 @@ chain_done:
 	    mov tick_count,ticks_per_sec
 	    mov dx,sec_flag
 	    mov cl,f_flagset ! call supif
+if statline eq 1
+	    call paint			;the status lines, once a second
+endif
 do_tick_flag:
 		; check to set tick flag
 
@@ -495,6 +502,10 @@ init_pg:	call clrpage
 	inc bx
 	cmp bx,nconsoles
 	jb init_pg
+if statline eq 1
+	call statinit
+	call paint
+endif
 	call hwcursor
 	call icaset
 	mov bx,offset signon
@@ -925,8 +936,48 @@ if nconsoles gt 8
 	mov ax,bufseg
 endif
 	mov es:2[bx],ax
+	mov ax,0
+if statline eq 1
+	mov ax,offset statbuf
+endif
+	mov es:4[bx],ax
 	pop es ! pop bx ! pop ax
 	ret
+
+if statline eq 1
+statinit:	; blank every console's status line, then "MP/M-86  Console n" in it, until
+		; the status RSP writes its own
+	push ax ! push bx ! push cx ! push si ! push di ! push ds ! push es
+	cld ! mov ax,cs ! mov ds,ax ! mov es,ax
+	mov di,offset statbuf ! mov cx,80*nconsoles ! mov al,' ' ! rep stosb
+	mov bl,0 ! mov di,offset statbuf
+si_next:	mov si,offset stattxt
+si_c:	lodsb ! cmp al,0 ! je si_n
+	    stosb ! jmps si_c
+si_n:	mov al,bl
+	cmp al,10 ! jb si_u
+	    sub al,10 ! mov ah,al ! mov al,'1' ! stosb ! mov al,ah
+si_u:	add al,'0' ! stosb
+	inc bl ! mov al,80 ! mul bl ! add ax,offset statbuf ! mov di,ax
+	cmp bl,nconsoles ! jb si_next
+	pop es ! pop ds ! pop di ! pop si ! pop cx ! pop bx ! pop ax
+	ret
+
+paint:		; copy each console's status line (statbuf) into row 25 of the console's screen.
+		; Row 25 is not used by console output (statline), so this can run with
+		; console output half way, and in the tick
+	push ax ! push bx ! push cx ! push si ! push di ! push ds ! push es
+	cld ! mov ax,cs ! mov ds,ax
+	mov bl,0
+pt_next:	mov bh,0 ! mov di,bx ! shl di,1 ! mov ax,pgseg[di] ! mov es,ax
+	mov al,80 ! mul bl ! add ax,offset statbuf ! mov si,ax
+	mov di,statcell*2 ! mov cx,80
+pt_c:	lodsb ! mov ah,statattr ! stosw
+	loop pt_c
+	inc bl ! cmp bl,nconsoles ! jb pt_next
+	pop es ! pop ds ! pop di ! pop si ! pop cx ! pop bx ! pop ax
+	ret
+endif
 
 kbdint:		; keyboard interrupt (INT 09h): the BIOS handler first; then, if the key
 		; it just stored is Alt-F1..Alt-F10 (BIOS code AL = 0, AH = 68h..71h: consoles
@@ -1451,6 +1502,10 @@ secarea	rs 1024
 ;*****************************************************
 active		db	0		;console shown on the screen (and reading the keyboard)
 pgseg		rw	nconsoles	;segment where each console's screen is now (a video page, or its buffer)
+if statline eq 1
+statbuf		rb	80*nconsoles	;the status line of each console: text, 80 characters (the status RSP writes it)
+stattxt		db	'MP/M-86  Console ',0
+endif
 include curs.lib		;cur: a zero word, the cursor cell, for each console
 include condata.a86		;the terminal's tables and per-console records
 stoppoll	dw	false	;disallows poll_device

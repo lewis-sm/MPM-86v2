@@ -131,7 +131,9 @@ SUITES = {
     # MEMTEST asks for memory on a system with "maximum paragraphs per process" set to 3000 (tests/maxmem-test.ini)
     "maxmem": ["scr c\r", "memtest\r", "scr d mem\r", "scr d done\r"],
     # row 25 kept for the status line (tests/statusrow-test.ini, ticket 35): 30 lines scroll, then ESC Y to row 25
-    "statusrow": ["type rows.txt\r", "scr d sr\r", "scr d done\r"],
+    "statusrow": ["type rows.txt\r", "scr d sr\r", "scr d sr1 1\r", "user 5\r", "dir hello.txt\r", "dir hello.txt\r",
+                  # console 1 (user 0) dumps console 0's screen, so the file lands in user area 0
+                  "\x021", "user 0\r", "scr d sr5 0\r", "\x020", "user 0\r", "scr d done\r"],
     # a system generated with other settings (tests/sysgen-test.ini): the eighth console works, then MPMSTAT
     "sysgen": ["\x027", "\x037", "user 0\r", "scr c\r", "dir hello.txt\r", "scr d c7\r", "\x01\x01",
                "scr c\r", "type vtdef.txt\r", "scr d vd\r",
@@ -462,6 +464,7 @@ def main():
         assert len(items) < 600, "persistence suite text too long"
         auto += "\tdb\t0\r\n" * (600 - len(items))
     open(os.path.join(work, "AUTOTYPE.LIB"), "w", newline="").write(auto)
+    statusline = settings["statusline"].strip().upper() == "Y"      # row 25 and the status line RSP (ticket 35)
     store = sysgen.screen_store(nconsoles)      # RAM for the screens of consoles 7 and up (more than 8 consoles)
     open(os.path.join(work, "sysgen.lib"), "w", newline="").write(
         "nconsoles\tequ\t%d\r\nnlists\t\tequ\t%d\r\ntermdef\t\tequ\t%d\r\nrtcyear\t\tequ\t%d\r\nstatline\t\tequ\t%d\r\n"
@@ -471,7 +474,7 @@ def main():
     open(os.path.join(work, "curs.lib"), "w", newline="").write("cur\t\tdw\t%s\r\n" % ",".join(["0"] * nconsoles))
     defn = "PCHD" if hd else "PC360"
     lddefn = "PCHDLD" if hd else defn       # the loader knows only the drive it boots from, as its A:
-    for f in sorted({"XIOS.A86", "CONOUT.A86", "CONDATA.A86", "TERM.A86", "LDBIOS.A86", "BOOT.A86", defn + ".DEF", lddefn + ".DEF"}):
+    for f in sorted({"XIOS.A86", "CONOUT.A86", "CONDATA.A86", "TERM.A86", "LDBIOS.A86", "BOOT.A86", "STATUS.A86", defn + ".DEF", lddefn + ".DEF"}):
         cpm86.crlf(os.path.join(ROOT, "xios", f), os.path.join(work, f))
     # a 720K drive is 80 x 2 x 9: 355 blocks of 2K, 256 directory entries (tools/cpmdisk.py "720"). Drive B: gets its own
     # definition; with --drive-a 720 drive A: (and, as it is the same disk definition, B:) is 720K, the loader's too
@@ -531,6 +534,9 @@ def main():
         "emu2 gencmd.cmd mpmldr 8080 'code[a0400]'",
         "emu2 asm86.cmd xios", "emu2 gencmd.cmd xios 8080",
         "mv xios.cmd xios.mpm",
+    ] + ([
+        "emu2 asm86.cmd status", "emu2 gencmd.cmd status", "mv status.cmd status.rsp",     # the status line RSP (ticket 35)
+    ] if statusline else []) + [
         "emu2 asm86.cmd ctest", "emu2 gencmd.cmd ctest 8080",
         "emu2 asm86.cmd scr", "emu2 gencmd.cmd scr 8080",
         "emu2 asm86.cmd memtest", "emu2 gencmd.cmd memtest 8080",
@@ -559,6 +565,8 @@ def main():
         sys.exit("build/utils20/mpmstat.rsp missing: run tools/build_utils.py first")
     shutil.copyfile(own_rsp, os.path.join(mods, "MPMSTAT.RSP"))
     shutil.copyfile(os.path.join(work, "xios.mpm"), os.path.join(mods, "XIOS.MPM"))
+    if statusline:
+        shutil.copyfile(os.path.join(work, "status.rsp"), os.path.join(mods, "STATUS.RSP"))
     shutil.copyfile(os.path.join(V, "mpm86-21", "D2", "GENSYS.CMD"), os.path.join(mods, "GENSYS.CMD"))
     mpmsys = os.path.join(OUT, "MPM.SYS")
     keys = os.path.join(OUT, "gensys.answers")

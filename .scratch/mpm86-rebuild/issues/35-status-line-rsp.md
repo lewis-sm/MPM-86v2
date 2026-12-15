@@ -19,8 +19,8 @@
 
 - [x] Read the System Guide process-descriptor and system-data layouts and CLOCK RSP source; offsets noted in `docs/research/status-line-rsp.md` (to be confirmed against the System Guide PD table)
 - [x] Reserve row 25 in `conout` (scroll, clear, cursor limits): the `statusline` setting (default N) and the `statusrow` suite (`tests/statusrow-test.ini`)
-- [ ] Status buffer and XIOS paint code; tick or switch trigger chosen and measured
-- [ ] Status RSP: loop with a delay, fill the buffer for every console
+- [x] Status buffer and XIOS paint code: `statbuf` (80 characters a console) is painted into row 25 of every console every second by the tick (`paint` in `xios/XIOS.A86`); its offset is at 40h:0F4h for the RSP; until the RSP writes it the text is `MP/M-86  Console n` (`statusrow` suite). Not measured yet: the cost of the paint in the tick
+- [x] Status RSP: `xios/STATUS.A86` loops on a 25-tick delay, finds each console's `Tmp` PD on the thread list and writes console, user, list device and drive into `statbuf`; GENSYS gets it only with `statusline = Y` (`sysgen.answers`, `build_pc1640.py`). Lessons: a `byte ptr`/`word ptr` equate used as an operand assembles as an immediate (read through BX instead); a flag can have one waiter, so it delays rather than waiting on the CLOCK's flag. Test: `statusrow` (console 0 and 1 lines, `USER 5` shows). Open: the list device shows `Printer 2` on a one-printer system, to be checked against the PD layout
 - [ ] SYSGEN setting to include the RSP and to choose the attribute (`tools/sysgen.py`, `docs/sysgen.md`)
 - [ ] 86Box test: `test86.py` suite that reads text page row 25 for each console and checks the console number, user number (after `USER n`) and list device; existing suites still pass (default build unchanged or deliberately updated)
 - [ ] Both machines (PC1640 and M24) tried; HD and floppy images

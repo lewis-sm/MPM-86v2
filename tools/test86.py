@@ -599,11 +599,23 @@ def check_statusrow(img):
     """-> list of (check, ok, detail): with the status line on, programs have 24 rows and row 25 stays blank."""
     d = screen(img, "sr")
     rows = [] if d is None else [l.rstrip() for l in d.split("\r\n")][1:]
+    d1 = screen(img, "sr1")
+    rows1 = [] if d1 is None else [l.rstrip() for l in d1.split("\r\n")][1:]
     shown = "no sr dump" if d is None else "rows: %r" % rows[-8:]
     # ROWS.TXT: 30 lines, then ESC Y to row 25 and BAD. The cursor stops at row 24 (index 23), BAD is written there;
     # the prompt, the command and the day-file line then scroll it up three rows, to index 20 (21 on 25 rows)
     ok = len(rows) > 24
-    return [("row 25 stays blank after scrolling and a cursor move to row 25", ok and rows[24] == "", shown),
+    d5 = screen(img, "sr5")
+    rows5 = [] if d5 is None else [l.rstrip() for l in d5.split("\r\n")][1:]
+    # the status RSP fills the line from the console's TMP: console, user, list device and drive (console 1's
+    # user number starts as 1)
+    return [("row 25 shows the status line (RSP) after scrolling and a cursor move to row 25",
+             ok and rows[24].startswith("MP/M-86  Console 0  User 0  Printer ") and rows[24].endswith("  Drive A:"), shown),
+            ("a console that is not shown has its status line too",
+             len(rows1) > 24 and rows1[24].startswith("MP/M-86  Console 1  User 1  Printer "),
+             "no sr1 dump" if d1 is None else "rows: %r" % rows1[-3:]),
+            ("USER 5 shows in the status line", len(rows5) > 24 and rows5[24].startswith("MP/M-86  Console 0  User 5  "),
+             "no sr5 dump" if d5 is None else "rows: %r" % rows5[-3:]),
             ("the screen scrolls inside the first 24 rows", ok and rows[19] == "LINE30", shown),
             ("a cursor move to row 25 stops at row 24", ok and rows[20] == "BAD", shown),
             ("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran")]

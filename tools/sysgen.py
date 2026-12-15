@@ -386,5 +386,8 @@ def answers(values, hd):
     for start, length in partitions(values["partitions"]):
         v += ["%X" % start, "%X" % length]
     v.append("FFFF")
-    v += [values[r].strip().upper() for r in RSPS]
+    for r in RSPS:
+        v.append(values[r].strip().upper())
+        if r == "MPMSTAT" and values["statusline"].strip().upper() == "Y":
+            v.append("Y")           # STATUS.RSP, which GENSYS asks about between MPMSTAT and TMP (alphabetical)
     return v

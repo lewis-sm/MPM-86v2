@@ -1,0 +1,207 @@
+
+title 'Status line process'
+
+;*****************************************************
+;*
+;*	STATUS RSP  (ticket 35)
+;*
+;* Writes the text of every console's status line into
+;* the XIOS's status buffer (statbuf, XIOS.A86), which
+;* the XIOS paints into row 25 of that console's screen.
+;* The line shows the console number and, from the
+;* console's TMP process (the command line), its user
+;* number, list device and default drive.
+;*
+;* Included in the system only when the settings say
+;* statusline = Y (docs/sysgen.md).  It is built like
+;* the CLOCK RSP, which this file follows.
+;*
+;*****************************************************
+
+	; MPM functions
+
+mpmint		equ	224	; mpm entry interrupt
+mpm_delay	equ	141	; delay (DX = ticks)
+
+	; system data area (the stock layout, x/01/SYSDAT.FMT)
+
+	; (offsets, not memory operands: a "byte ptr" equate used as an operand is assembled as a
+	; number, so these are read through BX)
+s_ncns		equ	047h		; number of system consoles (a byte)
+s_thrdrt	equ	072h		; first process descriptor on the thread list (a word)
+
+	; the XIOS tells us where its status buffer is: a word in the BIOS data
+	; area (segment 40h, offset 0F4h), the offset in the system data segment.
+	; 0 = this XIOS has none.
+ica_stat	equ	0f4h
+delay_ticks	equ	25	; the line is rewritten twice a second (50 ticks a second)
+
+	; PD fields
+
+p_thread	equ	word ptr 02h
+p_name		equ	byte ptr 08h	; 'Tmp     ' for a console's command line
+p_dsk		equ	byte ptr 12h	; default disk (0 = A:)
+p_usr		equ	byte ptr 13h	; user number
+p_cns		equ	byte ptr 20h	; console
+p_lst		equ	byte ptr 24h	; list device
+
+pdlen   equ     48      ; length of process descriptor
+ps_run  equ     0       ; PD run status
+pf_keep equ     2       ; PD nokill flag
+
+	; RSP format
+
+rsp_top equ     0       ; rsp offset
+rsp_pd  equ     010h    ; PD offset
+rsp_uda equ     040h    ; UDA offset
+rsp_bottom equ  140h    ; end rsp header
+
+;*****************************************************
+;*
+;*	STATUS CODE SEGMENT
+;*
+;*****************************************************
+
+	cseg
+	org	0
+
+
+mpm:	int mpmint ! ret
+
+status:		; the process starts here
+
+	mov ds,sysdat		; DS = system data area, kept by the calls
+
+again:
+	mov cx,mpm_delay ! mov dx,delay_ticks
+	call mpm
+	mov ax,ds ! mov es,ax
+	mov ax,40h ! mov es,ax		; where the XIOS's status buffer is
+	mov bx,ica_stat ! mov bp,es:[bx]
+	mov ax,ds ! mov es,ax
+	cmp bp,0 ! je again		; (an XIOS without one)
+
+	mov dl,0			; DL = console
+cons:	mov bx,s_ncns ! mov al,[bx]
+	cmp dl,al ! jae again
+	mov al,80 ! mul dl ! add ax,bp	; AX = start of this console's line
+	mov di,ax
+	pushf ! cli			; the XIOS paints in the tick: do not let it see half a line
+
+		; find the console's TMP on the thread list
+
+	mov bx,s_thrdrt ! mov si,[bx]
+nextpd:	cmp si,0 ! je nopd
+	cmp p_cns[si],dl ! jne adv
+	cmp p_name[si],'T' ! jne adv
+	cmp p_name+1[si],'m' ! jne adv
+	cmp p_name+2[si],'p' ! je gotpd
+adv:	mov si,p_thread[si] ! jmps nextpd
+
+nopd:	cld
+	mov bx,offset m_con ! call puts
+	mov al,dl ! call putnum
+	jmps pad
+
+gotpd:	cld
+	mov bx,offset m_con ! call puts
+	mov al,dl ! call putnum
+	mov bx,offset m_user ! call puts
+	mov al,p_usr[si] ! call putnum
+	mov bx,offset m_lst ! call puts
+	mov al,p_lst[si] ! call putnum
+	mov bx,offset m_drv ! call puts
+	mov al,p_dsk[si] ! add al,'A' ! stosb
+	mov al,':' ! stosb
+
+pad:	mov al,80 ! mul dl ! add ax,bp ! add ax,80	; the end of the line
+	sub ax,di ! jbe padend
+	mov cx,ax ! mov al,' ' ! rep stosb
+padend:	popf				; interrupts back as they were
+	inc dl
+	jmp cons
+
+; DI = where the next character goes (in ES = DS), AL = number, BX = text in the code segment
+
+puts:	mov al,cs:[bx]
+	cmp al,0 ! je puts_r
+	stosb ! inc bx
+	jmps puts
+puts_r:	ret
+
+putnum:	; AL (0..99) as decimal
+	mov ah,0 ! mov cl,10 ! div cl	; AL = tens, AH = units
+	cmp al,0 ! je pn1
+	add al,'0' ! stosb
+pn1:	mov al,ah ! add al,'0' ! stosb
+	ret
+
+m_con	db	'MP/M-86  Console ',0
+m_user	db	'  User ',0
+m_lst	db	'  Printer ',0
+m_drv	db	'  Drive ',0
+
+;*****************************************************
+;*
+;*	Data Segment
+;*
+;*****************************************************
+
+	dseg
+	org 	0
+
+sysdat	dw	0,0,0
+        dw	0,0,0
+        dw	0,0
+
+	org	rsp_pd
+
+        dw      0,0             ; link,thread
+        db      ps_run          ; status
+        db      200             ; priority
+        dw      pf_keep         ; flags
+        db      'STATUS  '      ; name
+        dw      offset uda/10h  ; uda seg
+        db      0,0,0,0		; dsk,usr,ldsk,luser
+        dw      0		; mem partitions
+        dw      0,0             ; dvract,wait
+        db	0,0		; org,net
+	dw      0               ; parent
+	db	0,0,0,0		; cns,abort,cin,cout
+	db	0,0,0,0		; lst,sf3,sf4,sf5
+	dw	0,0,0,0		; reserved,pret,scratch
+
+	org	rsp_uda
+
+uda		dw	0,offset dma,0,0	;0
+		dw	0,0,0,0
+		dw	0,0,0,0			;10
+		dw	0,0,0,0
+		dw	0,0,0,0			;20
+		dw	0,0,0,0
+		dw	0,0,offset stack_tos,0	;30
+		dw	0,0,0,0
+		dw	0,0,0,0			;40
+		dw	0,0,0,0
+		dw	0,0,0,0			;50
+		dw	0,0,0,0
+		dw	0,0,0,0			;60
+		dw	0,0,0,0
+
+	org	rsp_bottom
+
+dma		rb	128
+stack		dw	0CCCCH,0CCCCH,0CCCCH
+		dw	0CCCCH,0CCCCH,0CCCCH
+		dw	0CCCCH,0CCCCH,0CCCCH
+		dw	0CCCCH,0CCCCH,0CCCCH
+		dw	0CCCCH,0CCCCH,0CCCCH
+		dw	0CCCCH,0CCCCH,0CCCCH	; (a little more than CLOCK's: three calls deep)
+stack_tos	dw	offset status	; offset
+		dw	0		; segment
+		dw	0		; flags
+
+		dw	0	; END OF DATA
+;
+
+	end
