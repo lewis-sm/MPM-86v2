@@ -29,6 +29,7 @@ mpm_delay	equ	141	; delay (DX = ticks)
 	; number, so these are read through BX)
 s_ncns		equ	047h		; number of system consoles (a byte)
 s_thrdrt	equ	072h		; first process descriptor on the thread list (a word)
+s_ncondev	equ	083h		; number of XIOS consoles (a byte)
 
 	; the XIOS tells us where its status buffer is: a word in the BIOS data
 	; area (segment 40h, offset 0F4h), the offset in the system data segment.
@@ -43,7 +44,7 @@ p_name		equ	byte ptr 08h	; 'Tmp     ' for a console's command line
 p_dsk		equ	byte ptr 12h	; default disk (0 = A:)
 p_usr		equ	byte ptr 13h	; user number
 p_cns		equ	byte ptr 20h	; console
-p_lst		equ	byte ptr 24h	; list device
+p_lst		equ	byte ptr 24h	; list device: the printer's number plus s_ncondev (devices count the consoles first)
 
 pdlen   equ     48      ; length of process descriptor
 ps_run  equ     0       ; PD run status
@@ -109,7 +110,7 @@ gotpd:	cld
 	mov bx,offset m_user ! call puts
 	mov al,p_usr[si] ! call putnum
 	mov bx,offset m_lst ! call puts
-	mov al,p_lst[si] ! call putnum
+	mov al,p_lst[si] ! mov bx,s_ncondev ! sub al,[bx] ! call putnum
 	mov bx,offset m_drv ! call puts
 	mov al,p_dsk[si] ! add al,'A' ! stosb
 	mov al,':' ! stosb

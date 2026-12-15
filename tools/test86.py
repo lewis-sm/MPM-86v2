@@ -610,9 +610,9 @@ def check_statusrow(img):
     # the status RSP fills the line from the console's TMP: console, user, list device and drive (console 1's
     # user number starts as 1)
     return [("row 25 shows the status line (RSP) after scrolling and a cursor move to row 25",
-             ok and rows[24].startswith("MP/M-86  Console 0  User 0  Printer ") and rows[24].endswith("  Drive A:"), shown),
+             ok and rows[24] == "MP/M-86  Console 0  User 0  Printer 0  Drive A:", shown),
             ("a console that is not shown has its status line too",
-             len(rows1) > 24 and rows1[24].startswith("MP/M-86  Console 1  User 1  Printer "),
+             len(rows1) > 24 and rows1[24] == "MP/M-86  Console 1  User 1  Printer 0  Drive A:",
              "no sr1 dump" if d1 is None else "rows: %r" % rows1[-3:]),
             ("USER 5 shows in the status line", len(rows5) > 24 and rows5[24].startswith("MP/M-86  Console 0  User 5  "),
              "no sr5 dump" if d5 is None else "rows: %r" % rows5[-3:]),
