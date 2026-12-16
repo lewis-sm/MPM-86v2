@@ -1,5 +1,6 @@
 """The other end of the timing test (tools/test86.py --suite timing): notes when each byte the PC sends on COM1
 arrives, with the host's clock, through 86Box's serial port (a Windows named pipe)."""
+import os
 import time
 
 import kermit_host
@@ -21,3 +22,14 @@ def run(stop, result, port=1):
                 pipe.wait(0.01)
     except Exception as e:
         result["error"] = "%s: %s" % (type(e).__name__, e)
+
+
+def watch(stop, result, path):
+    """As run(), for PCE, whose serial line only writes to a file (PATH): a byte's arrival is when the file grows."""
+    stamps = result.setdefault("stamps", [])
+    while len(stamps) < COUNT and not stop.wait(0.01):
+        try:
+            n = os.path.getsize(path)
+        except OSError:
+            continue
+        stamps += [time.time()] * (n - len(stamps))

@@ -52,7 +52,7 @@ def find_pce():
 
 def write_pce_config(vmdir, image, hd, floppy_b=None, printer=True):
     """Write VMDIR/pce.cfg for PCE configured as an Olivetti M24 (docs/research/pce-m24.md): the part of
-    tests/pce-m24.cfg before its disk block, then IMAGE as drive A: (a 360K floppy, 40 x 2 x 9) or, with HD, as the
+    tests/pce-m24.cfg before its disk block, then IMAGE as drive A: (a floppy, 40 or 80 x 2 x 9) or, with HD, as the
     hard disk (615 x 4 x 17) with drive A: empty. FLOPPY_B is a second floppy. What reaches the parallel port (printer 0)
     is written to VMDIR/parallel.txt, what reaches COM1 to VMDIR/serial.txt, as the 86Box configuration does.
     Without PRINTER the parallel port is left out (no printer) and COM1 has no device."""
@@ -68,10 +68,13 @@ def write_pce_config(vmdir, image, hd, floppy_b=None, printer=True):
         text = re.sub(r"parport \{\n\taddress = 0x378\n.*?\n\}\n", "", text, count=1, flags=re.S)
         text = text.replace('driver = "stdio:file=%s:flush=1"' % spec(os.path.join(vmdir, "serial.txt")), 'driver = "null"')
 
+    if "720" in (DRIVE_A, DRIVE_B):             # the M24's one switch for 720K drives
+        text = text.replace("switches1 = 0x60", "switches1 = 0x61")
+
     def disk(drive, file, c, h, s):
         return ('disk {\n\tdrive    = %s\n\ttype     = "image"\n\tfile     = "%s"\n\tc        = %d\n\th        = %d\n'
                 '\ts        = %d\n\toptional = 1\n}\n\n' % (drive, path(file), c, h, s))
-    text += disk("0x80", image, 615, 4, 17) if hd else disk("0x00", image, 40, 2, 9)
+    text += disk("0x80", image, 615, 4, 17) if hd else disk("0x00", image, 80 if DRIVE_A == "720" else 40, 2, 9)
     if floppy_b:
         text += disk("0x01", floppy_b, 80 if DRIVE_B == "720" else 40, 2, 9)
     open(os.path.join(vmdir, "pce.cfg"), "w", encoding="utf-8", newline="\n").write(text)
@@ -134,6 +137,7 @@ DRIVE_A = "360"     # --drive-a: drive A: boots a 720K disk (M24; builds with --
 DRIVE_B = "360"     # --drive-b: the floppy in drive B: of the hddrives suite is 360K (525_2dd) or 720K (35_2dd)
 EMULATOR = "86box"  # --emulator: 86box, or pce (PCE as an Olivetti M24, ticket 36)
 FDD = None          # --fdd: 86Box type of drive A: (525_2dd 360K, 525_2hd 1.2 MB, 35_2dd 720K, 35_2hd 1.44 MB)
+BUILD = os.path.join(ROOT, "build", "pc1640")   # the build folder of the image under test
 
 
 def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
@@ -283,7 +287,7 @@ def check_utils(img):
     # produces plain Intel hex (OH86), which it does not convert. So it is only checked for running and
     # reporting a missing input file.
     add("GENCMD", *shows("S07", "CANNOT OPEN SOURCE"))
-    ref = os.path.join(ROOT, "build", "pc1640", "work", "pc360.lib")
+    ref = os.path.join(BUILD, "work", "pc360.lib")           # the reference the build under test made
     lib = read_file(img, "PC360.LIB")
     want = open(ref, "rb").read().replace(b"\r\n", b"\n") if os.path.exists(ref) else None
     got = text_of(lib).replace("\r\n", "\n").encode("latin1").rstrip(b"\x00\x1a\n ") if lib else None
@@ -848,7 +852,7 @@ def main():
                     help="hddrives: drive B: is a 720K 3.5 inch drive with a 720K disk (builds with --drive-b 720)")
     ap.add_argument("--emulator", choices=["86box", "pce"], default="86box",
                     help="86box (default), or pce: PCE configured as an Olivetti M24 (vendor/pce-0.2.2-xt-m24; implies "
-                    "--machine m24; 360K floppies only; no pipe suites yet: ticket 36)")
+                    "--machine m24; ticket 36)")
     ap.add_argument("--fdd", choices=["525_2dd", "525_2hd", "35_2dd", "35_2hd"],
                     help="86Box drive type of drive A: (default: the machine's own, 360K)")
     a = ap.parse_args()
@@ -859,10 +863,10 @@ def main():
             a.machine = "m24"
         if a.machine != "m24":
             sys.exit("--emulator pce is the Olivetti M24 build: use --machine m24")
-        if a.fdd or "720" in (a.drive_a, a.drive_b):
-            sys.exit("--emulator pce: 360K floppies only so far (ticket 36)")
-        if SUITES[a.suite].get("pipe"):
-            sys.exit("--emulator pce: the suites that talk over a serial pipe (kermit, timing) are not done yet (ticket 36)")
+        if a.fdd:
+            sys.exit("--fdd is an 86Box drive type: not for --emulator pce")
+        if a.suite in ("kermit", "kermit2"):
+            sys.exit("--emulator pce: PCE's serial line here only writes to a file (stdio driver); Kermit needs both ways")
     MACHINE = a.machine
     FDD = a.fdd
     DRIVE_A, DRIVE_B = a.drive_a, a.drive_b
@@ -887,6 +891,8 @@ def main():
     elif a.suite in ("hdpersist", "wordstar", "wsshare", "hddrives", "dbase"):
         sys.exit("--suite %s needs --hd" % a.suite)
     bdir = machines.build_dir(a.machine, a.hd, a.drive_b, a.drive_a)
+    global BUILD
+    BUILD = bdir
     image = a.image or os.path.join(bdir, machines.image_name(a.machine, a.hd, suite["image"]))
     timeout = a.timeout or suite["timeout"]
     concurrency = a.suite == "concurrency"
@@ -915,6 +921,7 @@ def main():
             hd = cpmdisk.load(img_path)
             hd.put("BIG.DAT", BIG)
             cpmdisk.save(img_path, hd.img)
+        line = suite.get("pipe", False)         # the COM port with a program of ours at the other end
         if EMULATOR == "pce":
             write_pce_config(work, img_path, a.hd, floppy_b, suite.get("printer", True))
             proc = subprocess.Popen([find_pce(), "-c", os.path.join(work, "pce.cfg"), "-l", os.path.join(work, "pce.log"),
@@ -931,9 +938,12 @@ def main():
             sys.path.insert(0, os.path.join(ROOT, "tests"))
             import kermit_host, timing_host
             peer.clear()
-            talk = (threading.Thread(target=timing_host.run, args=(stop, peer, suite["pipe"]), daemon=True)
+            capture = os.path.join(work, "serial.txt")
+            talk = (threading.Thread(target=timing_host.watch, args=(stop, peer, capture), daemon=True)
+                    if EMULATOR == "pce" else   # no pipe there: time the capture file as it grows
+                    threading.Thread(target=timing_host.run, args=(stop, peer, line), daemon=True)
                     if suite.get("host") == "timing_host" else
-                    threading.Thread(target=kermit_host.run, args=(stop, peer, suite["pipe"], a.suite == "kermit2"), daemon=True))
+                    threading.Thread(target=kermit_host.run, args=(stop, peer, line, a.suite == "kermit2"), daemon=True))
             talk.start()
         try:
             while time.time() - t0 < timeout:

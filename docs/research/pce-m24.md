@@ -33,7 +33,7 @@ vendor\pce-0.2.2-xt-m24\bin\pce-ibmpc.exe -v -c tests\pce-m24.cfg -l build\pce\p
 
 **Screens.** `tools/screenshot.ps1 -Proc pce-ibmpc` captures the PCE window. The suites judge their runs from `SCR D` dumps written to the image, so screenshots are not needed for the checks.
 
-**Speed.** The config has `speed = 2` (a CPU speed multiplier; its exact meaning in PCE is still to be read from `doc/pce-ibmpc.txt`). The log ends with `host system too slow, skipping 1 second` lines; to be checked whether that means emulated time lags behind the host. The `timing` suite (the 50 Hz tick against the wall clock) will show it.
+**Speed.** The config has `speed = 2`. The log can end with `host system too slow, skipping 1 second`, but the `timing` suite passes: 70 s of MP/M time took 70.13 s of the wall clock, so the 50 Hz tick keeps time.
 
 ## The test harness
 
@@ -41,7 +41,11 @@ vendor\pce-0.2.2-xt-m24\bin\pce-ibmpc.exe -v -c tests\pce-m24.cfg -l build\pce\p
 
 One trap: in a character driver's options (`stdio:file=...`) a colon must be doubled, so `U:/Programming/...` has to be written `U::/Programming/...`. With a single colon PCE cut the name at the drive letter and wrote everything into a file called `U` in the working directory.
 
-Not done yet: 720K floppies, the suites that talk over a serial pipe (`kermit`, `timing`: PCE has `tcp`, `pty` and `posix` drivers that could stand in for 86Box's named pipe), `hddrives` and the other suites needing installed applications.
+**720K floppies** (`--drive-a 720`, `--drive-b 720`): the config sets the M24's switch bit (`switches1 = 0x61`) and gives the 720K image 80 cylinders.
+
+**Serial lines only write.** This Windows build of PCE has only the `stdio` and `null` character drivers (no `tcp`, `posix` or `pty`, although `doc/char-drivers.txt` lists them: a `tcp:` driver is accepted without an error and nothing listens). So COM1 can be captured but not fed. For `timing` that is enough: the host notes when the capture file grows. `kermit` and `kermit2` need both directions and cannot run on this build; `test86.py` says so.
+
+Not tried: the suites needing installed applications (`wordstar`, `wsshare`, `dbase`) and `hdpersist`.
 
 ## Results (2026-12-16, M24, status line on)
 
@@ -51,6 +55,10 @@ Not done yet: 720K floppies, the suites that talk over a serial pipe (`kermit`, 
 | parallel, serial | pass | after the path fix above |
 | noprinter | one check fails | see below |
 | hdboot, hdfull (hard disk) | pass, except the date check | reads and writes agree: PIP copy of MPM.SYS and the directory and allocation check pass; the date check, see below |
+| timing | pass | 70.13 s for 70 s |
+| hddrives (hard disk and floppy), with drive B: 360K and 720K | pass | |
+| concurrency, utils with a 720K drive A: | pass | |
+| kermit, kermit2 | cannot run | PCE's serial line here gives no input |
 
 ## Differences from 86Box
 
