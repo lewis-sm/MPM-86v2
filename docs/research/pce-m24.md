@@ -1,0 +1,62 @@
+# MP/M-86 on PCE (Olivetti M24): first boot
+
+Ticket 36. PCE (PC Emulator 0.2.2, by Hampa Hug) is a second emulator for the Olivetti M24 next to 86Box. The user supplied a build already configured for the M24 in `vendor/pce-0.2.2-xt-m24` (git-ignored, GPL, not redistributed). Written 2026-12-16 after the first boot.
+
+## Result so far
+
+- **The M24 floppy image boots to `0A>`** under PCE with no change to the image or the XIOS. The screen shows the new sign-on line `MP/M-86 V2.0 for the IBM PC and PC XT`, the prompt and the status line (`MP/M-86  Console 0  User 0  Printer 0  Drive A:`).
+- `DIR` lists MPM.SYS. The time shown by MP/M is the host's (the M24 clock chip is emulated, `rtc = 1`), and it keeps pace with the wall clock over the minute watched.
+- **Two consoles work:** Alt-F2 switches to console 1 (`1A>`, its own status line, user 1).
+- **The M24 hard-disk image boots to `0C>`** too (`tests/pce-m24-hd.cfg`, the `hdboot` test image built for the M24): banner, `DIR` lists MPM.SYS on C:, and the status line shows `Drive C:` once the STATUS process has refreshed it (for the first half second it shows the start-up text `MP/M-86  Console 0`).
+- The unattended suites run under PCE with `python tools/test86.py --emulator pce [--hd] [--build] --suite NAME` (see "The test harness" and "Results" below).
+
+## How to run it
+
+`tests/pce-m24.cfg` (floppy) and `tests/pce-m24-hd.cfg` (hard disk) are ours, derived from the emulator's `pce-m24.cfg`; they differ in `boot` (0 or 128) and the `disk` block. From the project folder:
+
+```
+mkdir build\pce
+vendor\pce-0.2.2-xt-m24\bin\pce-ibmpc.exe -v -c tests\pce-m24.cfg -l build\pce\pce.log -g olivetti -r
+```
+
+(use `-c tests\pce-m24-hd.cfg` for the hard disk; the image files they name are the build outputs `build/m24/mpm86-m24.img` and `build/m24hd/mpm86-m24hd-hdboot.img`, so build those first, for example `python tools/build_pc1640.py --machine m24 --hd --test hdboot`). `-r` starts running at once, `-g olivetti` picks the M24's video card, `-l` writes the log. The window is an SDL window (the process is `pce-ibmpc`).
+
+## Findings
+
+**Our raw images are used as they are.** The config's `disk` block takes `type = "image"`, the BIOS drive number and the layout `c`, `h`, `s`; the log confirms `drive=0 type=image blocks=720 chs=40/2/9`. No conversion with `pce-img.exe` is needed. `type = "auto"` (what the supplied config uses) recognises a raw image only if it starts with a DOS boot sector, and ours has our own boot sector, so use `image` with the geometry. The hard-disk image is a flat file of 615 cylinders x 4 heads x 17 sectors x 512 bytes (41,820 blocks), and `type = "image"` with `c = 615`, `h = 4`, `s = 17` is accepted (`DISK: drive=128 type=image blocks=41820 chs=615/4/17`). The M24 profile builds the image with 5 heads per cylinder for the BIOS (`hd_heads` in `tools/machines.py`), yet it boots and reads its directory under PCE, so the BIOS and PCE's controller agree on the mapping; why and how is still to be understood (PCE's log shows its controller initialising drive 0 as `c=612 h=4 s=17` from the drive-type switches, `switches = 0b00110111`, before the disk's own geometry is applied). The `hdfull` suite (a PIP copy of MPM.SYS across cylinders, a directory and allocation check) will show whether reads and writes agree. The controller PCE emulates sits at 320h, IRQ 5; without a drive 0x80 the M24 BIOS test shows `Fixed Disk  Not Ready` and boots the floppy.
+
+**No overlay.** The supplied config had `cow = "hd0.cow"` on the hard disk, so writes would not reach the image. Ours has none: **PCE writes straight into the image file**, like 86Box, so the test scripts can read the results from it afterwards. This also means a boot changes `build/m24/mpm86-m24.img` (it is a build output; rebuild it with `python tools/build_m24.py`).
+
+**The M24 BIOS runs unchanged.** `olivetti-m24.rom` is loaded at FC000. The self-test passes (CPU, ROM, DMA, interrupts, 640K of RAM, clock), then `Primary Boot-Strap...` loads our boot sector, MPMLDR and MPM.SYS. PCE emulates the FDC and the hard-disk controller as hardware, with `patch_bios_int19 = 0`, so the ROM's own INT 13h code is what our boot sector and XIOS call, as on a real M24 and under 86Box.
+
+**Keys.** `tools/emukey.ps1` types with Windows scancodes into the 86Box window; a copy that looks for the process `pce-ibmpc` instead worked for text, Enter (`@`) and Alt-F2 (`~2`). The first key of the first call came out as a stray `1` in front of the command once (the second call was clean); to be understood before an unattended run depends on it. The script needs a process-name parameter instead of the fixed `86Box`.
+
+**Screens.** `tools/screenshot.ps1 -Proc pce-ibmpc` captures the PCE window. The suites judge their runs from `SCR D` dumps written to the image, so screenshots are not needed for the checks.
+
+**Speed.** The config has `speed = 2` (a CPU speed multiplier; its exact meaning in PCE is still to be read from `doc/pce-ibmpc.txt`). The log ends with `host system too slow, skipping 1 second` lines; to be checked whether that means emulated time lags behind the host. The `timing` suite (the 50 Hz tick against the wall clock) will show it.
+
+## The test harness
+
+`tools/test86.py --emulator pce` (implies `--machine m24`) does what it does for 86Box: copies the suite's image to `build/test86/test.img`, writes `build/test86/pce.cfg` (the part of `tests/pce-m24.cfg` before its disk block, plus the image as drive A: at 40 x 2 x 9, or with `--hd` as the hard disk at 615 x 4 x 17, plus a second floppy for `hddrives`), starts `pce-ibmpc.exe`, polls the copy for the suite's marker file, stops PCE and judges the files. The suites type themselves from text built into the XIOS, so no key injection is needed. Printer output (LPT1) goes to `parallel.txt` and COM1 to `serial.txt` in that folder. `MPM_PCE` names another `pce-ibmpc.exe`.
+
+One trap: in a character driver's options (`stdio:file=...`) a colon must be doubled, so `U:/Programming/...` has to be written `U::/Programming/...`. With a single colon PCE cut the name at the drive letter and wrote everything into a file called `U` in the working directory.
+
+Not done yet: 720K floppies, the suites that talk over a serial pipe (`kermit`, `timing`: PCE has `tcp`, `pty` and `posix` drivers that could stand in for 86Box's named pipe), `hddrives` and the other suites needing installed applications.
+
+## Results (2026-12-16, M24, status line on)
+
+| Suite | PCE | Notes |
+|---|---|---|
+| concurrency, consoles, statusrow, terminal, sysgen, maxmem, consoles16, utils | pass | `utils` takes 475 s |
+| parallel, serial | pass | after the path fix above |
+| noprinter | one check fails | see below |
+| hdboot, hdfull (hard disk) | pass, except the date check | reads and writes agree: PIP copy of MPM.SYS and the directory and allocation check pass; the date check, see below |
+
+## Differences from 86Box
+
+1. **The M24 clock chip's year.** `hdfull`'s `TOD` check shows `Mon 12/16/30` under PCE where 86Box gives the right 2026. The chip keeps the year modulo 8 and the XIOS reads a window starting at the profile's `rtc_year0` (2024). For 2026 86Box returns 2 (the year modulo 8, which is why the window starts at 2024); PCE returns 6, which is what the years since 1980 (or since 1900) give modulo 8. The two emulators disagree about the base year, and which one is faithful to a real M24 is not known from here (the ROM is the same in both; the difference is what the emulated chip returns). It matters for real hardware: if the M24 BIOS counts from 1980, `rtc_year0` should move so that years are read as 1980 + n modulo 8. To settle it: read what the M24 BIOS itself stores when it sets the date (the ROM's INT 1Ah function 5 code), or ask PCE's author's source.
+2. **A serial port with no device.** `noprinter` expects printing to COM1 with nothing connected to wait (the port reads not ready, as in 86Box with no device). With `driver = "null"` PCE's port does not read not ready: PIP finishes and the prompt returns. The XIOS decides readiness from the line status/modem lines; PCE's null driver most likely raises them. Treat as an emulator difference unless a PCE option leaves the lines low (not found in `doc/char-drivers.txt`).
+
+## Still to do
+
+See the ticket: the hard-disk image, the harness (`test86.py` with a PCE option), the end-of-run detection (polling the image for the marker file as for 86Box, and a way to stop PCE: its monitor or killing the process), and the suites.

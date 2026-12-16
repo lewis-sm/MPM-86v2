@@ -44,3 +44,7 @@ Add an entry to `PROFILES` in `tools/machines.py` (folders and tags, settings an
 ## Status line
 
 Both machines paint the status line (ticket 35) into row 25 of each console's text page, in the same way: the XIOS writes to the page segment of each console, which is the MDA/CGA page of the machine's BIOS mode. The `statusrow` suite passes on both floppy images and on the PC1640 hard-disk image, and `statusrow16` (10 consoles, some in RAM while hidden) on the PC1640. A cursor or scroll that reaches row 24 stops there, so the line is not scrolled away.
+
+## PCE (second emulator for the M24)
+
+`tools/test86.py --emulator pce [--hd] --suite NAME` runs the M24 images in PCE (PC Emulator 0.2.2, configured as an Olivetti M24) instead of 86Box; `--machine m24` is implied and 360K floppies only so far. PCE is not part of the repository: put it in `vendor/pce-0.2.2-xt-m24` or set `MPM_PCE`. `tests/pce-m24.cfg` and `tests/pce-m24-hd.cfg` start it by hand. How it is set up, the results and the differences from 86Box (the clock chip's base year, a serial port with no device) are in [research/pce-m24.md](research/pce-m24.md).

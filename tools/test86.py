@@ -41,6 +41,42 @@ def find_86box():
     sys.exit("86Box.exe not found; set MPM_86BOX")
 
 
+def find_pce():
+    if os.environ.get("MPM_PCE"):
+        return os.environ["MPM_PCE"]
+    p = os.path.join(ROOT, "vendor", "pce-0.2.2-xt-m24", "bin", "pce-ibmpc.exe")
+    if os.path.exists(p):
+        return p
+    sys.exit("pce-ibmpc.exe not found: put PCE in vendor/pce-0.2.2-xt-m24 or set MPM_PCE (ticket 36)")
+
+
+def write_pce_config(vmdir, image, hd, floppy_b=None, printer=True):
+    """Write VMDIR/pce.cfg for PCE configured as an Olivetti M24 (docs/research/pce-m24.md): the part of
+    tests/pce-m24.cfg before its disk block, then IMAGE as drive A: (a 360K floppy, 40 x 2 x 9) or, with HD, as the
+    hard disk (615 x 4 x 17) with drive A: empty. FLOPPY_B is a second floppy. What reaches the parallel port (printer 0)
+    is written to VMDIR/parallel.txt, what reaches COM1 to VMDIR/serial.txt, as the 86Box configuration does.
+    Without PRINTER the parallel port is left out (no printer) and COM1 has no device."""
+    os.makedirs(vmdir, exist_ok=True)
+    path = lambda p: os.path.abspath(p).replace("\\", "/")
+    spec = lambda p: path(p).replace(":", "::")     # in a character driver's options a colon is doubled (U::/...)
+    text = open(os.path.join(ROOT, "tests", "pce-m24.cfg"), encoding="utf-8").read().replace("\r\n", "\n").split("# our floppy")[0]
+    text = re.sub(r"\tboot = \d+", "\tboot = %d" % (128 if hd else 0), text, count=1)
+    for old, new in (("ser1.out", "serial.txt"), ("ser2.out", "serial2.txt"),
+                     ("par1.out", "parallel.txt"), ("par2.out", "parallel2.txt")):
+        text = text.replace("build/pce/" + old, spec(os.path.join(vmdir, new)))
+    if not printer:
+        text = re.sub(r"parport \{\n\taddress = 0x378\n.*?\n\}\n", "", text, count=1, flags=re.S)
+        text = text.replace('driver = "stdio:file=%s:flush=1"' % spec(os.path.join(vmdir, "serial.txt")), 'driver = "null"')
+
+    def disk(drive, file, c, h, s):
+        return ('disk {\n\tdrive    = %s\n\ttype     = "image"\n\tfile     = "%s"\n\tc        = %d\n\th        = %d\n'
+                '\ts        = %d\n\toptional = 1\n}\n\n' % (drive, path(file), c, h, s))
+    text += disk("0x80", image, 615, 4, 17) if hd else disk("0x00", image, 40, 2, 9)
+    if floppy_b:
+        text += disk("0x01", floppy_b, 80 if DRIVE_B == "720" else 40, 2, 9)
+    open(os.path.join(vmdir, "pce.cfg"), "w", encoding="utf-8", newline="\n").write(text)
+
+
 # ------------------------------------------------------------ the emulated machine
 
 CONFIG = """[General]
@@ -96,6 +132,7 @@ MACHINES = {n: (p["box86"]["machine"], p["box86"]["speed"], p["box86"]["hdc"]) f
 MACHINE = machines.DEFAULT
 DRIVE_A = "360"     # --drive-a: drive A: boots a 720K disk (M24; builds with --drive-a 720)
 DRIVE_B = "360"     # --drive-b: the floppy in drive B: of the hddrives suite is 360K (525_2dd) or 720K (35_2dd)
+EMULATOR = "86box"  # --emulator: 86box, or pce (PCE as an Olivetti M24, ticket 36)
 FDD = None          # --fdd: 86Box type of drive A: (525_2dd 360K, 525_2hd 1.2 MB, 35_2dd 720K, 35_2hd 1.44 MB)
 
 
@@ -809,10 +846,23 @@ def main():
                     help="drive A: is a 720K 3.5 inch drive and boots a 720K disk (M24; builds with --drive-a 720)")
     ap.add_argument("--drive-b", choices=["360", "720"], default="360",
                     help="hddrives: drive B: is a 720K 3.5 inch drive with a 720K disk (builds with --drive-b 720)")
+    ap.add_argument("--emulator", choices=["86box", "pce"], default="86box",
+                    help="86box (default), or pce: PCE configured as an Olivetti M24 (vendor/pce-0.2.2-xt-m24; implies "
+                    "--machine m24; 360K floppies only; no pipe suites yet: ticket 36)")
     ap.add_argument("--fdd", choices=["525_2dd", "525_2hd", "35_2dd", "35_2hd"],
                     help="86Box drive type of drive A: (default: the machine's own, 360K)")
     a = ap.parse_args()
-    global MACHINE, FDD, DRIVE_A, DRIVE_B
+    global MACHINE, FDD, DRIVE_A, DRIVE_B, EMULATOR
+    EMULATOR = a.emulator
+    if EMULATOR == "pce":
+        if a.machine == machines.DEFAULT:
+            a.machine = "m24"
+        if a.machine != "m24":
+            sys.exit("--emulator pce is the Olivetti M24 build: use --machine m24")
+        if a.fdd or "720" in (a.drive_a, a.drive_b):
+            sys.exit("--emulator pce: 360K floppies only so far (ticket 36)")
+        if SUITES[a.suite].get("pipe"):
+            sys.exit("--emulator pce: the suites that talk over a serial pipe (kermit, timing) are not done yet (ticket 36)")
     MACHINE = a.machine
     FDD = a.fdd
     DRIVE_A, DRIVE_B = a.drive_a, a.drive_b
@@ -865,10 +915,14 @@ def main():
             hd = cpmdisk.load(img_path)
             hd.put("BIG.DAT", BIG)
             cpmdisk.save(img_path, hd.img)
-        write_config(work, img_path, a.hd, floppy_b, suite.get("printer", True), suite.get("pipe", False))
-
-        proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms"),
-                                 "--noconfirm"])      # lets taskkill close it
+        if EMULATOR == "pce":
+            write_pce_config(work, img_path, a.hd, floppy_b, suite.get("printer", True))
+            proc = subprocess.Popen([find_pce(), "-c", os.path.join(work, "pce.cfg"), "-l", os.path.join(work, "pce.log"),
+                                     "-g", "olivetti", "-r"], cwd=ROOT)
+        else:
+            write_config(work, img_path, a.hd, floppy_b, suite.get("printer", True), suite.get("pipe", False))
+            proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms"),
+                                     "--noconfirm"])      # lets taskkill close it
         t0 = time.time()
         img = b""
         finished = False

@@ -64,6 +64,7 @@ The individual steps and the remaining work are described in [`docs/NEXT.md`](do
 - `python tools/rebuild.py --full` rebuilds everything and runs every suite below (about 20 minutes).
 - `python tools/check.py` is the fast check (about 15 seconds, no emulator): the scripts parse, and the floppy and hard-disk images build. It runs automatically before each commit once you run `python tools/check.py --install`.
 - `python tools/test86.py --build --suite concurrency` boots the floppy image in 86Box and checks that processes overlapped. Other suites: `consoles`, `utils` (every utility is run), `serial`, `parallel` and `noprinter` (printing), `sysgen` (changed system settings); with `--hd`: `hdboot`, `hdfull`, `hdpersist` (boots twice and checks the changes survive).
+- The Olivetti M24 images can also be run in a second emulator, PCE (`--emulator pce`, you supply PCE: [notes](docs/research/pce-m24.md)). Most suites pass there; the differences from 86Box are recorded in the notes.
 
 ## Where to look
 
