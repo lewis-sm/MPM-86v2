@@ -131,9 +131,13 @@ SUITES = {
     # MEMTEST asks for memory on a system with "maximum paragraphs per process" set to 3000 (tests/maxmem-test.ini)
     "maxmem": ["scr c\r", "memtest\r", "scr d mem\r", "scr d done\r"],
     # row 25 kept for the status line (tests/statusrow-test.ini, ticket 35): 30 lines scroll, then ESC Y to row 25
-    "statusrow": ["type rows.txt\r", "scr d sr\r", "scr d sr1 1\r", "user 5\r", "dir hello.txt\r", "dir hello.txt\r",
-                  # console 1 (user 0) dumps console 0's screen, so the file lands in user area 0
-                  "\x021", "user 0\r", "scr d sr5 0\r", "\x020", "user 0\r", "scr d done\r"],
+    "statusrow": ["type rows.txt\r", "scr d sr\r", "scr d sr1 1\r", "user 5\r",
+                  # SCR S holds the console for 15 s, which gives the status line time to follow; the dump then goes
+                  # to user area 5 (the test reads it from there)
+                  "scr s\r", "scr d sr5\r", "user 0\r", "scr d done\r"],
+    # the status line with 10 consoles (tests/statusrow16-test.ini): consoles 7 and up share one screen page and keep
+    # the others in RAM. Console 9's line is dumped while it is hidden and again while it is shown
+    "statusrow16": ["scr d s0 0\r", "scr d s9 9\r", "\x029", "user 0\r", "scr d s9b 9\r", "\x020", "scr d done\r"],
     # a system generated with other settings (tests/sysgen-test.ini): the eighth console works, then MPMSTAT
     "sysgen": ["\x027", "\x037", "user 0\r", "scr c\r", "dir hello.txt\r", "scr d c7\r", "\x01\x01",
                "scr c\r", "type vtdef.txt\r", "scr d vd\r",
@@ -252,7 +256,8 @@ SUITES = {
 
 # suites that are built with system settings of their own
 SUITE_SETTINGS = {"maxmem": "tests/maxmem-test.ini", "sysgen": "tests/sysgen-test.ini", "consoles16": "tests/consoles16-test.ini", "serial": "tests/two-printers-test.ini",
-                  "noprinter": "tests/two-printers-test.ini", "statusrow": "tests/statusrow-test.ini"}
+                  "noprinter": "tests/two-printers-test.ini", "statusrow": "tests/statusrow-test.ini",
+                  "statusrow16": "tests/statusrow16-test.ini", "terminal": "tests/terminal-test.ini"}
 
 
 def _at(row, col):
@@ -601,7 +606,7 @@ def main():
     files.append(("TERM.CMD", open(os.path.join(work, "term.cmd"), "rb").read()))
     # the programs in user area 0 get the system (and read-only) attributes, so that they run from every user area
     system = {n for n, _ in files if n.endswith(".CMD")}
-    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen", "maxmem", "statusrow") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives")):
+    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen", "maxmem", "statusrow", "statusrow16") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives", "statusrow")):
         files += [f for f in utils_suite_files(work, files, defn)
                   # the floppy's 64 directory entries: the terminal fixtures only where they are used
                   if f[0] not in ('VT.TXT', 'VTTEST.CMD') or suite == 'terminal'
@@ -609,7 +614,8 @@ def main():
                   if f[0] != 'VTDEF.TXT' or suite == 'sysgen'
                   if f[0] != 'ROWS.TXT' or suite == 'statusrow']
         if suite == 'utils':        # that suite ends with the directory full: DONE.TXT needs the last entry
-            files = [f for f in files if f[0] != 'LPTEST.CMD']
+            # (and the programs only other suites run: the directory held 64 entries, and the TOD dump failed)
+            files = [f for f in files if f[0] not in ('LPTEST.CMD', 'MEMTEST.CMD', 'TIMING.CMD', 'TERM.CMD')]
     # the user's disk (the default image): installed applications go on the hard disk without being asked for
     yours = not test and not custom
     if hd and not test and not a.freshbuild and not a.no_apps and os.path.isdir(APPS):

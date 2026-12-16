@@ -548,7 +548,8 @@ def check_noprinter(img):
     res.append(("(suite finished) ABORT freed console 0", bool(dir_entries(img, "DONE.TXT")),
                 "console 0 never read another command"))
     t = screen(img, "wait2") or ""
-    last = ([l for l in t.split("\r\n") if l.strip()] or [""])[-1]
+    # (not the status line, row 25, which the system generates by default)
+    last = ([l for l in t.split("\r\n") if l.strip() and not l.startswith("MP/M-86  Console")] or [""])[-1]
     res.append(("serial not ready: console 0 is still waiting in PIP", "PIP" in last.upper(), "last line: " + last))
     shows("serial not ready: console 1 runs commands meanwhile", "two", "HELLO    TXT")
     return res
@@ -605,20 +606,36 @@ def check_statusrow(img):
     # ROWS.TXT: 30 lines, then ESC Y to row 25 and BAD. The cursor stops at row 24 (index 23), BAD is written there;
     # the prompt, the command and the day-file line then scroll it up three rows, to index 20 (21 on 25 rows)
     ok = len(rows) > 24
-    d5 = screen(img, "sr5")
+    d5 = text_of(read_file(img, "SR5.TXT", 5))
     rows5 = [] if d5 is None else [l.rstrip() for l in d5.split("\r\n")][1:]
     # the status RSP fills the line from the console's TMP: console, user, list device and drive (console 1's
     # user number starts as 1)
     return [("row 25 shows the status line (RSP) after scrolling and a cursor move to row 25",
-             ok and rows[24] == "MP/M-86  Console 0  User 0  Printer 0  Drive A:", shown),
+             ok and re.fullmatch(r"MP/M-86  Console 0  User 0  Printer 0  Drive [AC]:", rows[24]), shown),
             ("a console that is not shown has its status line too",
-             len(rows1) > 24 and rows1[24] == "MP/M-86  Console 1  User 1  Printer 0  Drive A:",
+             len(rows1) > 24 and re.fullmatch(r"MP/M-86  Console 1  User 1  Printer 0  Drive [AC]:", rows1[24]),
              "no sr1 dump" if d1 is None else "rows: %r" % rows1[-3:]),
             ("USER 5 shows in the status line", len(rows5) > 24 and rows5[24].startswith("MP/M-86  Console 0  User 5  "),
              "no sr5 dump" if d5 is None else "rows: %r" % rows5[-3:]),
             ("the screen scrolls inside the first 24 rows", ok and rows[19] == "LINE30", shown),
             ("a cursor move to row 25 stops at row 24", ok and rows[20] == "BAD", shown),
             ("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran")]
+
+
+def check_statusrow16(img):
+    """-> list of (check, ok, detail): the status line with 10 consoles; 9 is on the shared page when shown and in RAM
+    when hidden."""
+    res = []
+    for dump, n, label in (("s0", 0, "console 0"), ("s9", 9, "console 9 while hidden"), ("s9b", 9, "console 9 while shown")):
+        d = screen(img, dump)
+        rows = [] if d is None else [l.rstrip() for l in d.split("\r\n")][1:]
+        # a console's user number starts as its number; console 9 is set to user 0 just before the last dump, and the
+        # line follows within a second or two, so either number may show then
+        want = r"MP/M-86  Console %d  User (%d|0)  Printer 0  Drive A:" % (n, n)
+        res.append(("the status line of %s" % label, len(rows) > 24 and re.fullmatch(want, rows[24]) is not None,
+                    "no %s dump" % dump if d is None else "expected %r, row 25: %r" % (want, rows[24:25])))
+    res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
 
 
 def check_sysgen(img):
@@ -710,6 +727,7 @@ SUITES = {
     "maxmem": {"image": "mpm86-pc1640-maxmem.img", "marker": "DONE.TXT", "timeout": 300},
     "sysgen": {"image": "mpm86-pc1640-sysgen.img", "marker": "DONE.TXT", "timeout": 400},
     "statusrow": {"image": "mpm86-pc1640-statusrow.img", "marker": "DONE.TXT", "timeout": 300},
+    "statusrow16": {"image": "mpm86-pc1640-statusrow16.img", "marker": "DONE.TXT", "timeout": 400},
     "parallel": {"image": "mpm86-pc1640-parallel.img", "marker": "DONE.TXT", "timeout": 500},
     "terminal": {"image": "mpm86-pc1640-terminal.img", "marker": "DONE.TXT", "timeout": 300},
     # needs the user's Kermit sources (docs/kermit.md); a host Kermit (tests/kermit_host.py) is on COM1
@@ -920,7 +938,7 @@ def main():
         print("FAIL: could not read the disk image")
         sys.exit(1)
     checks = {"consoles": check_consoles, "consoles16": check_consoles16, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
-              "terminal": check_terminal, "statusrow": check_statusrow, "sysgen": check_sysgen, "maxmem": check_maxmem, "noprinter": check_noprinter, "wordstar": check_wordstar,
+              "terminal": check_terminal, "statusrow": check_statusrow, "statusrow16": check_statusrow16, "sysgen": check_sysgen, "maxmem": check_maxmem, "noprinter": check_noprinter, "wordstar": check_wordstar,
               "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase}
     captured = lambda n: (open(os.path.join(ROOT, "build", "test86", n), "rb").read()
                           if os.path.exists(os.path.join(ROOT, "build", "test86", n)) else b"")

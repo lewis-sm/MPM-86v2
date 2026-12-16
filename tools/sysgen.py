@@ -81,7 +81,7 @@ def defaults():
     for r in RSPS:
         v[r] = "Y"
     v["terminal"] = "H19"       # not a GENSYS question: our XIOS's
-    v["statusline"] = "N"       # likewise: row 25 kept for the status line (ticket 35)
+    v["statusline"] = "Y"       # likewise: row 25 kept for the status line (ticket 35)
     return v
 
 
@@ -361,7 +361,7 @@ def ask(values, hd, read=input, say=print):
             values["terminal"] = answer
 
         answer = one("Keep Row 25 For The Status Line, Y or N", values["statusline"].upper(),
-                     lambda t: clean(Question("", "statusline", "statusline", "N", "yn"), t, hd))
+                     lambda t: clean(Question("", "statusline", "statusline", "Y", "yn"), t, hd))
         if answer is not None:
             values["statusline"] = answer
 

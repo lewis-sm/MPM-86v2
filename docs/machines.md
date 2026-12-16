@@ -40,3 +40,7 @@ The M24 BIOS's INT 1Ah gives no usable date (it showed 09/25/81), so on the M24 
 
 ## Adding a machine
 Add an entry to `PROFILES` in `tools/machines.py` (folders and tags, settings and manifest files, head count, clock source `rtc_year0`, 86Box machine, clock and hard-disk controller) and, if you want a short command, a script like `tools/build_m24.py`. Differences the build cannot know in advance (the BIOS's head count, for one) are found by the XIOS at run time, which is why the XIOS source has no per-machine switches yet.
+
+## Status line
+
+Both machines paint the status line (ticket 35) into row 25 of each console's text page, in the same way: the XIOS writes to the page segment of each console, which is the MDA/CGA page of the machine's BIOS mode. The `statusrow` suite passes on both floppy images and on the PC1640 hard-disk image, and `statusrow16` (10 consoles, some in RAM while hidden) on the PC1640. A cursor or scroll that reaches row 24 stops there, so the line is not scrolled away.

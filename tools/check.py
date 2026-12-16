@@ -108,8 +108,12 @@ def check_settings():
                 problems.append("pressing Enter at every question changes a value")
             keys = sysgen.answers(v, hd)
             drive = "C" if hd else "A"
-            if keys[:8] != ["Y", "1008", "2", "1", "5", "N", "32", drive] or keys[-4:] != ["FFFF", "Y", "Y", "Y"]:
+            tail = ["FFFF", "Y", "Y", "Y", "Y"]      # the status line is on by default: STATUS is one more RSP answered Y
+            if keys[:8] != ["Y", "1008", "2", "1", "5", "N", "32", drive] or keys[-5:] != tail:
                 problems.append("GENSYS would get the wrong answers: %s" % keys)
+            off = dict(v, statusline="N")
+            if sysgen.answers(off, hd)[-4:] != tail[:4] or len(sysgen.answers(off, hd)) != len(keys) - 1:
+                problems.append("without the status line GENSYS would get the wrong answers")
             if sysgen.answers(dict(v, terminal="VT100"), hd) != keys:
                 problems.append("the terminal setting reaches GENSYS")
             for key, bad in (("consoles", "9"), ("printers", "3"), ("ticks_per_second", "3C"), ("os_start", "800"),

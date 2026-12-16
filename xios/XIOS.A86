@@ -938,7 +938,7 @@ endif
 	mov es:2[bx],ax
 	mov ax,0
 if statline eq 1
-	mov ax,offset statbuf
+	mov ax,offset statchg
 endif
 	mov es:4[bx],ax
 	pop es ! pop bx ! pop ax
@@ -949,6 +949,7 @@ statinit:	; blank every console's status line, then "MP/M-86  Console n" in it, 
 		; the status RSP writes its own
 	push ax ! push bx ! push cx ! push si ! push di ! push ds ! push es
 	cld ! mov ax,cs ! mov ds,ax ! mov es,ax
+	mov di,offset statchg ! mov cx,16 ! mov al,1 ! rep stosb	;every line to be painted
 	mov di,offset statbuf ! mov cx,80*nconsoles ! mov al,' ' ! rep stosb
 	mov bl,0 ! mov di,offset statbuf
 si_next:	mov si,offset stattxt
@@ -963,18 +964,21 @@ si_u:	add al,'0' ! stosb
 	pop es ! pop ds ! pop di ! pop si ! pop cx ! pop bx ! pop ax
 	ret
 
-paint:		; copy each console's status line (statbuf) into row 25 of the console's screen.
-		; Row 25 is not used by console output (statline), so this can run with
-		; console output half way, and in the tick
+paint:		; copy the status line (statbuf) of each console whose line changed (statchg) into
+		; row 25 of the console's screen. Row 25 is not used by console output (statline), so
+		; this can run with console output half way, and in the tick. Painting all of them
+		; took 17 ms with 10 consoles: a tick is 20 ms
 	push ax ! push bx ! push cx ! push si ! push di ! push ds ! push es
 	cld ! mov ax,cs ! mov ds,ax
 	mov bl,0
-pt_next:	mov bh,0 ! mov di,bx ! shl di,1 ! mov ax,pgseg[di] ! mov es,ax
+pt_next:	mov bh,0 ! cmp statchg[bx],0 ! je pt_skip
+	mov statchg[bx],0
+	mov di,bx ! shl di,1 ! mov ax,pgseg[di] ! mov es,ax
 	mov al,80 ! mul bl ! add ax,offset statbuf ! mov si,ax
 	mov di,statcell*2 ! mov cx,80
 pt_c:	lodsb ! mov ah,statattr ! stosw
 	loop pt_c
-	inc bl ! cmp bl,nconsoles ! jb pt_next
+pt_skip:	inc bl ! cmp bl,nconsoles ! jb pt_next
 	pop es ! pop ds ! pop di ! pop si ! pop cx ! pop bx ! pop ax
 	ret
 endif
@@ -1503,6 +1507,9 @@ secarea	rs 1024
 active		db	0		;console shown on the screen (and reading the keyboard)
 pgseg		rw	nconsoles	;segment where each console's screen is now (a video page, or its buffer)
 if statline eq 1
+			;the status area, in this order (the status RSP finds the rest from statchg: STATUS.A86):
+statchg		rb	16		;a byte a console: 1 = its status line changed, to be painted
+statscr		rb	80		;the status RSP builds a line here, to compare it with the console's own
 statbuf		rb	80*nconsoles	;the status line of each console: text, 80 characters (the status RSP writes it)
 stattxt		db	'MP/M-86  Console ',0
 endif

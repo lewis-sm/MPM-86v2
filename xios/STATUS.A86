@@ -33,8 +33,13 @@ s_ncondev	equ	083h		; number of XIOS consoles (a byte)
 
 	; the XIOS tells us where its status buffer is: a word in the BIOS data
 	; area (segment 40h, offset 0F4h), the offset in the system data segment.
-	; 0 = this XIOS has none.
+	; 0 = this XIOS has none. The offset is of the XIOS's status area:
+	;	+0	16 bytes, one a console: 1 = the line changed, the XIOS paints it and clears the byte
+	;	+16	80 bytes, scratch: the line is built here and compared with the console's own
+	;	+96	80 bytes a console: the status lines
 ica_stat	equ	0f4h
+s_scr		equ	16
+s_lines		equ	96
 delay_ticks	equ	25	; the line is rewritten twice a second (50 ticks a second)
 
 	; PD fields
@@ -85,9 +90,7 @@ again:
 	mov dl,0			; DL = console
 cons:	mov bx,s_ncns ! mov al,[bx]
 	cmp dl,al ! jae again
-	mov al,80 ! mul dl ! add ax,bp	; AX = start of this console's line
-	mov di,ax
-	pushf ! cli			; the XIOS paints in the tick: do not let it see half a line
+	mov di,bp ! add di,s_scr	; the new line is built in the XIOS's scratch line, DI = where it goes
 
 		; find the console's TMP on the thread list
 
@@ -115,11 +118,23 @@ gotpd:	cld
 	mov al,p_dsk[si] ! add al,'A' ! stosb
 	mov al,':' ! stosb
 
-pad:	mov al,80 ! mul dl ! add ax,bp ! add ax,80	; the end of the line
+pad:	mov ax,bp ! add ax,s_scr+80	; the end of the line
 	sub ax,di ! jbe padend
 	mov cx,ax ! mov al,' ' ! rep stosb
-padend:	popf				; interrupts back as they were
-	inc dl
+padend:
+			; the XIOS paints only the lines that changed: compare with the console's line,
+			; and when it differs, copy it and mark it (the XIOS paints marked lines in the tick)
+
+	mov al,80 ! mul dl ! add ax,bp ! add ax,s_lines ! mov di,ax
+	mov si,bp ! add si,s_scr ! mov cx,80
+	cld ! repe cmpsb ! je same
+	mov al,80 ! mul dl ! add ax,bp ! add ax,s_lines ! mov di,ax
+	mov si,bp ! add si,s_scr ! mov cx,80
+	pushf ! cli			; the XIOS paints in the tick: do not let it see half a line
+	rep movsb
+	mov bl,dl ! mov bh,0 ! add bx,bp ! mov al,1 ! mov [bx],al
+	popf				; interrupts back as they were
+same:	inc dl
 	jmp cons
 
 ; DI = where the next character goes (in ES = DS), AL = number, BX = text in the code segment
