@@ -1,9 +1,9 @@
-	title	'PC1640 Loader BIOS (INT 13h/10h/16h)'
+	title	'Loader BIOS (INT 13h/10h/16h)'
 
 ;*********************************************
 ;*                                           *
-;* Loader BIOS for MPMLDR on an Amstrad      *
-;* PC1640 (IBM PC compatible).  Replaces the *
+;* Loader BIOS for MPMLDR on the IBM PC and  *
+;* PC XT (and compatibles).  Replaces the    *
 ;* iSBC 86/12 LDBIOS of the DRI distribution *
 ;* (same jump table, same LDMPM interface).  *
 ;*                                           *
@@ -32,7 +32,7 @@
 ;	processor)
 ;
 ;	The notice above comes from the original DRI loader
-;	BIOS; changes for the Amstrad PC1640 are by the
+;	BIOS; changes for the IBM PC and PC XT are by the
 ;	project authors.
 
 true		equ -1

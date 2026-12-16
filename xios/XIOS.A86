@@ -1,4 +1,4 @@
-	title	'PC1640 XIOS'
+	title	'XIOS for the IBM PC and PC XT'
 
 ;*****************************************************
 ;*
@@ -7,7 +7,8 @@
 ;*
 ;*	       MP/M-86 eXtended I/O System
 ;*			   for
-;*	     Amstrad PC1640 (IBM PC compatible)
+;*	   the IBM PC and PC XT (and compatibles:
+;*	   Amstrad PC1640, Olivetti M24)
 ;*
 ;*	Derived from the DRI example XIOS for the Intel
 ;*	SBC 204 (8080 model, code and data in the System
@@ -25,7 +26,7 @@
 ;*
 ;*	That notice comes from the original DRI file and
 ;*	applies to the parts derived from it.  Changes
-;*	for the Amstrad PC1640 are by the project authors.
+;*	for the IBM PC and PC XT are by the project authors.
 ;*
 ;*	Hardware access is through the PC BIOS:
 ;*	  INT 10h console output, INT 16h console input
@@ -75,7 +76,7 @@ ica		equ	0f0h		;in the BIOS data area (40h): byte = the console shown,
 				;word at ica+2 = bufseg (0 if none): for the test helper SCR,
 				;word at ica+4 = offset of statbuf in this segment (0 if none)
 				;for the status RSP (statline, ticket 35)
-statattr	equ	70h		;the status line is shown in reverse video
+;statattr (the status line's video attribute, 70h = reverse video) is in sysgen.lib
 statcell	equ	80*24		;row 25, where it is painted
 crtc		equ	03d4h		;6845/EGA CRT controller index port
 lptdata		equ	0378h		;list device 0: the parallel port (data;
@@ -1453,7 +1454,7 @@ functab	dw	const		; 0-console status
 
 ;-----------------------------------------------------
 signon	db	cr,lf
-	db	'MP/M-86 V2.0 for Amstrad PC1640',cr,lf,0
+	db	'MP/M-86 V2.0 for the IBM PC and PC XT',cr,lf,0
 
 int_trp	db	' Uninitialized Interrupt',cr,lf,0
 msgrd	db	cr,lf,'Disk read error',0

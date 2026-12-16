@@ -1,4 +1,4 @@
-	title	'PC1640 boot sector for MP/M-86'
+	title	'Boot sector for MP/M-86 on the IBM PC and PC XT'
 
 ;*********************************************
 ;* One-sector boot loader (see System Guide  *

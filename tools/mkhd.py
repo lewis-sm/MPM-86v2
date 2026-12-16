@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a 20 MB hard-disk image (615 cylinders x 4 heads x 17 sectors x 512 bytes) for the PC1640 XIOS.
+"""Build a 20 MB hard-disk image (615 cylinders x 4 heads x 17 sectors x 512 bytes) for the PC XIOS.
 
 Cylinder 0 is outside the CP/M volume: sector 1 is the boot sector with the partition table, sectors 2-18
 (17 sectors, continuing on head 1) hold the MPMLDR code. The partition (type DBh, active) is cylinders

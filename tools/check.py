@@ -114,6 +114,13 @@ def check_settings():
             off = dict(v, statusline="N")
             if sysgen.answers(off, hd)[-4:] != tail[:4] or len(sysgen.answers(off, hd)) != len(keys) - 1:
                 problems.append("without the status line GENSYS would get the wrong answers")
+            if [sysgen.attribute(t) for t in ("1f", "7", "1Fh")] != ["1F", "07", "1F"]:
+                problems.append("the status line attribute is read wrongly")
+            for bad in ("0", "100", "xx", ""):
+                if sysgen.validate(dict(v, statusattr=bad), hd)[0] == []:
+                    problems.append("the status line attribute %r is accepted" % bad)
+            if sysgen.answers(dict(v, statusattr="1F"), hd) != keys:       # not a GENSYS question
+                problems.append("the status line attribute changes GENSYS's answers")
             if sysgen.answers(dict(v, terminal="VT100"), hd) != keys:
                 problems.append("the terminal setting reaches GENSYS")
             for key, bad in (("consoles", "9"), ("printers", "3"), ("ticks_per_second", "3C"), ("os_start", "800"),

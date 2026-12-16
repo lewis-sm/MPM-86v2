@@ -82,6 +82,7 @@ def defaults():
         v[r] = "Y"
     v["terminal"] = "H19"       # not a GENSYS question: our XIOS's
     v["statusline"] = "Y"       # likewise: row 25 kept for the status line (ticket 35)
+    v["statusattr"] = "70"      # likewise: its video attribute (70 = reverse video)
     return v
 
 
@@ -125,6 +126,22 @@ def clean(q, text, hd):
             raise SettingsError("%X is outside %X to %X (hexadecimal)" % (n, q.low, q.high))
         value = "%X" % n
     return value
+
+
+def attribute(text):
+    """-> the video attribute byte in TEXT (one or two hex digits, 01 to FF) as two upper-case hex digits.
+    Raises SettingsError."""
+    t = text.strip().upper()
+    if t.endswith("H"):
+        t = t[:-1]
+    try:
+        n = int(t, 16)
+    except ValueError:
+        n = 0
+    if not 1 <= n <= 255 or len(t) > 2:
+        raise SettingsError("the attribute is one or two hex digits, 01 to FF (70 = reverse video, 07 = normal, "
+                            "1F = white on blue), not %r" % text.strip())
+    return "%02X" % n
 
 
 def terminal(text):
@@ -188,6 +205,10 @@ def validate(values, hd):
     if values["statusline"].strip().upper() not in ("Y", "N"):
         errors.append("statusline: answer Y or N")
     try:
+        attribute(values["statusattr"])
+    except SettingsError as e:
+        errors.append("statusattr: %s" % e)
+    try:
         parts = partitions(values["partitions"])
         if max(length for _, length in parts) < 0x1000:
             warnings.append("no memory partition is 64K (1000) or more: larger programs will not load")
@@ -235,7 +256,8 @@ def load(path, hd):
         raise SettingsError("cannot read %s: %s" % (path, e))
     values = defaults()
     known = {"system": {q.key: q.key for q in QUESTIONS}, "memory": {"partitions": "partitions"},
-             "resident": {r.lower(): r for r in RSPS}, "xios": {"terminal": "terminal", "statusline": "statusline"}}
+             "resident": {r.lower(): r for r in RSPS}, "xios": {"terminal": "terminal", "statusline": "statusline",
+                      "statusattr": "statusattr"}}
     for section in ini.sections():
         if section not in known:
             raise SettingsError("%s: unknown section [%s]" % (path, section))
@@ -268,7 +290,9 @@ def render(values, hd):
             "# The terminal each console starts as: H19 (includes VT52) or VT100 (ANSI). TERM changes it.",
             "terminal = %s" % values["terminal"],
             "# Y keeps the bottom row of every console (row 25) for the status line: programs get 24 rows.",
-            "statusline = %s" % values["statusline"]]
+            "statusline = %s" % values["statusline"],
+            "# The video attribute of the status line, in hexadecimal: 70 reverse video, 07 normal, 1F white on blue.",
+            "statusattr = %s" % values["statusattr"]]
     return "\n".join(out) + "\n"
 
 
@@ -364,6 +388,10 @@ def ask(values, hd, read=input, say=print):
                      lambda t: clean(Question("", "statusline", "statusline", "Y", "yn"), t, hd))
         if answer is not None:
             values["statusline"] = answer
+        if values["statusline"].strip().upper() == "Y":
+            answer = one("Video Attribute Of The Status Line, Hex (70 = Reverse Video)", values["statusattr"], attribute)
+            if answer is not None:
+                values["statusattr"] = answer
 
         errors, warnings = validate(values, hd)
         for w in warnings:

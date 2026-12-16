@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a 360K pure CP/M-86 floppy image for the PC1640 XIOS.
+"""Build a 360K pure CP/M-86 floppy image for the PC XIOS.
 
 Geometry (matches xios/PC360.DEF): 40 cylinders x 2 heads x 9 sectors x 512 bytes.
 CP/M "track" T = one head of one cylinder (T = cyl*2 + head) = 36 records of 128 bytes;
