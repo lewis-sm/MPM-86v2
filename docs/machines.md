@@ -38,6 +38,8 @@ To start an image by hand in 86Box, use the config `rebuild.py` writes (an exist
 ## The M24 date
 The M24 BIOS's INT 1Ah gives no usable date (it showed 09/25/81), so on the M24 the XIOS reads the clock chip itself (`rtcread` in `xios/XIOS.A86`, ports 70h to 7Fh; the build sets `rtcyear` in `sysgen.lib` from `rtc_year0` in the profile). The chip keeps month, day and time but **no year**: the M24 counts years from a leap year in the low three bits of register 0Fh, so the year is known only modulo 8. The XIOS takes the year in the 8 years starting at `rtc_year0` (2024 to 2031). From 2032 set `rtc_year0` later in `tools/machines.py` and rebuild, or `TOD` shows a year 8 too early. The chip model is 86Box's (`src/machine/m_xt_olivetti.c`); real M24 hardware is untested, so treat the year rule as unconfirmed there.
 
+`test86.py --machine m24 --hd --suite hdfull --date YYYY-MM-DD` starts the chip at noon on that date instead of the host's (it writes `nvr/m24.nvr` in the test folder and sets `time_sync = disabled` for 86Box) and checks that `TOD` shows it, for example `--date 2024-02-29`. M24 and 86Box only.
+
 ## Adding a machine
 Add an entry to `PROFILES` in `tools/machines.py` (folders and tags, settings and manifest files, head count, clock source `rtc_year0`, 86Box machine, clock and hard-disk controller) and, if you want a short command, a script like `tools/build_m24.py`. Differences the build cannot know in advance (the BIOS's head count, for one) are found by the XIOS at run time, which is why the XIOS source has no per-machine switches yet.
 

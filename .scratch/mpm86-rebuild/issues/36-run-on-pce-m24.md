@@ -21,16 +21,16 @@ The user has put a ready-made PCE for the M24 in `vendor/pce-0.2.2-xt-m24` (git-
 
 **Blocked by:** 21 (M24 profiles, done). Nothing else.
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-17), except `kermit`/`kermit2` (this PCE build's serial lines give no input)
 
 **Priority:** low (the M24 suites already pass under 86Box; this adds confidence and may find bugs that 86Box hides)
 
-- [ ] `docs/research/pce-m24.md`: how our floppy and HD images boot under PCE (command line, config, image conversion), and the answers to the questions above (started 2026-12-16: floppy, config, keys; open: HD, speed, end of run)
+- [x] `docs/research/pce-m24.md`: how our floppy and HD images boot under PCE (command line, config, image conversion), and the answers to the questions above (2026-12-16 and 2026-12-17: floppy, HD, speed, 720K, serial lines)
 - [x] A PCE config of ours (`tests/pce-m24.cfg`, taking the ROM and the emulator from `vendor/`) that uses our raw images with `type = "image"` and their geometry, and no `cow` overlay (floppy only so far)
 - [x] The floppy image (`build/m24/mpm86-m24.img`) boots to `0A>` under PCE (2026-12-16: banner, status line, `DIR`, Alt-F2 to console 1 all work)
 - [x] The hard-disk image boots to `0C>` under PCE (2026-12-16: `tests/pce-m24-hd.cfg`, the `hdboot` test image; `DIR` works, status line shows `Drive C:`). Open: why the 5-head mapping works with PCE's 4-head disk (see the note), and whether writes agree (`hdfull`)
 - [x] `tools/test86.py --emulator pce` runs a suite under PCE and judges it from the image, with the same checks as for 86Box (floppy and hard disk, 360K and 720K)
 - [x] `concurrency`, `consoles` and `statusrow` pass under PCE on the M24 floppy; `hdfull` passes on the M24 hard disk except the date check (2026-12-16; see the note)
 - [x] The other M24 suites pass, or each difference from 86Box has a recorded cause. 2026-12-16: `utils`, `terminal`, `sysgen`, `maxmem`, `serial`, `parallel`, `consoles16`, `hdboot`, `timing`, `hddrives` (B: 360K and 720K) and 720K drive A: (`concurrency`, `utils`) pass. Recorded differences: the M24 clock chip's year (`hdfull` shows 2030), a serial port with no device (`noprinter`), and `kermit`/`kermit2` cannot run (this PCE build has no serial input). Not tried: `wordstar`, `wsshare`, `dbase`, `hdpersist`
-- [ ] `docs/machines.md` names PCE as a second emulator for the M24; `docs/research/olivetti-m24.md` and `README.md` (testing section) updated
-- [ ] Licence note: PCE is not redistributed; `NOTICE.md` and `tools/vendor.json` only if a download source exists
+- [x] `docs/machines.md` names PCE as a second emulator for the M24; `docs/research/olivetti-m24.md` and `README.md` (testing section) updated
+- [x] Licence note: PCE (GPL) is not redistributed and has no download source in the repo, so `NOTICE.md` and `tools/vendor.json` are unchanged; `docs/research/pce-m24.md` says so

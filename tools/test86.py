@@ -136,8 +136,22 @@ MACHINE = machines.DEFAULT
 DRIVE_A = "360"     # --drive-a: drive A: boots a 720K disk (M24; builds with --drive-a 720)
 DRIVE_B = "360"     # --drive-b: the floppy in drive B: of the hddrives suite is 360K (525_2dd) or 720K (35_2dd)
 EMULATOR = "86box"  # --emulator: 86box, or pce (PCE as an Olivetti M24, ticket 36)
+DATE = None         # --date: the date the M24's clock chip starts with (a datetime.date), not the host's
 FDD = None          # --fdd: 86Box type of drive A: (525_2dd 360K, 525_2hd 1.2 MB, 35_2dd 720K, 35_2hd 1.44 MB)
 BUILD = os.path.join(ROOT, "build", "pc1640")   # the build folder of the image under test
+
+
+def mm58174_regs(d):
+    """The 16 registers of the M24's MM58174 for noon on D: one BCD digit each (units, then tens), as 86Box keeps
+    them. The chip has no year: the M24 BIOS counts years from a leap year in register 15 (docs/research/year-2000.md)."""
+    r = [0] * 16
+    r[6], r[7] = 12 % 10, 12 // 10              # hours (minutes and seconds stay 0)
+    r[8], r[9] = d.day % 10, d.day // 10
+    r[10] = (d.weekday() + 1) % 7 + 1           # 1 = Sunday
+    r[11], r[12] = d.month % 10, d.month // 10
+    r[15] = d.year % 8
+    r[13] = 8 >> (r[15] & 3)
+    return bytes(r)
 
 
 def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
@@ -168,6 +182,10 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
     if floppy_b:
         floppy_b = os.path.abspath(floppy_b).replace("\\", "/")
         text = text.replace("fdd_02_type = none\n", "fdd_02_type = %s\nfdd_02_fn = %s\n" % ("35_2dd" if DRIVE_B == "720" else "525_2dd", floppy_b))
+    if DATE:                                    # the chip keeps its time from VMDIR/nvr/m24.nvr, not the host's
+        text = text.replace("[Machine]\n", "[Machine]\ntime_sync = disabled\n", 1)
+        os.makedirs(os.path.join(vmdir, "nvr"), exist_ok=True)
+        open(os.path.join(vmdir, "nvr", "m24.nvr"), "wb").write(mm58174_regs(DATE))
     open(os.path.join(vmdir, "86box.cfg"), "w").write(text)
 
 
@@ -386,7 +404,7 @@ def check_hdfull(img):
     res.append(("directory and allocation consistent", not p, "; ".join(p[:3])))
     # TOD shows the host's date (86Box gives the PC its clock from the host's), allowing for midnight
     shown = screen(img, "CLK")
-    days = [datetime.date.today() + datetime.timedelta(d) for d in (-1, 0, 1)]
+    days = [DATE] if DATE else [datetime.date.today() + datetime.timedelta(d) for d in (-1, 0, 1)]
     want = ["%s %02d/%02d/%02d" % (d.strftime("%a"), d.month, d.day, d.year % 100) for d in days]
     res.append(("TOD shows the PC's date", shown is not None and any(w in shown for w in want),
                 "wanted one of %s; screen: %s" % (want, " | ".join(
@@ -846,6 +864,8 @@ def main():
     ap.add_argument("--hd", action="store_true", help="boot the hard-disk image (build_pc1640.py --hd --test ...), no floppy")
     ap.add_argument("--machine", default=machines.DEFAULT, choices=list(MACHINES),
                     help="the machine to build for and run (tools/machines.py; default %s)" % machines.DEFAULT)
+    ap.add_argument("--date", metavar="YYYY-MM-DD",
+                    help="start the M24's clock chip at noon on this date (86Box; with --suite hdfull: TOD must show it)")
     ap.add_argument("--drive-a", choices=["360", "720"], default="360",
                     help="drive A: is a 720K 3.5 inch drive and boots a 720K disk (M24; builds with --drive-a 720)")
     ap.add_argument("--drive-b", choices=["360", "720"], default="360",
@@ -868,6 +888,13 @@ def main():
         if a.suite in ("kermit", "kermit2"):
             sys.exit("--emulator pce: PCE's serial line here only writes to a file (stdio driver); Kermit needs both ways")
     MACHINE = a.machine
+    global DATE
+    if a.date:
+        if a.emulator != "86box" or a.machine != "m24":
+            sys.exit("--date: only for --machine m24 on 86Box (PCE has no way to set its clock)")
+        if a.suite != "hdfull":
+            sys.exit("--date: only --suite hdfull checks the date")
+        DATE = datetime.date.fromisoformat(a.date)
     FDD = a.fdd
     DRIVE_A, DRIVE_B = a.drive_a, a.drive_b
     suite = SUITES[a.suite]

@@ -14,13 +14,13 @@
 
 **Blocked by:** None (can start immediately); related to 16 (done) and 21 (machine profiles: other PCs differ in clock hardware)
 
-**Status:** done (2026-12-09), except the fixed-date test
+**Status:** done (2026-12-17)
 
 **Priority:** low
 
 - [x] Decision recorded: INT 1Ah functions 4 and 2; the century comes in the year word; a failed call or a date outside 1978 to 2077 leaves the system file's stored date (`docs/research/year-2000.md`)
 - [x] After boot, `TOD` shows the PC's date and time, including a date after 1999 (the current date, 2026)
-- [ ] An unattended test with a chosen date (for example 29 February 2024): not done. 86Box takes the PC's clock from the host, so the `hdfull` suite compares `TOD` with the host's date instead
+- [x] An unattended test with a chosen date: `test86.py --machine m24 --hd --suite hdfull --date 2024-02-29` (2026-12-17; also 2028-02-29, 2031-12-31, 2025-03-01 pass). Only on the M24: its clock chip is set through 86Box's NVR file with `time_sync = disabled`. The PC1640 takes its date from the BIOS and was not given a chosen date
 - [x] `README.md` Dates line and `docs/research/year-2000.md` updated; `docs/divergences.md` needs no change (our own XIOS)
 
 ## Comments
