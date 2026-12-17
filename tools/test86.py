@@ -141,7 +141,6 @@ MACHINES = {n: (p["box86"]["machine"], p["box86"]["speed"], p["box86"]["hdc"]) f
 MACHINE = machines.DEFAULT
 DRIVE_A = "360"     # --drive-a: drive A: boots a 720K disk (M24; builds with --drive-a 720)
 DRIVE_B = "360"     # --drive-b: the floppy in drive B: of the hddrives suite is 360K (525_2dd) or 720K (35_2dd)
-EMULATOR = "86box"  # --emulator: 86box, or pce (PCE as an Olivetti M24, ticket 36)
 DATE = None         # --date: the date the M24's clock chip starts with (a datetime.date), not the host's
 FDD = None          # --fdd: 86Box type of drive A: (525_2dd 360K, 525_2hd 1.2 MB, 35_2dd 720K, 35_2hd 1.44 MB)
 BUILD = os.path.join(ROOT, "build", "pc1640")   # the build folder of the image under test
@@ -193,6 +192,86 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
         os.makedirs(os.path.join(vmdir, "nvr"), exist_ok=True)
         open(os.path.join(vmdir, "nvr", "m24.nvr"), "wb").write(mm58174_regs(DATE))
     open(os.path.join(vmdir, "86box.cfg"), "w").write(text)
+
+
+# ------------------------------------------------------------ the emulators
+# One class for each emulator the suites can run on. main() and run_vm() ask these objects and do not test the
+# emulator's name: a new emulator (MAME, ticket 24) is another class here, listed in EMULATORS.
+
+def _hosts():
+    """The host side of a serial line: tests/kermit_host.py and tests/timing_host.py."""
+    sys.path.insert(0, os.path.join(ROOT, "tests"))
+    import kermit_host, timing_host
+    return kermit_host, timing_host
+
+
+class Emulator:
+    name = ""               # the --emulator value
+    machines = None         # the --machine values it runs (the first is its default); None: every machine
+    fdd = True              # it takes --fdd
+    clock = True            # --date can set its clock
+    no_suites = {}          # suite name -> why it cannot run here
+
+    def validate(self, a):
+        """Exit with a message if the options in A (the parsed arguments) ask for what this emulator cannot do."""
+        if self.machines:
+            if a.machine == machines.DEFAULT:
+                a.machine = self.machines[0]
+            if a.machine not in self.machines:
+                sys.exit("--emulator %s runs only %s: use --machine %s" % (self.name, ", ".join(self.machines), self.machines[0]))
+        if a.fdd and not self.fdd:
+            sys.exit("--fdd is an 86Box drive type: not for --emulator %s" % self.name)
+        if a.suite in self.no_suites:
+            sys.exit("--emulator %s: %s" % (self.name, self.no_suites[a.suite]))
+        if a.date:
+            if not self.clock or a.machine != "m24":
+                sys.exit("--date: only for --machine m24 on an emulator whose clock can be set (86box)")
+            if a.suite != "hdfull":
+                sys.exit("--date: only --suite hdfull checks the date")
+
+    def launch(self, work, image, hd, floppy_b, printer, line):
+        """Write the configuration into WORK and start the emulator on IMAGE. LINE is the COM port (1 or 2) with a
+        program of ours at the other end, or False. -> the subprocess."""
+        raise NotImplementedError
+
+    def serial_host(self, name, suite, work, line):
+        """The host side of LINE for suite NAME: -> (function, extra arguments), called as function(stop, result, *extra)."""
+        raise NotImplementedError
+
+
+class Box86(Emulator):
+    name = "86box"
+
+    def launch(self, work, image, hd, floppy_b, printer, line):
+        write_config(work, image, hd, floppy_b, printer, line)
+        return subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms"),
+                                 "--noconfirm"])      # lets taskkill close it
+
+    def serial_host(self, name, suite, work, line):    # a Windows named pipe
+        kermit_host, timing_host = _hosts()
+        if suite.get("host") == "timing_host":
+            return timing_host.run, (line,)
+        return kermit_host.run, (line, name == "kermit2")
+
+
+class Pce(Emulator):
+    name = "pce"            # PCE configured as an Olivetti M24 (ticket 36, docs/research/pce-m24.md)
+    machines = ("m24",)
+    fdd = False
+    clock = False           # PCE has no way to set its clock
+    no_suites = dict.fromkeys(("kermit", "kermit2"), "PCE's serial line here only writes to a file (stdio driver); "
+                              "Kermit needs both ways")
+
+    def launch(self, work, image, hd, floppy_b, printer, line):
+        write_pce_config(work, image, hd, floppy_b, printer)
+        return subprocess.Popen([find_pce(), "-c", os.path.join(work, "pce.cfg"), "-l", os.path.join(work, "pce.log"),
+                                 "-g", "olivetti", "-r"], cwd=ROOT)
+
+    def serial_host(self, name, suite, work, line):    # no pipe: time the capture file as it grows
+        return _hosts()[1].watch, (os.path.join(work, "serial.txt"),)
+
+
+EMULATORS = {e.name: e() for e in (Box86, Pce)}
 
 
 # ------------------------------------------------------------ reading the CP/M image
@@ -876,30 +955,17 @@ def main():
                     help="drive A: is a 720K 3.5 inch drive and boots a 720K disk (M24; builds with --drive-a 720)")
     ap.add_argument("--drive-b", choices=["360", "720"], default="360",
                     help="hddrives: drive B: is a 720K 3.5 inch drive with a 720K disk (builds with --drive-b 720)")
-    ap.add_argument("--emulator", choices=["86box", "pce"], default="86box",
+    ap.add_argument("--emulator", choices=list(EMULATORS), default="86box",
                     help="86box (default), or pce: PCE configured as an Olivetti M24 (vendor/pce-0.2.2-xt-m24; implies "
                     "--machine m24; ticket 36)")
     ap.add_argument("--fdd", choices=["525_2dd", "525_2hd", "35_2dd", "35_2hd"],
                     help="86Box drive type of drive A: (default: the machine's own, 360K)")
     a = ap.parse_args()
-    global MACHINE, FDD, DRIVE_A, DRIVE_B, EMULATOR
-    EMULATOR = a.emulator
-    if EMULATOR == "pce":
-        if a.machine == machines.DEFAULT:
-            a.machine = "m24"
-        if a.machine != "m24":
-            sys.exit("--emulator pce is the Olivetti M24 build: use --machine m24")
-        if a.fdd:
-            sys.exit("--fdd is an 86Box drive type: not for --emulator pce")
-        if a.suite in ("kermit", "kermit2"):
-            sys.exit("--emulator pce: PCE's serial line here only writes to a file (stdio driver); Kermit needs both ways")
+    global MACHINE, FDD, DRIVE_A, DRIVE_B, DATE
+    emulator = EMULATORS[a.emulator]
+    emulator.validate(a)
     MACHINE = a.machine
-    global DATE
     if a.date:
-        if a.emulator != "86box" or a.machine != "m24":
-            sys.exit("--date: only for --machine m24 on 86Box (PCE has no way to set its clock)")
-        if a.suite != "hdfull":
-            sys.exit("--date: only --suite hdfull checks the date")
         DATE = datetime.date.fromisoformat(a.date)
     FDD = a.fdd
     DRIVE_A, DRIVE_B = a.drive_a, a.drive_b
@@ -955,28 +1021,15 @@ def main():
             hd.put("BIG.DAT", BIG)
             cpmdisk.save(img_path, hd.img)
         line = suite.get("pipe", False)         # the COM port with a program of ours at the other end
-        if EMULATOR == "pce":
-            write_pce_config(work, img_path, a.hd, floppy_b, suite.get("printer", True))
-            proc = subprocess.Popen([find_pce(), "-c", os.path.join(work, "pce.cfg"), "-l", os.path.join(work, "pce.log"),
-                                     "-g", "olivetti", "-r"], cwd=ROOT)
-        else:
-            write_config(work, img_path, a.hd, floppy_b, suite.get("printer", True), suite.get("pipe", False))
-            proc = subprocess.Popen([find_86box(), "-P", work, "-R", os.path.join(ROOT, "vendor", "86box-roms"),
-                                     "--noconfirm"])      # lets taskkill close it
+        proc = emulator.launch(work, img_path, a.hd, floppy_b, suite.get("printer", True), line)
         t0 = time.time()
         img = b""
         finished = False
         stop = threading.Event()
-        if suite.get("pipe"):
-            sys.path.insert(0, os.path.join(ROOT, "tests"))
-            import kermit_host, timing_host
+        if line:
             peer.clear()
-            capture = os.path.join(work, "serial.txt")
-            talk = (threading.Thread(target=timing_host.watch, args=(stop, peer, capture), daemon=True)
-                    if EMULATOR == "pce" else   # no pipe there: time the capture file as it grows
-                    threading.Thread(target=timing_host.run, args=(stop, peer, line), daemon=True)
-                    if suite.get("host") == "timing_host" else
-                    threading.Thread(target=kermit_host.run, args=(stop, peer, line, a.suite == "kermit2"), daemon=True))
+            target, extra = emulator.serial_host(a.suite, suite, work, line)
+            talk = threading.Thread(target=target, args=(stop, peer) + extra, daemon=True)
             talk.start()
         try:
             while time.time() - t0 < timeout:
@@ -992,7 +1045,7 @@ def main():
                     break
         finally:
             stop.set()
-            if suite.get("pipe"):
+            if line:
                 talk.join(10)
             if not a.keep_open:
                 if os.name == "nt":
