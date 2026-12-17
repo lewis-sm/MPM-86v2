@@ -21,7 +21,7 @@ The user has put a ready-made PCE for the M24 in `vendor/pce-0.2.2-xt-m24` (git-
 
 **Blocked by:** 21 (M24 profiles, done). Nothing else.
 
-**Status:** done (2026-12-17), except `kermit`/`kermit2` (this PCE build's serial lines give no input)
+**Status:** done (2026-12-17), except the open boxes below: `kermit`/`kermit2`, four suites not yet tried, and the head-count question
 
 **Priority:** low (the M24 suites already pass under 86Box; this adds confidence and may find bugs that 86Box hides)
 
@@ -33,4 +33,7 @@ The user has put a ready-made PCE for the M24 in `vendor/pce-0.2.2-xt-m24` (git-
 - [x] `concurrency`, `consoles` and `statusrow` pass under PCE on the M24 floppy; `hdfull` passes on the M24 hard disk except the date check (2026-12-16; see the note)
 - [x] The other M24 suites pass, or each difference from 86Box has a recorded cause. 2026-12-16: `utils`, `terminal`, `sysgen`, `maxmem`, `serial`, `parallel`, `consoles16`, `hdboot`, `timing`, `hddrives` (B: 360K and 720K) and 720K drive A: (`concurrency`, `utils`) pass. Recorded differences: the M24 clock chip's year (`hdfull` shows 2030), a serial port with no device (`noprinter`), and `kermit`/`kermit2` cannot run (this PCE build has no serial input). Not tried: `wordstar`, `wsshare`, `dbase`, `hdpersist`
 - [x] `docs/machines.md` names PCE as a second emulator for the M24; `docs/research/olivetti-m24.md` and `README.md` (testing section) updated
+- [ ] `kermit` and `kermit2` under PCE: the Windows build here has only the `stdio` and `null` serial drivers, so a PCE build with a working input driver (`tcp`, `posix` or `pty`) is needed
+- [ ] `wordstar`, `wsshare`, `dbase` and `hdpersist` under PCE: not tried (the first three need the owner's applications)
+- [ ] Why the M24's 5-head mapping works with PCE's 4-head disk (the HD box above records the question; `hdfull` passes, so reads and writes agree)
 - [x] Licence note: PCE (GPL) is not redistributed and has no download source in the repo, so `NOTICE.md` and `tools/vendor.json` are unchanged; `docs/research/pce-m24.md` says so

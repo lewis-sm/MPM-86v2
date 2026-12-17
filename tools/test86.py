@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unattended tests on the 86Box PC1640.
+"""Unattended tests on the 86Box PC1640 and M24 (and the M24 under PCE, --emulator pce).
 
 Build a test image first (`python tools/build_pc1640.py --test [suite]`). The XIOS of that
 image types the suite's commands itself (AUTOTYPE.LIB), so no keystrokes are injected and no window
@@ -16,7 +16,13 @@ timeout), stops 86Box, and judges the files.
   hddrives (--hd)        drive letters: floppies A: and B:, hard disk C:
   dbase (--hd)           dBASE II creates, lists and indexes a database (needs tools/install_dbase.py)
 
-Usage: test86.py [--suite concurrency|utils] [--image PATH] [--timeout S] [--keep-open]
+Usage: test86.py [--suite NAME] [--hd] [--machine pc1640|m24] [--emulator 86box|pce] [--drive-a 720] [--drive-b 720]
+                 [--date YYYY-MM-DD] [--build] [--image PATH] [--timeout S] [--keep-open]
+  --emulator pce   the M24 under PCE (docs/research/pce-m24.md); the kermit suites cannot run there
+  --date           start the M24's clock chip at noon on that date, 86Box and --suite hdfull only (ticket 32)
+  --drive-a/-b 720 a 720K 3.5 inch drive A: (M24) or B: (docs/machines.md)
+  --build          build the image for the suite first (tools/build_pc1640.py)
+The suite list above is not complete: SUITES, further down, is.
 """
 import argparse, threading, datetime, glob, os, re, shutil, subprocess, sys, time
 
@@ -150,7 +156,7 @@ def mm58174_regs(d):
     r[10] = (d.weekday() + 1) % 7 + 1           # 1 = Sunday
     r[11], r[12] = d.month % 10, d.month // 10
     r[15] = d.year % 8
-    r[13] = 8 >> (r[15] & 3)
+    r[13] = 8 >> (r[15] & 3)                    # leap-year status as 86Box sets it: 8, 4, 2, 1 by the year's low two bits
     return bytes(r)
 
 
