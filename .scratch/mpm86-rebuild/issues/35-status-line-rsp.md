@@ -26,6 +26,8 @@
 - [x] PC1640 and M24 floppy, the PC1640 hard disk and 10 consoles (`statusrow16`, console 9 hidden and shown) pass (2026-12-15); the M24 hard disk was not run
 - [x] `docs/divergences.md`, `docs/sysgen.md`, `docs/terminal.md`, `docs/machines.md` (if per machine), README features updated
 
+**Status:** done (2026-12-16)
+
 **Priority:** low
 
 **Blocked by:** nothing

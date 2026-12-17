@@ -13,6 +13,8 @@
 - [ ] 1.2 MB and 1.44 MB definitions, if the drives work on a machine we support
 - [ ] `docs/disk-tool.md`, `docs/divergences.md` (if DRI code changes) and `docs/machines.md` updated
 
+**Status:** in progress (720K done; 1.2 MB and 1.44 MB open: the M24's ROM has no switch for them)
+
 **Priority:** low
 
 **Blocked by:** nothing; ticket 19's host tool already writes the 720K image

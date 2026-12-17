@@ -7,3 +7,6 @@ __pycache__/
 /sysgen-floppy.ini
 /sysgen-m24-hd.ini
 /sysgen-m24-floppy.ini
+# scratch scripts, logs and backups loose in .scratch/ (the feature folders under it, with the tickets, are tracked)
+/.scratch/*
+!/.scratch/*/

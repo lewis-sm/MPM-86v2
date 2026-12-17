@@ -7,7 +7,8 @@
   python tools/check.py --install  point git at .githooks so the pre-commit hook runs this script
 
 Static checks: every tools/*.py compiles; the suites test86.py expects exist in build_pc1640.py (and the
-reverse); the A86/DEF sources and docs have no tab-versus-CRLF surprises that the DRI tools reject.
+reverse); the A86/DEF sources and docs have no tab-versus-CRLF surprises that the DRI tools reject; every ticket has a
+Status and none marked done has an open box; test86.py has no hard-coded build/pc1640 path.
 Build checks: build_pc1640.py builds the floppy and HD images (the assemblers, GENDEF, GENSYS and the image
 builders all run; an assembler error or a missing "wrote" line fails the check). The 86Box suites are the
 slower second line: `python tools/test86.py --build [--hd] --suite <name>`.
@@ -70,6 +71,37 @@ def check_suites():
         fail("build_pc1640.py suites that no test86.py suite uses: %s" % ", ".join(extra))
     if not missing and not extra:
         ok("test86.py and build_pc1640.py agree on the suites")
+
+
+def check_tickets():
+    """Every ticket has a Status line, and one that says done has no open box (unless it says "except")."""
+    bad = 0
+    for p in sorted(glob.glob(os.path.join(ROOT, ".scratch", "*", "issues", "*.md"))):
+        text = open(p, encoding="utf-8").read()
+        name = os.path.relpath(p, ROOT)
+        m = re.search(r"^\*\*Status:\*\*(.*)$", text, re.M)
+        if not m:
+            bad += 1
+            fail("%s: no **Status:** line" % name)
+            continue
+        status = m.group(1).strip().lower()
+        open_boxes = len(re.findall(r"^- \[ \]", text, re.M))
+        if status.startswith("done") and "except" not in status and open_boxes:
+            bad += 1
+            fail("%s: status is done but %d box(es) are unticked (tick them, or say \"done, except ...\")" % (name, open_boxes))
+    if not bad:
+        ok("every ticket has a status, and none that is done has an open box")
+
+
+def check_harness():
+    """tools/test86.py judges the image under test: no literal path into the PC1640 build folder except its default."""
+    bad = 0
+    for n, line in enumerate(open(os.path.join(ROOT, "tools", "test86.py"), encoding="utf-8"), 1):
+        if re.search(r'"build",\s*"pc1640"', line) and not line.lstrip().startswith("BUILD ="):
+            bad += 1
+            fail("tools/test86.py line %d: a literal build/pc1640 path (use BUILD, the folder of the image under test)" % n)
+    if not bad:
+        ok("test86.py has no hard-coded build/pc1640 path")
 
 
 def check_sources():
@@ -337,6 +369,8 @@ def main():
     print("checks:")
     check_python()
     check_suites()
+    check_tickets()
+    check_harness()
     check_sources()
     check_settings()
     check_keep()
