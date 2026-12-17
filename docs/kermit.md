@@ -42,6 +42,17 @@ Under *Settings > Ports*, connect the first serial port to a named pipe or to se
 
 Off at start: a lost packet then leaves Kermit waiting until the other end prompts it, or you type Control-C. With `set timer on`, Kermit asks or sends again by itself after the silence the other end asks for (usually 5 seconds). After `receive` it then also gives up if the sender has not started within 16 such waits (about 80 seconds). A busy second console makes the waits longer.
 
+## On real hardware (not yet tried)
+
+Everything here comes from reading the code and from 86Box; no real PC has run it.
+
+- **Cable.** A null-modem cable: transmit crosses to receive, ground goes straight through. Kermit uses no hardware handshake, so three wires are enough (TxD, RxD, ground). Kermit raises DTR and RTS and ignores CTS, DSR and carrier, so a cable that loops them back on each plug does no harm. COM1 as a printer is different: it waits for CTS (see [printing](printing.md)).
+- **Flow control.** XON/XOFF, in the program: it sends XOFF when its 1024-byte receive buffer is three-quarters full and XON again at a quarter. The other Kermit must have XON/XOFF on, or be slow enough not to need it. With no hardware handshake, the other end must not send faster than the PC takes bytes in.
+- **Speed.** 300, 1200, 2400, 4800, 9600, 19200 and 38400 (`set baud`), 8 data bits, no parity, 1 stop bit. The receive interrupt does little, but a busy second console and a slow PC1640 (8 MHz 8086) may lose bytes at 19200 or more: start at 9600 and move up only if no packet is repeated. The program does not turn on a 16550's FIFO.
+- **Ports.** COM1 is 3F8h on IRQ4 and COM2 is 2F8h on IRQ3, taken over while Kermit runs and put back at `exit`. A PC1640 has one serial port; COM2 needs a second card at 2F8h on IRQ3.
+- **Packet size and errors.** Kermit checks each packet and asks for it again if it is damaged, so a noisy line costs speed, not correctness. If a transfer keeps stalling, lower the speed first, then try `set timer on`.
+- **What to report.** Whether 9600 works without repeated packets on a real PC1640 or M24 (86Box cannot show it, see above), and the highest speed that stays clean.
+
 ## Limits
 
 - The console must be an H19 terminal (the setting as shipped). On a console switched to `term vt100` the screen is garbled.
