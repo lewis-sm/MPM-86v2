@@ -16,7 +16,7 @@ PROFILES = {
         "settings": {"floppy": "sysgen-floppy.ini", "hd": "sysgen-hd.ini"},
         "manifest": "images/pc1640hd-default.json",
         "hd_heads": 4,                  # what the PC1640 BIOS reports for the 20 MB drive
-        "drive_a_720": False,           # its drive A: is always 360K (BIOS limit)
+        "drive_a": ("360",),            # the floppy formats its drive A: may be (--drive-a); 360K only: BIOS limit
         "bios_720_head_bit": False,
         "rtc_year0": 0,                 # 0: the date comes from the BIOS (INT 1Ah)
         "box86": {"machine": "pc1640", "speed": 7159092, "hdc": "st506_xt_wd1002a_wx1"},
@@ -27,7 +27,7 @@ PROFILES = {
         "settings": {"floppy": "sysgen-m24-floppy.ini", "hd": "sysgen-m24-hd.ini"},
         "manifest": "images/m24hd-default.json",
         "hd_heads": 5,                  # the M24 BIOS sets the controller to 5 heads (docs/research/olivetti-m24.md)
-        "drive_a_720": True,
+        "drive_a": ("360", "720"),      # the BIOS takes 360K and 720K drives only (ticket 34, docs/machines.md)
         "bios_720_head_bit": True,      # with 3.5" 720K drives the M24 BIOS double-steps unless bit 7 of the head number
                                         # is set: needed to read an 80-track disk (docs/machines.md)
         "rtc_year0": 2024,              # the MM58174 keeps the year modulo 8: the XIOS reads the clock chip itself and
@@ -43,7 +43,7 @@ PROFILES = {
         "settings": {"floppy": "sysgen-floppy.ini", "hd": "sysgen-hd.ini"},
         "manifest": "images/at286hd-default.json",
         "hd_heads": 4,                  # AT drive type 2: 615 x 4 x 17, the same disk as the PC1640's
-        "drive_a_720": True,            # the AT BIOS takes a 720K drive A: (CMOS floppy type 3)
+        "drive_a": ("360", "720", "1200", "1440"),      # CMOS floppy types 1, 3, 2, 4
         "bios_720_head_bit": False,
         "rtc_year0": 0,                 # the date comes from the BIOS (INT 1Ah)
         "box86": {"machine": "award286", "speed": 8000000, "hdc": "ide_isa",
@@ -51,6 +51,10 @@ PROFILES = {
     },
 }
 DEFAULT = "pc1640"
+
+
+FLOPPY_FORMATS = ("360", "720", "1200", "1440")           # tools/cpmdisk.py FORMATS
+DRIVE_TYPES = {"360": "525_2dd", "720": "35_2dd", "1200": "525_2hd", "1440": "35_2hd"}   # the 86Box drive for each
 
 
 def get(name):
@@ -62,9 +66,9 @@ def tag(name, hd):
 
 
 def build_dir(name, hd, drive_b="360", drive_a="360"):
-    """The build folder; a build whose drive B: (--drive-b 720) or A: (--drive-a 720) is a 720K floppy has its own,
-    with -b720 or -a720 added."""
-    return os.path.join(ROOT, "build", tag(name, hd) + ("-a720" if drive_a == "720" else "-b720" if drive_b == "720" else ""))
+    """The build folder; a build whose drive A: (--drive-a) or B: (--drive-b) is not a 360K floppy has its own,
+    with -a or -b and the format added (-a720, -b1440)."""
+    return os.path.join(ROOT, "build", tag(name, hd) + ("-a" + drive_a if drive_a != "360" else "-b" + drive_b if drive_b != "360" else ""))
 
 
 def settings_path(name, hd):

@@ -48,14 +48,16 @@ The form is `python tools/cpmdisk.py <command> <image> ...`. Add `--help` after 
 Makes a blank, formatted data disk.
 
 ```
-python tools/cpmdisk.py new IMAGE [--format 320|360|720|hd]
+python tools/cpmdisk.py new IMAGE [--format 320|360|720|1200|1440|hd]
 ```
 
 | Option | Meaning |
 |---|---|
 | `--format 360` | 360K floppy (the default). Use this for the PC1640. |
 | `--format 320` | 320K floppy for IBM PC CP/M-86. **MP/M on this project cannot read it** ([320K disks](#cpm-86-320k-disks)). |
-| `--format 720` | 720K floppy. MP/M reads it as drive B: of an image built with `--drive-b 720` (PC1640 and M24), and an M24 image built with `--drive-a 720` boots from it (see [machines.md](machines.md)); the standard images do not. |
+| `--format 720` | 720K floppy. MP/M reads it as drive B: of an image built with `--drive-b 720` (PC1640 and M24), and an M24 or 286 AT image built with `--drive-a 720` boots from it (see [machines.md](machines.md)); the standard images do not. |
+| `--format 1200` | 1.2 MB floppy (5.25 inch high density). MP/M reads it as drive A: or B: of an image built with `--drive-a 1200` or `--drive-b 1200` (286 AT; [machines.md](machines.md)). |
+| `--format 1440` | 1.44 MB floppy (3.5 inch high density). The same with `1440`. |
 | `--format hd` | 20 MB hard-disk volume. |
 
 `new` never overwrites an existing file. A new image does not boot; `tools/build.py` makes the bootable ones.
@@ -239,7 +241,9 @@ Files you add to your own hard-disk image (`build/pchd/mpm86-pchd.img`) are kept
 |---|---|---|---|---|---|---|---|---|
 | `320` | 327,680 | 40 x 2 x 8, [side 1 backwards](#track-order-of-the-320k-format) | 1 | 2K | 316K | 64 | 32K | none |
 | `360` | 368,640 | 40 x 2 x 9 | 2 | 2K | 348K | 64 | 32K | `xios/PC360.DEF` |
-| `720` | 737,280 | 80 x 2 x 9 | 2 | 2K | 702K | 256 | 16K | drive B: of a `--drive-b 720` build (`xios/PC360.DEF` with B: changed, see `tools/build.py`) |
+| `720` | 737,280 | 80 x 2 x 9 | 2 | 2K | 702K | 256 | 16K | drive A: or B: of a `--drive-a 720` or `--drive-b 720` build: `xios/PC360.DEF` with that drive's line replaced by one made from this format (`floppy_def` in `tools/build.py`) |
+| `1200` | 1,228,800 | 80 x 2 x 15 | 2 | 4K | 1,176K | 256 | 32K | the same, with `1200` |
+| `1440` | 1,474,560 | 80 x 2 x 18 | 2 | 4K | 1,412K | 256 | 32K | the same, with `1440` |
 | `hd` | 21,411,840 | 615 x 4 x 17 | 4 | 4K | 20,784K | 512 | 32K | `xios/PCHD.DEF` |
 
 A file takes whole blocks and at least one directory entry (a bigger file takes more), so a disk can run out of entries before it runs out of space. All formats use 512-byte sectors and no skew. A CP/M "track" is one head of one cylinder. An image file holds the tracks in the order cylinder 0 head 0, cylinder 0 head 1, cylinder 1 head 0, and so on.

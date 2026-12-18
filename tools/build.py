@@ -27,7 +27,7 @@ An option that is not listed by --help stops the script before it builds.
 """
 import argparse, os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cpm86, cpmimage, imagemanifest, machines, mkfloppy, mkhd, sysgen
+import cpm86, cpmdisk, cpmimage, imagemanifest, machines, mkfloppy, mkhd, sysgen
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V = os.path.join(ROOT, "vendor")
@@ -360,11 +360,12 @@ def options(argv=None):
     ap.add_argument("--hd", action="store_true", help="build the 20 MB hard-disk image instead")
     ap.add_argument("--machine", default=machines.DEFAULT, choices=list(machines.PROFILES),
                     help="the machine to build for (default %s)" % machines.DEFAULT)
-    ap.add_argument("--drive-a", choices=["360", "720"], default="360",
-                    help="the kind of floppy drive A: is (default 360 KB; 720 is a 3.5 inch 720 KB drive that also boots a 720K "
-                         "disk, with B: the same; M24 only; built into build/<machine>-a720)")
-    ap.add_argument("--drive-b", choices=["360", "720"], default="360",
-                    help="the kind of floppy drive B: is (default 360 KB; 720 is a 3.5 inch 720 KB drive, built into build/<machine>-b720)")
+    ap.add_argument("--drive-a", choices=machines.FLOPPY_FORMATS, default="360",
+                    help="the kind of floppy drive A: is: 360 (default), 720 (3.5 inch), 1200 (5.25 inch high density) or 1440 "
+                         "(3.5 inch high density) KB; it also boots a disk of that size, and B: is the same; the machine says which "
+                         "it takes (docs/machines.md); built into build/<machine>-a<size>")
+    ap.add_argument("--drive-b", choices=machines.FLOPPY_FORMATS, default="360",
+                    help="the kind of floppy drive B: is (default 360 KB; as --drive-a; built into build/<machine>-b<size>)")
     ap.add_argument("--add", action="append", default=[], metavar="FOLDER",
                     help="also put this folder's files on the image (may be repeated)")
     ap.add_argument("--image", metavar="FILE", help="write the image to FILE; nothing is kept from an old one")
@@ -449,20 +450,22 @@ def main():
     settings = system_settings(a)       # before anything slow: a mistake in them stops here
     nconsoles = int(settings["consoles"], 16)
     machine = a.machine
-    if a.drive_a == "720" and (hd or not machines.get(machine)["drive_a_720"]):
-        sys.exit("--drive-a 720 is for the floppy build on a machine whose BIOS takes a 720K drive A: (the M24, the 286 "
-                 "AT; the PC1640's drive A: is always 360K)")
+    if a.drive_a != "360" and (hd or a.drive_a not in machines.get(machine)["drive_a"]):
+        sys.exit("--drive-a %s is for the floppy build on a machine whose BIOS takes it: %s takes %s KB (the PC1640's "
+                 "drive A: is always 360K)" % (a.drive_a, machine, ", ".join(machines.get(machine)["drive_a"])))
+    if a.drive_a != "360" and a.drive_b not in ("360", a.drive_a):
+        sys.exit("--drive-a %s makes drive B: the same kind: leave out --drive-b %s" % (a.drive_a, a.drive_b))
     OUT = machines.build_dir(machine, hd, a.drive_b, a.drive_a)
     os.makedirs(OUT, exist_ok=True)
     work = os.path.join(OUT, "work")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     lines = list(SUITES[suite]) if test else []
-    if test and suite == "hddrives" and a.drive_b == "720":
-        # a 720K disk in B: holds more than a 360K one can: the host put a 400K file on it (cylinders 0 to 44); read it,
+    if test and suite == "hddrives" and a.drive_b != "360":
+        # a bigger disk in B: holds more than a 360K one can: the host put a 400K file on it (cylinders 0 to 44); read it,
         # then write a small file, which lands past it (floppies run in real time, so a long write would take too long)
         at = lines.index("scr c\r", 1 + lines.index("pip c:=b:wild*.dat\r"))
-        lines[at:at] = ["pip c:back720.dat=b:fill720.dat[v]\r", "\x01" * 40, "pip b:hi720.txt=c:hello.txt\r", "\x01" * 3]
+        lines[at:at] = ["pip c:backbig.dat=b:fillbig.dat[v]\r", "\x01" * 40, "pip b:hibig.txt=c:hello.txt\r", "\x01" * 3]
     text = "".join(lines)
     items = [str(ord(c)) if ord(c) < 32 or c == "'" else "'%s'" % c for c in text]
     auto = "autostr\tdb\t" + "".join(x + "," for x in items) + "0\r\n"
@@ -486,22 +489,23 @@ def main():
     lddefn = "PCHDLD" if hd else defn       # the loader knows only the drive it boots from, as its A:
     for f in sorted({"XIOS.A86", "CONOUT.A86", "CONDATA.A86", "TERM.A86", "LDBIOS.A86", "BOOT.A86", "STATUS.A86", defn + ".DEF", lddefn + ".DEF"}):
         cpm86.crlf(os.path.join(ROOT, "xios", f), os.path.join(work, f))
-    # a 720K drive is 80 x 2 x 9: 355 blocks of 2K, 256 directory entries (tools/cpmdisk.py "720"). Drive B: gets its own
-    # definition; with --drive-a 720 drive A: (and, as it is the same disk definition, B:) is 720K, the loader's too
+    # a bigger floppy has its definition made from its format in tools/cpmdisk.py (a 720K one is 80 x 2 x 9: 355 blocks of
+    # 2K, 256 directory entries). Drive B: gets its own; with --drive-a drive A: (and, as it is the same disk definition,
+    # B:) is of that format, the loader's too
     p = os.path.join(work, defn + ".DEF")
     d = open(p, newline="").read()
-    if a.drive_a == "720":
-        assert d.count("diskdef 0,1,36,,2048,175,64,64,2") == 1
-        d = d.replace("diskdef 0,1,36,,2048,175,64,64,2", "diskdef 0,1,36,,2048,355,256,256,2")
-    elif a.drive_b == "720":
+    a_def = floppy_def(0, "360")
+    if a.drive_a != "360":
+        assert d.count(a_def) == 1
+        d = d.replace(a_def, floppy_def(0, a.drive_a))
+    elif a.drive_b != "360":
         assert d.count("diskdef 1,0") == 1
-        d = d.replace("diskdef 1,0", "diskdef 1,1,36,,2048,355,256,256,2")
+        d = d.replace("diskdef 1,0", floppy_def(1, a.drive_b))
     open(p, "w", newline="").write(d)
-    if a.drive_a == "720":
+    if a.drive_a != "360" and lddefn != defn:
         p = os.path.join(work, lddefn + ".DEF")
-        if lddefn != defn:
-            d = open(p, newline="").read()
-            open(p, "w", newline="").write(d.replace("diskdef 0,1,36,,2048,175,64,64,2", "diskdef 0,1,36,,2048,355,256,256,2"))
+        d = open(p, newline="").read()
+        open(p, "w", newline="").write(d.replace(a_def, floppy_def(0, a.drive_a)))
     # per-medium parameters used by XIOS, LDBIOS and the boot sector
     # drive letters in order: BIOS drive number and heads of each (drives.lib: XIOS, ldrives.lib: loader)
     floppies = [(0, 2), (1, 2)]
@@ -516,7 +520,7 @@ def main():
             + "dhbit\tdb\t%s\r\n" % ",".join("080h" if (d < 2 and machines.get(machine)["bios_720_head_bit"] and
                                                          (a.drive_a == "720" or (d == 1 and a.drive_b == "720")))
                                                else "0" for d, _ in drives))
-    open(os.path.join(work, "bootcfg.lib"), "w", newline="").write("spt1\tequ\t%d\r\n" % (18 if hd else 10))
+    open(os.path.join(work, "bootcfg.lib"), "w", newline="").write("spt1\tequ\t%d\r\n" % (18 if hd else cpmdisk.FORMATS[a.drive_a].track // 512 + 1))
     cpm86.crlf(os.path.join(ROOT, "tests", "CTEST.A86"), os.path.join(work, "CTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "SCR.A86"), os.path.join(work, "SCR.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "MEMTEST.A86"), os.path.join(work, "MEMTEST.A86"))
@@ -638,7 +642,7 @@ def main():
     suite_img = os.path.join(OUT, "mpm86-%s-%s.img" % (tag, "test" if suite == "concurrency" else suite))
     img = custom or (suite_img if test else default)
     os.makedirs(os.path.dirname(os.path.abspath(img)), exist_ok=True)
-    maker = mkhd if hd else mkfloppy.geometry(a.drive_a) if a.drive_a == "720" else mkfloppy
+    maker = mkhd if hd else mkfloppy.geometry(a.drive_a)
     if a.freshbuild:
         try:
             files = imagemanifest.resolve(imagemanifest.load(a.freshbuild),
@@ -649,15 +653,22 @@ def main():
         print("\n".join("  " + l for l in imagemanifest.summary(files)))
     used = (mkhd if hd else mkfloppy).build(img + ".new", open(os.path.join(work, "boot.cmd"), "rb").read(),
                                             open(os.path.join(work, "mpmldr.cmd"), "rb").read(), files, shared,
-                                            *(("720",) if a.drive_a == "720" else ()))
+                                            *(() if hd else (a.drive_a,)))
     if yours:
-        keep_files(img, cpmimage.Layout(maker, 512 if hd else 256 if a.drive_a == "720" else 64,
-                                        2 if hd or a.drive_a == "720" else 1), fresh)
+        fmt = cpmdisk.FORMATS["hd" if hd else a.drive_a]
+        keep_files(img, cpmimage.Layout(maker, fmt.ndir, fmt.ptr), fresh)
     try:
         os.replace(img + ".new", img)
     except PermissionError:
         sys.exit("cannot replace %s: close 86Box (or whatever has the image open) and build again" % img)
     print("wrote", img, "blocks used", used, "of", maker.NBLOCKS)
+
+
+def floppy_def(n, fmt):
+    """The GENDEF line for disk N of floppy format FMT (tools/cpmdisk.py): skew base 1, records per track, block size,
+    blocks, directory entries twice (the check size), reserved tracks. For "360" it is the line in xios/PC360.DEF."""
+    f = cpmdisk.FORMATS[fmt]
+    return "diskdef %d,1,%d,,%d,%d,%d,%d,%d" % (n, f.track // 128, f.block, f.nblocks, f.ndir, f.ndir, f.reserved)
 
 
 def keep_files(img, layout, fresh):

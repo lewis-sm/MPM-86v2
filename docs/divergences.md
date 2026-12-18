@@ -38,7 +38,7 @@ Each has a number. The compiled copy marks it with `MPM86-REBUILD CHANGE Dn` com
 | Status line | A resident process `STATUS` (`xios/STATUS.A86`) writes each console's line (console, user, printer, drive) into an XIOS buffer, and the XIOS paints the lines that changed into row 25 of the console's screen. On by default (`statusline` in the [system settings](sysgen.md)); the kernel is not changed. Row 25 is then not available to programs, and `STATUS` is added to the resident processes | [status line](research/status-line-rsp.md) |
 | `GENSYS` and `MPMLDR` commands on the disks | Short programs that only say the PC build does their work | [utilities](utilities.md) |
 | File attributes | Our disk images carry the programs in user area 0 as system and read-only files, so they run from every user area (`DIR` does not list them; `SDIR` does). DRI's disks do not say. | `tools/build.py` |
-| Disk formats | 360K floppy and 20 MB hard disk, 32K of a file for each directory entry, drives A: and B: floppies and C: the hard disk | [disk tool](disk-tool.md#disk-formats) |
+| Disk formats | 360K floppy and 20 MB hard disk, 32K of a file for each directory entry, drives A: and B: floppies and C: the hard disk; 720K, 1.2 MB and 1.44 MB floppies as drive A: or B: of a build for a machine that takes them ([machines](machines.md)) | [disk tool](disk-tool.md#disk-formats) |
 
 ## What is unchanged
 

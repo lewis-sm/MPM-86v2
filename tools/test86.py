@@ -16,11 +16,12 @@ timeout), stops 86Box, and judges the files.
   hddrives (--hd)        drive letters: floppies A: and B:, hard disk C:
   dbase (--hd)           dBASE II creates, lists and indexes a database (needs tools/install_dbase.py)
 
-Usage: test86.py [--suite NAME] [--hd] [--machine pc1640|m24|at286] [--emulator 86box|pce] [--drive-a 720] [--drive-b 720]
+Usage: test86.py [--suite NAME] [--hd] [--machine pc1640|m24|at286] [--emulator 86box|pce] [--drive-a SIZE] [--drive-b SIZE]
                  [--date YYYY-MM-DD] [--build] [--image PATH] [--timeout S] [--keep-open] [--run]
   --emulator pce   the M24 under PCE (docs/research/pce-m24.md); the kermit suites cannot run there
   --date           start the M24's clock chip at noon on that date, 86Box and --suite hdfull only (ticket 32)
-  --drive-a/-b 720 a 720K 3.5 inch drive A: (M24) or B: (docs/machines.md)
+  --drive-a/-b SIZE drive A: or B: is a floppy drive of SIZE KB (360, 720, 1200 or 1440) with a disk of that size: which
+                   machines take which is in docs/machines.md
   --build          build the image for the suite first (tools/build.py)
   --run            no suite: start the machine on the machine's real image (floppy, or hard disk with --hd; --image
                    names another) for you to use, and wait until you close the emulator. The image is attached itself,
@@ -143,8 +144,8 @@ hdd_01_fn = {image}
 HD_BUS = {False: {'bus': 'mfm', 'channel': '0'}, True: {'bus': 'ide', 'channel': '0:0'}}   # the drive's bus follows the controller
 MACHINES = {n: (p["box86"]["machine"], p["box86"]["speed"], p["box86"]["hdc"]) for n, p in machines.PROFILES.items()}
 MACHINE = machines.DEFAULT
-DRIVE_A = "360"     # --drive-a: drive A: boots a 720K disk (M24; builds with --drive-a 720)
-DRIVE_B = "360"     # --drive-b: the floppy in drive B: of the hddrives suite is 360K (525_2dd) or 720K (35_2dd)
+DRIVE_A = "360"     # --drive-a: drive A: boots a disk of this size, in KB (builds with --drive-a); machines.FLOPPY_FORMATS
+DRIVE_B = "360"     # --drive-b: the floppy in drive B: of the hddrives suite is of this size
 DATE = None         # --date: the date the M24's clock chip starts with (a datetime.date), not the host's
 FDD = None          # --fdd: 86Box type of drive A: (525_2dd 360K, 525_2hd 1.2 MB, 35_2dd 720K, 35_2hd 1.44 MB)
 BUILD = os.path.join(ROOT, "build", "pc1640")   # the build folder of the image under test
@@ -205,13 +206,13 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
         else:
             text = text.replace("serial1_enabled = 1\n", "serial1_enabled = 1\nserial2_enabled = 1\nserial2_device = pipe\n")
         text += "\n[Named Pipe (COM) #%d]\npath = mpm86-com%d\nmode = 1\n" % (pipe, pipe)
-    if not FDD and (DRIVE_A == "720" or (DRIVE_B == "720" and machines.get(MACHINE)["bios_720_head_bit"])):
-        text = text.replace("fdd_01_check_bpb = 0\n", "fdd_01_check_bpb = 0\nfdd_01_type = 35_2dd\n")  # the M24's one switch: both drives 720K
+    if not FDD and (DRIVE_A != "360" or (DRIVE_B == "720" and machines.get(MACHINE)["bios_720_head_bit"])):
+        text = text.replace("fdd_01_check_bpb = 0\n", "fdd_01_check_bpb = 0\nfdd_01_type = %s\n" % machines.DRIVE_TYPES[DRIVE_A if DRIVE_A != "360" else "720"])   # (an M24's one switch: both drives 720K)
     if FDD:
         text = text.replace("fdd_01_check_bpb = 0\n", "fdd_01_check_bpb = 0\nfdd_01_type = %s\n" % FDD)
     if floppy_b:
         floppy_b = os.path.abspath(floppy_b).replace("\\", "/")
-        text = text.replace("fdd_02_type = none\n", "fdd_02_type = %s\nfdd_02_fn = %s\n" % ("35_2dd" if DRIVE_B == "720" else "525_2dd", floppy_b))
+        text = text.replace("fdd_02_type = none\n", "fdd_02_type = %s\nfdd_02_fn = %s\n" % (machines.DRIVE_TYPES[DRIVE_B], floppy_b))
     box = machines.get(MACHINE)["box86"]        # what an AT-class machine needs besides the PC's settings
     if box.get("gfx"):
         text = text.replace("gfxcard = internal", "gfxcard = %s" % box["gfx"])
@@ -220,8 +221,8 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
     if box.get("ram"):
         text = text.replace("mem_size = 640", "mem_size = %d" % box["ram"])
     if box.get("cmos"):                         # without a valid CMOS the BIOS stops at its setup screen
-        a_type = FDD_CMOS[FDD or ("35_2dd" if DRIVE_A == "720" else "525_2dd")]
-        b_type = FDD_CMOS["35_2dd" if DRIVE_B == "720" else "525_2dd"] if floppy_b else 0
+        a_type = FDD_CMOS[FDD or machines.DRIVE_TYPES[DRIVE_A]]
+        b_type = FDD_CMOS[machines.DRIVE_TYPES[DRIVE_B]] if floppy_b else 0
         os.makedirs(os.path.join(vmdir, "nvr"), exist_ok=True)
         open(os.path.join(vmdir, "nvr", box["machine"] + ".nvr"), "wb").write(
             at_cmos(a_type, b_type, 2 if hd else 0, box["ram"], box["cmos_video"]))
@@ -257,6 +258,8 @@ class Emulator:
                 a.machine = self.machines[0]
             if a.machine not in self.machines:
                 sys.exit("--emulator %s runs only %s: use --machine %s" % (self.name, ", ".join(self.machines), self.machines[0]))
+        if not self.fdd and (a.drive_a in ("1200", "1440") or a.drive_b in ("1200", "1440")):
+            sys.exit("--emulator %s: only 360K and 720K floppies" % self.name)
         if a.fdd and not self.fdd:
             sys.exit("--fdd is an 86Box drive type: not for --emulator %s" % self.name)
         if a.suite in self.no_suites:
@@ -600,7 +603,7 @@ USER1_TEXT = b"FROM USER AREA ONE\r\n"
 # no two records alike, so a block or extent in the wrong place shows
 TWOENT = b"".join(b"%-126d\r\n" % i for i in range(320))      # 40K: two directory entries on a floppy
 BIG = b"".join(b"%-126d\r\n" % i for i in range(4800))        # 600K: extent numbers past 31
-FILL720 = BIG[:400 * 1024]                                     # fills the first 400K of a 720K disk
+FILLBIG = BIG[:400 * 1024]                                     # fills the first 400K of a disk bigger than 360K
 MID = b"".join(b"%-126d\r\n" % i for i in range(208))         # 26K: one entry that goes past 16K
 
 
@@ -633,14 +636,14 @@ def check_hddrives(img):
                     "not on C:" if got is None else "%d bytes instead of %d" % (len(got), len(want))))
     res.append(("(directory consistent)", not check_alloc(img), "; ".join(check_alloc(img)[:3])))
     res.append(("PIP wrote a file to B:", b"HELLO FROM MPM-86" in b and b"TOB     TXT" in b, "TOB.TXT not on the floppy"))
-    if DRIVE_B == "720":        # more than a 360K disk holds: a 400K file the host wrote is read, and a file MP/M writes after it
-        got = read_file(img, "BACK720.DAT")
-        res.append(("MP/M read a 400K file from the 720K disk in B:", got is not None and got.startswith(FILL720),
-                    "no BACK720.DAT on C:" if got is None else "BACK720.DAT differs (%d bytes)" % len(got)))
-        vol = cpmdisk.Volume(bytearray(b)) if b else None
-        hi = vol.read("HI720.TXT") if vol else None
+    if DRIVE_B != "360":        # more than a 360K disk holds: a 400K file the host wrote is read, and a file MP/M writes after it
+        got = read_file(img, "BACKBIG.DAT")
+        res.append(("MP/M read a 400K file from the %sK disk in B:" % DRIVE_B, got is not None and got.startswith(FILLBIG),
+                    "no BACKBIG.DAT on C:" if got is None else "BACKBIG.DAT differs (%d bytes)" % len(got)))
+        vol = cpmdisk.Volume(bytearray(b), cpmdisk.FORMATS[DRIVE_B]) if b else None
+        hi = vol.read("HIBIG.TXT") if vol else None
         res.append(("MP/M wrote a file to B: past the first 400K, the host reads it", hi is not None and hi.startswith(b"HELLO FROM MPM-86"),
-                    "HI720.TXT missing or different on the floppy image"))
+                    "HIBIG.TXT missing or different on the floppy image"))
     shows("empty drive A: is reported, system still running", "a1", "dir a:", "0C>")
     res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
     return res
@@ -990,10 +993,10 @@ def main():
                     help="the machine to build for and run (tools/machines.py; default %s)" % machines.DEFAULT)
     ap.add_argument("--date", metavar="YYYY-MM-DD",
                     help="start the M24's clock chip at noon on this date (86Box; with --suite hdfull: TOD must show it)")
-    ap.add_argument("--drive-a", choices=["360", "720"], default="360",
-                    help="drive A: is a 720K 3.5 inch drive and boots a 720K disk (M24; builds with --drive-a 720)")
-    ap.add_argument("--drive-b", choices=["360", "720"], default="360",
-                    help="hddrives: drive B: is a 720K 3.5 inch drive with a 720K disk (builds with --drive-b 720)")
+    ap.add_argument("--drive-a", choices=machines.FLOPPY_FORMATS, default="360",
+                    help="drive A: is a floppy drive of this size in KB and boots a disk of that size (builds with --drive-a)")
+    ap.add_argument("--drive-b", choices=machines.FLOPPY_FORMATS, default="360",
+                    help="hddrives: drive B: is a floppy drive of this size in KB with a disk of that size (builds with --drive-b)")
     ap.add_argument("--emulator", choices=list(EMULATORS), default="86box",
                     help="86box (default), or pce: PCE configured as an Olivetti M24 (vendor/pce-0.2.2-xt-m24; implies "
                     "--machine m24; ticket 36)")
@@ -1024,8 +1027,9 @@ def main():
     global TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK
     if a.hd:
         TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = 8704, 4096, 4 * 8704, 2, 512, 1, 5200
-    elif a.drive_a == "720":
-        TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = 4608, 2048, 2 * 4608, 2, 256, 0, 355
+    elif a.drive_a != "360":
+        f = cpmdisk.FORMATS[a.drive_a]
+        TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = f.track, f.block, f.dir_off, f.ptr, f.ndir, f.exm, f.nblocks
     elif a.suite in ("hdpersist", "wordstar", "wsshare", "hddrives", "dbase"):
         sys.exit("--suite %s needs --hd" % a.suite)
     bdir = machines.build_dir(a.machine, a.hd, a.drive_b, a.drive_a)
@@ -1062,8 +1066,8 @@ def main():
             floppy.put("ONFLOPPY.TXT", FLOPPY_TEXT)
             floppy.put("USER1.TXT", USER1_TEXT, user=1)
             floppy.put("TWOENT.DAT", TWOENT)
-            if DRIVE_B == "720":
-                floppy.put("FILL720.DAT", FILL720)
+            if DRIVE_B != "360":
+                floppy.put("FILLBIG.DAT", FILLBIG)
             floppy.put("WILDMID.DAT", MID)
             floppy.put("WILDBIG.DAT", TWOENT)
             cpmdisk.save(floppy_b, floppy.img)

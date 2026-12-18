@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Create, list and change MP/M-86 (CP/M-86 format) disk images on the host. Python 3 only; Windows and Linux.
 
-  python tools/cpmdisk.py new IMAGE [--format 320|360|720|hd] a blank, formatted data disk (default 360)
+  python tools/cpmdisk.py new IMAGE [--format 320|360|720|1200|1440|hd] a blank, formatted data disk (default 360)
   python tools/cpmdisk.py list IMAGE [--user N]               files of every user area, or of one
   python tools/cpmdisk.py put IMAGE FILE|FOLDER... [--user N] [--shared] [--replace] [--as NAME.EXT]
   python tools/cpmdisk.py get IMAGE [PATTERN...] [--user N] [--to FOLDER] [--text] [--force]
@@ -51,7 +51,9 @@ FORMATS = {f.name: f for f in (
     Format("320", 80 * 4096, 4096, 1, 2048, 158, 64, "320K IBM PC CP/M-86 floppy (40 x 2 x 8); MP/M here cannot read it",
            up_and_over=True, id=(511, 1)),
     Format("360", 80 * 4608, 4608, 2, 2048, 175, 64, "360K floppy (40 x 2 x 9)"),
-    Format("720", 160 * 4608, 4608, 2, 2048, 355, 256, "720K floppy (80 x 2 x 9); MP/M reads it as drive B: of a --drive-b 720 build"),
+    Format("720", 160 * 4608, 4608, 2, 2048, 355, 256, "720K floppy (80 x 2 x 9); MP/M reads it as drive A: or B: of a --drive-a/--drive-b 720 build"),
+    Format("1200", 160 * 7680, 7680, 2, 4096, 296, 256, "1.2 MB floppy (80 x 2 x 15); MP/M reads it as drive A: or B: of a --drive-a/--drive-b 1200 build"),
+    Format("1440", 160 * 9216, 9216, 2, 4096, 355, 256, "1.44 MB floppy (80 x 2 x 18); MP/M reads it as drive A: or B: of a --drive-a/--drive-b 1440 build"),
     Format("hd", 615 * 4 * 8704, 8704, 4, 4096, 5200, 512, "20 MB hard disk (615 x 4 x 17)"),
 )}
 
