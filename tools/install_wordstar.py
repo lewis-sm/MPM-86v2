@@ -7,7 +7,7 @@ Needs the Docker image mpm86-cpm86host and WinWorld's "WordStar 3.30 for CPM-86 
 vendor/apps/wordstar/ (the user supplies it; WordStar is proprietary and never part of this repository).
 MicroPro's own installer (WINSTALL.CMD) runs under emu2 and is answered with: terminal Heath/Zenith
 H89/19 (the XIOS understands its control codes), standard printer, no other change. The result, ready
-for `build_pc1640.py --hd --add build/apps/wordstar`, is in build/apps/wordstar. The program files are
+for `build.py --hd --add build/apps/wordstar`, is in build/apps/wordstar. The program files are
 listed in its .shared file (read-only + system on the image), so both consoles can run WordStar at once.
 """
 import glob, os, shutil, sys, tempfile

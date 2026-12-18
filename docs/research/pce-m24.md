@@ -19,7 +19,7 @@ mkdir build\pce
 vendor\pce-0.2.2-xt-m24\bin\pce-ibmpc.exe -v -c tests\pce-m24.cfg -l build\pce\pce.log -g olivetti -r
 ```
 
-(use `-c tests\pce-m24-hd.cfg` for the hard disk; the image files they name are the build outputs `build/m24/mpm86-m24.img` and `build/m24hd/mpm86-m24hd-hdboot.img`, so build those first, for example `python tools/build_pc1640.py --machine m24 --hd --test hdboot`). `-r` starts running at once, `-g olivetti` picks the M24's video card, `-l` writes the log. The window is an SDL window (the process is `pce-ibmpc`).
+(use `-c tests\pce-m24-hd.cfg` for the hard disk; the image files they name are the build outputs `build/m24/mpm86-m24.img` and `build/m24hd/mpm86-m24hd-hdboot.img`, so build those first, for example `python tools/build.py --machine m24 --hd --test hdboot`). `-r` starts running at once, `-g olivetti` picks the M24's video card, `-l` writes the log. The window is an SDL window (the process is `pce-ibmpc`).
 
 ## Findings
 

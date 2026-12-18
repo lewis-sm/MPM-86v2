@@ -1,10 +1,13 @@
 # Image manifest: the default contents of the hard-disk image
 
-A manifest is a JSON file that lists what goes into a disk image and in which user area, so that a clean image can be rebuilt with the same set of programs every time. The default is `images/pc1640hd-default.json` (`images/m24hd-default.json` for the Olivetti M24, built with `tools/build_m24.py --hd --freshbuild`; [machines.md](machines.md)). The file lists names and paths only. The programs themselves are other people's and are not in the repository.
+A manifest is a JSON file that lists what goes into a disk image and in which user area, so that a clean image can be rebuilt with the same set of programs every time. Each machine has its own default, named in its profile ([machines.md](machines.md)): `images/pc1640hd-default.json`, `images/m24hd-default.json` (Olivetti M24) and `images/at286hd-default.json` (the 286 AT). They start as copies; edit the one for your machine. The file lists names and paths only. The programs themselves are other people's and are not in the repository.
 
 ```
-python tools/build_pc1640.py --hd --freshbuild images/pc1640hd-default.json
+python tools/build.py --machine at286 --hd --freshbuild                      the machine's own manifest
+python tools/build.py --hd --freshbuild images/pc1640hd-default.json         another manifest, by name
 ```
+
+`--machine` defaults to the PC1640. `tools/build_m24.py` is `build.py --machine m24`.
 
 `--freshbuild` writes a **new** disk: a new boot sector and partition table, MPMLDR, `MPM.SYS` and the files the manifest lists, and nothing else. Your old image is kept as `build/pchd/mpm86-pchd.img`'s `.previous.img` copy (the same safety copy as `--fresh`). It does not add installed applications from `build/apps` by itself, and it does not carry your files over. It does not go with `--test`, `--add` or `--gensys`. `--hd` must match the manifest's `"image"`. System settings still come from `sysgen-hd.ini` (docs/sysgen.md).
 

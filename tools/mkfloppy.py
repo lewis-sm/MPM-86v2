@@ -55,4 +55,4 @@ def build(out, boot_cmd, loader_cmd, files, shared=(), fmt="360"):
 
 
 if __name__ == "__main__":
-    print("library module; see tools/build_pc1640.py")
+    print("library module; see tools/build.py")

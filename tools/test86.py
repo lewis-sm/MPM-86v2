@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unattended tests on the 86Box PC1640 and M24 (and the M24 under PCE, --emulator pce).
 
-Build a test image first (`python tools/build_pc1640.py --test [suite]`). The XIOS of that
+Build a test image first (`python tools/build.py --test [suite]`). The XIOS of that
 image types the suite's commands itself (AUTOTYPE.LIB), so no keystrokes are injected and no window
 focus is needed. Programs leave their results as files on the floppy; this script boots a throwaway
 copy of the image in 86Box, polls the copy until the suite's end marker file appears (or the
@@ -17,11 +17,14 @@ timeout), stops 86Box, and judges the files.
   dbase (--hd)           dBASE II creates, lists and indexes a database (needs tools/install_dbase.py)
 
 Usage: test86.py [--suite NAME] [--hd] [--machine pc1640|m24|at286] [--emulator 86box|pce] [--drive-a 720] [--drive-b 720]
-                 [--date YYYY-MM-DD] [--build] [--image PATH] [--timeout S] [--keep-open]
+                 [--date YYYY-MM-DD] [--build] [--image PATH] [--timeout S] [--keep-open] [--run]
   --emulator pce   the M24 under PCE (docs/research/pce-m24.md); the kermit suites cannot run there
   --date           start the M24's clock chip at noon on that date, 86Box and --suite hdfull only (ticket 32)
   --drive-a/-b 720 a 720K 3.5 inch drive A: (M24) or B: (docs/machines.md)
-  --build          build the image for the suite first (tools/build_pc1640.py)
+  --build          build the image for the suite first (tools/build.py)
+  --run            no suite: start the machine on the machine's real image (floppy, or hard disk with --hd; --image
+                   names another) for you to use, and wait until you close the emulator. The image is attached itself,
+                   not a copy, so what you do on the disk stays. Build it first (build.py [--hd] [--freshbuild FILE])
 The suite list above is not complete: SUITES, further down, is.
 """
 import argparse, threading, datetime, glob, os, re, shutil, subprocess, sys, time
@@ -443,8 +446,8 @@ def check_utils(img):
         "HICOPY.H86 has %d of %d hex records" % (len(records("HICOPY.H86")), len(records("HI.H86"))))
     add("GENCMD and run", *shows("S11", "ASM86 WORKS"))
     add("DDT86", *shows("S12", "DDT86", "MOV", "INT"))
-    add("GENSYS (pointer)", *shows("S13", "GENSYS does not run", "build_pc1640.py"))
-    add("MPMLDR (pointer)", *shows("S14", "MPMLDR is not run", "build_pc1640.py"))
+    add("GENSYS (pointer)", *shows("S13", "GENSYS does not run", "build.py"))
+    add("MPMLDR (pointer)", *shows("S14", "MPMLDR is not run", "build.py"))
     add("TOD (dates after 1999)", *shows("S15", "Fri 12/31/99 12:00", "Tue 02/29/00 12:00",
                                          "Thu 02/29/24 12:00", "Fri 03/01/24 12:00"))
     add("ATTACH", *shows("S04", "Attach Failed"))
@@ -533,7 +536,7 @@ def check_hdfull(img):
     return res
 
 
-# row -> text the "terminal" suite's TERM.TXT must leave on the screen (build_pc1640.py TERM)
+# row -> text the "terminal" suite's TERM.TXT must leave on the screen (build.py TERM)
 TERM_ROWS = {3: "     POS35", 5: "KEEP|", 7: "ROW7", 8: "ROW9", 9: "", 11: "", 12: "ROW11", 13: "ROW12",
              14: "AxC", 16: "DOWN  c", 17: "    b", 18: "JU", 19: "REVNORM.", 1: "   up", 2: "low"}
 # the same for VT.TXT on a VT100 console (VT); characters above 7Fh are the PC's line drawing
@@ -979,9 +982,10 @@ def main():
     ap.add_argument("--suite", default="concurrency", choices=list(SUITES))
     ap.add_argument("--image")
     ap.add_argument("--timeout", type=int)
-    ap.add_argument("--build", action="store_true", help="build the suite's image(s) first (build_pc1640.py)")
+    ap.add_argument("--build", action="store_true", help="build the suite's image(s) first (build.py)")
     ap.add_argument("--keep-open", action="store_true")
-    ap.add_argument("--hd", action="store_true", help="boot the hard-disk image (build_pc1640.py --hd --test ...), no floppy")
+    ap.add_argument("--run", action="store_true", help="start the machine on the real image for interactive use (no suite)")
+    ap.add_argument("--hd", action="store_true", help="boot the hard-disk image (build.py --hd --test ...), no floppy")
     ap.add_argument("--machine", default=machines.DEFAULT, choices=list(MACHINES),
                     help="the machine to build for and run (tools/machines.py; default %s)" % machines.DEFAULT)
     ap.add_argument("--date", metavar="YYYY-MM-DD",
@@ -1012,7 +1016,7 @@ def main():
             if subprocess.run([sys.executable] + suite["prepare"], cwd=ROOT).returncode:
                 sys.exit("build failed")
         for t in tests:
-            cmd = [sys.executable, os.path.join(ROOT, "tools", "build_pc1640.py")] + (["--hd"] if a.hd else []) + ["--machine", a.machine, "--drive-a", a.drive_a, "--drive-b", a.drive_b, "--test"] + ([t] if t else [])
+            cmd = [sys.executable, os.path.join(ROOT, "tools", "build.py")] + (["--hd"] if a.hd else []) + ["--machine", a.machine, "--drive-a", a.drive_a, "--drive-b", a.drive_b, "--test"] + ([t] if t else [])
             for folder in suite.get("add", "").split():
                 cmd += ["--add", os.path.join(ROOT, folder)]
             if subprocess.run(cmd).returncode:
@@ -1027,6 +1031,17 @@ def main():
     bdir = machines.build_dir(a.machine, a.hd, a.drive_b, a.drive_a)
     global BUILD
     BUILD = bdir
+    if a.run:
+        if a.build:
+            sys.exit("--run starts a built image: build it with tools/build.py [--hd] [--freshbuild FILE]")
+        image = a.image or os.path.join(bdir, machines.image_name(a.machine, a.hd, "mpm86-pchd.img" if a.hd else "mpm86-pc1640.img"))
+        if not os.path.exists(image):
+            sys.exit("%s not found: build it first with tools/build.py [--hd] [--freshbuild FILE]" % image)
+        work = os.path.join(ROOT, "build", "run-" + machines.tag(a.machine, a.hd))     # configuration, CMOS and printer file
+        os.makedirs(work, exist_ok=True)
+        proc = emulator.launch(work, image, a.hd, None, True, False)
+        print("%s on %s (process %d): %s; close the emulator to finish" % (a.machine, emulator.name, proc.pid, image), flush=True)
+        sys.exit(proc.wait())
     image = a.image or os.path.join(bdir, machines.image_name(a.machine, a.hd, suite["image"]))
     timeout = a.timeout or suite["timeout"]
     concurrency = a.suite == "concurrency"

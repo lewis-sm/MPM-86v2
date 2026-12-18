@@ -9,12 +9,12 @@ It is the generic, uninstalled release (`WSU.CMD`, serial `WS9999XX`) with Micro
 
 ## Use it
 1. `python tools/install_wordstar.py` runs `WINSTALL.CMD` under emu2 and writes `build/apps/wordstar/` (`WS.CMD` and the overlays).
-2. `python tools/build_pc1640.py --hd` puts them on the hard-disk image (installed applications are included without being asked for).
+2. `python tools/build.py --hd` puts them on the hard-disk image (installed applications are included without being asked for).
 3. Boot it (`docs/NEXT.md`) and type `ws myfile.txt`, on either console or both. Each console keeps its documents in its own user area (console 0 in user 0, console 1 in user 1).
 4. Test: `python tools/test86.py --hd --suite wordstar --build`, and `--suite wsshare` for two copies at once.
 
 ## Two copies at once
-MP/M-86 opens a file locked to one process unless told otherwise, so a second WordStar stopped with `Bdos Err on A: File Currently Open, function 15, File: WSMSGS.OVR` (found by hand, 2026-11-27). A file with both the **read-only** and **system** attributes in user 0 is opened read-only and shared instead, and is found from every user area (`func15` / `OPENX` in the BDOS source, `01/FILE4.BDO`). `install_wordstar.py` lists the program files in `.shared`, and `build_pc1640.py --add` sets both attributes on them. On a running system `SET` should do the same (not tried with these files). `DIR` does not list system files. Two copies editing the *same* document are still refused, as they should be.
+MP/M-86 opens a file locked to one process unless told otherwise, so a second WordStar stopped with `Bdos Err on A: File Currently Open, function 15, File: WSMSGS.OVR` (found by hand, 2026-11-27). A file with both the **read-only** and **system** attributes in user 0 is opened read-only and shared instead, and is found from every user area (`func15` / `OPENX` in the BDOS source, `01/FILE4.BDO`). `install_wordstar.py` lists the program files in `.shared`, and `build.py --add` sets both attributes on them. On a running system `SET` should do the same (not tried with these files). `DIR` does not list system files. Two copies editing the *same* document are still refused, as they should be.
 
 ### Disk reset denied
 With both copies running, opening a document printed `Disk reset denied, Drive A: Console n Program WS` (found by hand, 2026-11-27). WordStar resets the disk there, and MP/M refuses a reset of a **removable** drive while another process has files open on it (`DISKRESET`, `01/FILE4.BDO`). The BDOS takes a drive for removable unless bit 15 of the check size in its disk parameter block is set; ours had 0. `xios/PCHD.DEF` now marks the hard disk permanent (GENDEF's eleventh parameter), which gives 8000h. The floppy drives stay removable, so on a floppy system the message is correct MP/M behaviour. `wsshare` runs `dskreset a:` on one console while the other edits.

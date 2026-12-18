@@ -9,7 +9,7 @@
 **Priority:** low
 
 - [x] Findings note: what works unchanged on the M24, what breaks and why
-- [x] Machine profile mechanism: `tools/machines.py`, `--machine` in `build_pc1640.py` and `test86.py`, `tools/build_m24.py`, `images/m24hd-default.json` (docs/machines.md); PC1640 still the default. The XIOS source has no per-machine switches yet (the head count is found at run time)
+- [x] Machine profile mechanism: `tools/machines.py`, `--machine` in `build.py` and `test86.py`, `tools/build_m24.py`, `images/m24hd-default.json` (docs/machines.md); PC1640 still the default. The XIOS source has no per-machine switches yet (the head count is found at run time)
 - [x] `tools/test86.py` can run a suite on a chosen 86Box machine (machine name and ROM in the config it writes)
 - [x] Concurrency, consoles and HD suites pass on the M24, or each failure is explained in the note (`wsshare` and `dbase` fail on the PC1640 too: not the M24)
 - [x] Timing check: tick rate and TOD advance correctly relative to wall clock on the faster machine (`--suite timing`: 70 s of MP/M time took 70.12 s on the M24, 70.13 s on the PC1640)

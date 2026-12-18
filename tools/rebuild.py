@@ -95,8 +95,8 @@ def main():
         ("rebuild the stock MP/M-86 modules", tool("build_stock.py")),
         ("rebuild the utilities", tool("build_utils.py")),
         *installs,
-        ("build the floppy image", tool("build_pc1640.py")),
-        ("build the hard-disk image", tool("build_pc1640.py", "--hd")),
+        ("build the floppy image", tool("build.py")),
+        ("build the hard-disk image", tool("build.py", "--hd")),
     ]
     for what, cmd in steps:
         if not run(what, cmd):

@@ -9,7 +9,7 @@ User-supplied, `vendor/apps/dbaseii/dbase86.zip` (git-ignored), SHA-256 `741b06b
 
 ## Install and test
 - `python tools/install_dbase.py` runs `INSTALL.CMD` under emu2, terminal G (Heath 89: ESC Y, E, p, q, all handled by our XIOS), 80 x 24, and writes `build/apps/dbase/` with a `.shared` list.
-- `python tools/build_pc1640.py --hd` puts every installed application on the hard-disk image.
+- `python tools/build.py --hd` puts every installed application on the hard-disk image.
 - `python tools/test86.py --hd --suite dbase --build` **fails on the current kernel** (see below, ticket 26).
 
 ## The failure

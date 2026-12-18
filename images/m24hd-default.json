@@ -1,6 +1,6 @@
 {
   "image": "hd",
-  "description": "The default contents of the hard-disk image: Build with: python tools/build_pc1640.py --hd --freshbuild images/pc1640hd-default.json",
+  "description": "The default contents of the hard-disk image: Build with: python tools/build.py --hd --freshbuild images/pc1640hd-default.json",
   "contents": [
     {"user": 0, "name": "MP/M-86 2.0 and its utilities (this build)",
      "source": {"type": "build", "what": "system"}},

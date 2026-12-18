@@ -5,7 +5,7 @@ The build targets more than one machine. A **machine profile** (`tools/machines.
 | | `pc1640` (default) | `m24` |
 |---|---|---|
 | Machine | Amstrad PC1640 | Olivetti M24 (notes: [research/olivetti-m24.md](research/olivetti-m24.md)) |
-| Build script | `tools/build_pc1640.py` | `tools/build_m24.py` (same as `build_pc1640.py --machine m24`) |
+| Build script | `tools/build.py` (`--machine pc1640` is the default) | `tools/build_m24.py` (same as `build.py --machine m24`) |
 | Floppy image | `build/pc1640/mpm86-pc1640.img` | `build/m24/mpm86-m24.img` |
 | Hard-disk image | `build/pchd/mpm86-pchd.img` | `build/m24hd/mpm86-m24hd.img` |
 | System settings ([sysgen.md](sysgen.md)) | `sysgen-floppy.ini`, `sysgen-hd.ini` | `sysgen-m24-floppy.ini`, `sysgen-m24-hd.ini` |
@@ -30,7 +30,7 @@ To start an image by hand in 86Box, use the config `rebuild.py` writes (an exist
 `test86.py --machine NAME` builds with that machine's profile and runs it on that 86Box machine. The two manifests start as copies; edit each for its machine. Each machine keeps its own settings files and user files, so a build for one never touches the other's disk.
 
 ## A 720K drive B:
-`build_pc1640.py --drive-b 720` (and `test86.py --drive-b 720 --suite hddrives`) builds for a 3.5 inch 720K drive B:: the XIOS gives B: its own disk definition (80 x 2 x 9, 355 blocks of 2K, 256 directory entries; the same as `cpmdisk.py --format 720`), and the build goes to `build/<machine>-b720` so the standard images are untouched. Drive A: stays a 360K disk. A 360K disk in such a drive B: is not readable. The `hddrives` suite passes on both machines, including a 400K file read and a write past it. **M24:** its BIOS has one switch for "3.5 inch 720K drives" (both drives), and with it set double-steps every drive, to read 40-track disks. Bit 7 of the head number in an INT 13h call cancels that, so the XIOS sets it for drive B: (`bios_720_head_bit` in the profile, `dhbit` in `drives.lib`); `test86.py` makes both 86Box drives 720K for that reason. Drive A: still boots our 360K disk, which the BIOS double-steps correctly. Found by reading the BIOS ROM (INT 13h entry at F000:EC59, switch test at FE805, seek at FEEF2). Disk errors now show the BIOS status code.
+`build.py --drive-b 720` (and `test86.py --drive-b 720 --suite hddrives`) builds for a 3.5 inch 720K drive B:: the XIOS gives B: its own disk definition (80 x 2 x 9, 355 blocks of 2K, 256 directory entries; the same as `cpmdisk.py --format 720`), and the build goes to `build/<machine>-b720` so the standard images are untouched. Drive A: stays a 360K disk. A 360K disk in such a drive B: is not readable. The `hddrives` suite passes on both machines, including a 400K file read and a write past it. **M24:** its BIOS has one switch for "3.5 inch 720K drives" (both drives), and with it set double-steps every drive, to read 40-track disks. Bit 7 of the head number in an INT 13h call cancels that, so the XIOS sets it for drive B: (`bios_720_head_bit` in the profile, `dhbit` in `drives.lib`); `test86.py` makes both 86Box drives 720K for that reason. Drive A: still boots our 360K disk, which the BIOS double-steps correctly. Found by reading the BIOS ROM (INT 13h entry at F000:EC59, switch test at FE805, seek at FEEF2). Disk errors now show the BIOS status code.
 
 ## A 720K drive A: (M24, 286 AT)
 `build_m24.py --drive-a 720` (and `test86.py --machine m24 --drive-a 720 --suite NAME`) builds a floppy image of 720K that boots from a 3.5 inch 720K drive A: (`build/m24-a720/mpm86-m24.img`, 355 blocks, 256 directory entries). Drive B: is then a 720K drive too, with the same disk definition (the M24 has one switch for both drives). The boot sector and loader are unchanged; the loader (`LDBIOS.A86`, `ldrives.lib`) and the XIOS set bit 7 of the head number as described above. `concurrency` and `utils` pass. The 286 AT (`--machine at286 --drive-a 720`) takes the same image: its BIOS needs neither the head bit nor a shared switch, so only drive A: is 720K, and `concurrency` and `utils` pass. Not for the PC1640, whose BIOS makes drive A: 360K (the build refuses it), and not for the hard-disk build.
@@ -45,12 +45,20 @@ Add an entry to `PROFILES` in `tools/machines.py` (folders and tags, settings an
 
 ## An AT-class 286 (`at286`)
 
-`--machine at286` runs the PC1640 images, unchanged, on an 86Box 286 AT (Award BIOS, 8 MHz, EGA card, AT keyboard, AT IDE hard disk). It is a test machine, not a build target: the profile reuses the PC1640 build folders, images and settings, so there is no `build_at286.py`. `test86.py` writes the CMOS the BIOS needs (`nvr/award286.nvr`) for each run, from the drive types, memory and video card in the profile. `--fdd 525_2hd` or `--fdd 35_2hd` makes drive A: a 1.2 MB or 1.44 MB drive.
+`--machine at286` runs the PC1640 images, unchanged, on an 86Box 286 AT (Award BIOS, 8 MHz, EGA card, AT keyboard, AT IDE hard disk). It is a test machine, not a build target: the profile reuses the PC1640 build folders, images and settings (so `build.py --machine at286` writes the same image as `--machine pc1640`), and it has its own manifest, `images/at286hd-default.json`. `test86.py` writes the CMOS the BIOS needs (`nvr/award286.nvr`) for each run, from the drive types, memory and video card in the profile. `--fdd 525_2hd` or `--fdd 35_2hd` makes drive A: a 1.2 MB or 1.44 MB drive.
 
 ```
 python tools/fetch.py                      downloads the Award BIOS and EGA ROMs into vendor/ (git-ignored)
 python tools/test86.py --machine at286 [--hd] --suite NAME --build
 ```
+
+To use the AT yourself, build the image (for the file list in `images/at286hd-default.json`: `python tools/build.py --machine at286 --hd --freshbuild`; `--freshbuild FILE` takes another manifest), then
+
+```
+python tools/test86.py --machine at286 --hd --run
+```
+
+`--run` writes the 86Box configuration and CMOS into `build/run-pchd` (`build/run-pc1640` without `--hd`), attaches `build/pchd/mpm86-pchd.img` itself, not a copy, so what you do on the disk stays, and returns when you close 86Box. `--image PATH` names another image. It works for the other machines too (`--machine m24`, `--emulator pce`).
 
 Boot takes about 100 s from floppy (50 s from the hard disk) on this machine; the suites pass, apart from what [research/at286.md](research/at286.md) lists as untested (real keys, 1.2 MB and 1.44 MB media). Use an EGA or VGA card: a CGA card has four text pages and the XIOS uses eight.
 

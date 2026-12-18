@@ -13,4 +13,4 @@
 - [x] The unattended concurrency test passes on the resulting image
 
 ## Comments
-- Done 2026-11-25. `--kernel` and the 2.1 module/RSP/utility branches are gone from `tools/build_pc1640.py`; it now exits with a hint if `build/utils20` is missing. Only GENSYS (D2) and GENDEF (D1) still come from `vendor/mpm86-21`.
+- Done 2026-11-25. `--kernel` and the 2.1 module/RSP/utility branches are gone from `tools/build.py`; it now exits with a hint if `build/utils20` is missing. Only GENSYS (D2) and GENDEF (D1) still come from `vendor/mpm86-21`.

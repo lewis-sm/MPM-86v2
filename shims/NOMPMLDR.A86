@@ -23,8 +23,8 @@ msg	db	13,10,'MPMLDR is not run from the prompt.',13,10
 	db	13,10,'The loader sits on the reserved tracks of the boot disk and loads MPM.SYS',13,10
 	db	'when the machine starts. To put a new one on a disk, build the disk image on',13,10
 	db	'the PC, in the project folder:',13,10
-	db	13,10,'    python tools/build_pc1640.py --hd      (hard disk)',13,10
-	db	'    python tools/build_pc1640.py           (floppy)',13,10
+	db	13,10,'    python tools/build.py --hd      (hard disk)',13,10
+	db	'    python tools/build.py           (floppy)',13,10
 	db	13,10,'See docs/utilities.md.',13,10,'$'
 	db	0
 

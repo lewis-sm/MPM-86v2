@@ -1,6 +1,6 @@
 """Machine profiles: what differs between the target machines, in one place.
 
-tools/build_pc1640.py (--machine NAME, or tools/build_m24.py) and tools/test86.py (--machine NAME) read this table.
+tools/build.py (--machine NAME, or tools/build_m24.py) and tools/test86.py (--machine NAME) read this table.
 A profile names the build folders and image names, the settings and manifest files, the BIOS hard-disk head
 count the build starts from, and how 86Box is set up. See docs/machines.md.
 """
@@ -41,7 +41,7 @@ PROFILES = {
         "title": "AT-class 286 (Award BIOS)",
         "floppy": "pc1640", "hd": "pchd",
         "settings": {"floppy": "sysgen-floppy.ini", "hd": "sysgen-hd.ini"},
-        "manifest": "images/pc1640hd-default.json",
+        "manifest": "images/at286hd-default.json",
         "hd_heads": 4,                  # AT drive type 2: 615 x 4 x 17, the same disk as the PC1640's
         "drive_a_720": True,            # the AT BIOS takes a 720K drive A: (CMOS floppy type 3)
         "bios_720_head_bit": False,

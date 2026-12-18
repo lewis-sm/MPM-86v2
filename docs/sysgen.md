@@ -13,13 +13,13 @@ What we have is DRI's **2.1** GENSYS program, which accepts the modules we build
 Close 86Box, then either answer the questions:
 
 ```
-python tools/build_pc1640.py --hd --gensys
+python tools/build.py --hd --gensys
 ```
 
 or edit `sysgen-hd.ini` in the project folder and build:
 
 ```
-python tools/build_pc1640.py --hd
+python tools/build.py --hd
 ```
 
 For the floppy, leave off `--hd`; its file is `sysgen-floppy.ini`. Each image has its own file (the Olivetti M24 has `sysgen-m24-floppy.ini` and `sysgen-m24-hd.ini`; [machines.md](machines.md)). Your files on the disk are kept.

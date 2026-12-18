@@ -22,8 +22,8 @@ p_term		equ	143
 msg	db	13,10,'GENSYS does not run on this system.',13,10
 	db	13,10,'MPM.SYS is generated on the PC that builds the disk image. There, in the',13,10
 	db	'project folder, this asks the GENSYS questions and builds the disk:',13,10
-	db	13,10,'    python tools/build_pc1640.py --hd --gensys    (hard disk)',13,10
-	db	'    python tools/build_pc1640.py --gensys         (floppy)',13,10
+	db	13,10,'    python tools/build.py --hd --gensys    (hard disk)',13,10
+	db	'    python tools/build.py --gensys         (floppy)',13,10
 	db	13,10,'See docs/sysgen.md.',13,10,'$'
 	db	0
 

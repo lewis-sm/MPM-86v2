@@ -1,8 +1,8 @@
-"""The system generation settings: what MP/M-86's GENSYS asks, kept in a file and applied by build_pc1640.py.
+"""The system generation settings: what MP/M-86's GENSYS asks, kept in a file and applied by build.py.
 
 The 2.0 source archive has no GENSYS (source or program), so DRI's 2.1 GENSYS runs on the PC (tools/gensys.py).
 This module keeps its answers in sysgen-hd.ini / sysgen-floppy.ini, checks them against what our XIOS and boot
-process support, asks for them as GENSYS does (build_pc1640.py --gensys), and turns them into the keys GENSYS
+process support, asks for them as GENSYS does (build.py --gensys), and turns them into the keys GENSYS
 reads.  All numbers are hexadecimal, as in GENSYS.  See docs/sysgen.md.
 """
 import configparser, os, re
@@ -275,7 +275,7 @@ def render(values, hd):
     out = ["# MP/M-86 system generation settings for the %s image (docs/sysgen.md)."
            % ("hard-disk" if hd else "floppy"),
            "# Numbers are hexadecimal, as GENSYS reads them. Edit this file, or run",
-           "#     python tools/build_pc1640.py %s--gensys" % ("--hd " if hd else ""),
+           "#     python tools/build.py %s--gensys" % ("--hd " if hd else ""),
            "# then build the image again. Delete the file to go back to the shipped values.", "", "[system]"]
     for q in QUESTIONS:
         out.append("# %s%s" % (q.prompt, ". " + q.help if q.help else ""))

@@ -6,7 +6,7 @@
 Each area N goes to DIR/NAME (NAME is given by --name N=NAME, else userNN). A folder gets a file ".shared" listing
 the files that are read-only and system in the image (so building with the folder, or importing it with
 `cpmdisk.py put`, gives them those attributes back) and a marker ".manifest-only", which tells
-tools/build_pc1640.py not to put the folder into user area 0 of the ordinary hard-disk build (the image manifest,
+tools/build.py not to put the folder into user area 0 of the ordinary hard-disk build (the image manifest,
 docs/image-manifest.md, names it instead). The files are exactly what the image holds, last record included.
 
 --skip leaves out files matching a CP/M-style pattern (*.CMD, MPM.SYS); it applies to every area exported.

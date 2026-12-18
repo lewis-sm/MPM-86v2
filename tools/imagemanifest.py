@@ -1,6 +1,6 @@
 """The default contents of a disk image, read from a manifest (images/pc1640hd-default.json, docs/image-manifest.md).
 
-A manifest says, for each user area, which files go in and where they come from. tools/build_pc1640.py
+A manifest says, for each user area, which files go in and where they come from. tools/build.py
 --freshbuild FILE builds a clean image from it.
 
     {"image": "hd",

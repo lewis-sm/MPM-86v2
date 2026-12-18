@@ -6,7 +6,7 @@ Reading notes before any code. Sources: `vendor/dri-src/x/05/CLOCK.A86`, `x/05/T
 - An RSP is one file: code segment at offset 0, then a data segment with a 16-byte header (the `sysdat` word GENSYS fills in), the PD at `010h`, the UDA at `040h`, the DMA buffer and stack at `140h`, and the initial stack frame (IP, CS, flags) at the end.
 - The PD in the file: link, thread, status (`ps_run`), priority (CLOCK uses 190), flags (`pf_keep`, no kill), 8-character name, UDA segment, then disk/user/list-disk/list-user bytes, memory partitions, and so on.
 - Code runs with `mov ds,sysdat` to address the system data area directly and calls the kernel with `int 224` (function in CX, parameter in DX). Calls we need: flag wait (132) on flag 2, the seconds flag the XIOS sets from the tick (`sec_flag`), or Delay (141).
-- Build: `module("clock", "rsp")` in `tools/build_stock.py`; GENSYS takes the RSP by name (`RSPS` list in `tools/sysgen.py`, asked in that order). A new RSP of ours means a new entry there, a build step that assembles it, and the copy in `tools/build_pc1640.py` (line 551 ff.).
+- Build: `module("clock", "rsp")` in `tools/build_stock.py`; GENSYS takes the RSP by name (`RSPS` list in `tools/sysgen.py`, asked in that order). A new RSP of ours means a new entry there, a build step that assembles it, and the copy in `tools/build.py` (line 551 ff.).
 
 ## Process descriptor offsets (PD-relative)
 From CLOCK's layout and our `XIOS.A86` equates (`p_flag` 06h, `p_name` 08h, `p_cns` 20h):

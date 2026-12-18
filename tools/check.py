@@ -6,10 +6,10 @@
   python tools/check.py --full     ... and one image for every test suite (about 2 minutes)
   python tools/check.py --install  point git at .githooks so the pre-commit hook runs this script
 
-Static checks: every tools/*.py compiles; the suites test86.py expects exist in build_pc1640.py (and the
+Static checks: every tools/*.py compiles; the suites test86.py expects exist in build.py (and the
 reverse); the A86/DEF sources and docs have no tab-versus-CRLF surprises that the DRI tools reject; every ticket has a
 Status, none marked done has an open box, and one marked "except" has; test86.py has no hard-coded build/pc1640 path.
-Build checks: build_pc1640.py builds the floppy and HD images (the assemblers, GENDEF, GENSYS and the image
+Build checks: build.py builds the floppy and HD images (the assemblers, GENDEF, GENSYS and the image
 builders all run; an assembler error or a missing "wrote" line fails the check). The 86Box suites are the
 slower second line: `python tools/test86.py --build [--hd] --suite <name>`.
 Exit status 0 when every check passed (build checks skipped for lack of the toolchain count as a pass, with a
@@ -49,8 +49,8 @@ def check_python():
 
 
 def check_suites():
-    import build_pc1640, test86
-    build = set(build_pc1640.SUITES)
+    import build, test86
+    built = set(build.SUITES)
     wanted = {"concurrency"}
     for name, s in test86.SUITES.items():
         for key in ("image", "image2"):
@@ -61,16 +61,16 @@ def check_suites():
                     continue
                 tag = m.group(1)
                 wanted.add("concurrency" if tag == "test" else tag)
-    missing = sorted(wanted - build)
-    unused = sorted(build - wanted)
+    missing = sorted(wanted - built)
+    unused = sorted(built - wanted)
     if missing:
-        fail("test86.py needs build_pc1640.py suites that do not exist: %s" % ", ".join(missing))
+        fail("test86.py needs build.py suites that do not exist: %s" % ", ".join(missing))
     # suites that only exist in the build script are allowed if they are looked at by eye (switch) or a phase of another
     extra = [u for u in unused if u not in ("switch",)]
     if extra:
-        fail("build_pc1640.py suites that no test86.py suite uses: %s" % ", ".join(extra))
+        fail("build.py suites that no test86.py suite uses: %s" % ", ".join(extra))
     if not missing and not extra:
-        ok("test86.py and build_pc1640.py agree on the suites")
+        ok("test86.py and build.py agree on the suites")
 
 
 def check_tickets():
@@ -345,11 +345,11 @@ def builds(extra_suites):
             (["--machine", "m24"] + scratch("m24-floppy.img"), "Olivetti M24 floppy image"),
             (["--machine", "m24", "--hd", "--no-apps"] + scratch("m24-hd.img"), "Olivetti M24 HD image")]
     if extra_suites:
-        import build_pc1640
-        jobs += [(["--test", s], "floppy suite %s" % s) for s in build_pc1640.SUITES if s not in ("hdp1", "hdp2", "hdfull", "hdboot", "wordstar", "wsshare", "hddrives", "dbase")]
+        import build
+        jobs += [(["--test", s], "floppy suite %s" % s) for s in build.SUITES if s not in ("hdp1", "hdp2", "hdfull", "hdboot", "wordstar", "wsshare", "hddrives", "dbase")]
         jobs += [(["--hd", "--test", s], "HD suite %s" % s) for s in ("hdboot", "hdp1", "hdp2", "wordstar", "wsshare", "hddrives", "dbase")]
     for args, what in jobs:
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build_pc1640.py")] + args, capture_output=True, text=True, cwd=ROOT)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build.py")] + args, capture_output=True, text=True, cwd=ROOT)
         out = r.stdout + r.stderr
         if r.returncode or "wrote " not in out:
             fail("build of the %s failed: %s" % (what, " | ".join(out.strip().splitlines()[-3:])))

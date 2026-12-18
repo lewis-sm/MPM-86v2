@@ -58,7 +58,7 @@ python tools/cpmdisk.py new IMAGE [--format 320|360|720|hd]
 | `--format 720` | 720K floppy. MP/M reads it as drive B: of an image built with `--drive-b 720` (PC1640 and M24), and an M24 image built with `--drive-a 720` boots from it (see [machines.md](machines.md)); the standard images do not. |
 | `--format hd` | 20 MB hard-disk volume. |
 
-`new` never overwrites an existing file. A new image does not boot; `tools/build_pc1640.py` makes the bootable ones.
+`new` never overwrites an existing file. A new image does not boot; `tools/build.py` makes the bootable ones.
 
 ### list
 
@@ -179,7 +179,7 @@ A disk has 16 user areas, 0 to 15. Files of the same name can exist in several o
 - `list` shows all areas; `list --user 3` shows one.
 - `put`, `get` and `rm` work on one area per command, chosen with `--user` (default 0).
 - To move a file to another area, `get` it, `put` it with the new `--user`, then `rm` the old one.
-- To copy whole areas out of an image into folders, use `tools/export_userareas.py`; to rebuild a clean hard disk with chosen programs in chosen areas, use an image manifest and `build_pc1640.py --hd --freshbuild FILE`. Both are in [image-manifest.md](image-manifest.md).
+- To copy whole areas out of an image into folders, use `tools/export_userareas.py`; to rebuild a clean hard disk with chosen programs in chosen areas, use an image manifest and `build.py --hd --freshbuild FILE`. Both are in [image-manifest.md](image-manifest.md).
 
 ```
 python tools/cpmdisk.py get mydisk.img PLAN.TXT --to moving
@@ -191,7 +191,7 @@ Inside MP/M, **each console starts in the user area with its own number**: the s
 
 ## Shared files
 
-`--shared` marks a file read-only and system. In **user area 0**, MP/M then finds it from every user area and lets several programs open it at the same time. Program files such as WordStar's need this to run on both consoles. `tools/build_pc1640.py` marks every `.CMD` program it puts in user area 0 this way (the utilities, `SUBMIT`, `TERM`, ...), so they run from any user area; `DIR` then does not list them, `SDIR` does. To change or erase one inside MP/M, clear the attribute first (`SET name.CMD [RW,DIR]`).
+`--shared` marks a file read-only and system. In **user area 0**, MP/M then finds it from every user area and lets several programs open it at the same time. Program files such as WordStar's need this to run on both consoles. `tools/build.py` marks every `.CMD` program it puts in user area 0 this way (the utilities, `SUBMIT`, `TERM`, ...), so they run from any user area; `DIR` then does not list them, `SDIR` does. To change or erase one inside MP/M, clear the attribute first (`SET name.CMD [RW,DIR]`).
 
 - The file cannot be changed or erased inside MP/M while it is marked.
 - `DIR` does not show it; `list` does.
@@ -233,7 +233,7 @@ Files you add to your own hard-disk image (`build/pchd/mpm86-pchd.img`) are kept
 |---|---|---|---|---|---|---|---|---|
 | `320` | 327,680 | 40 x 2 x 8, [side 1 backwards](#track-order-of-the-320k-format) | 1 | 2K | 316K | 64 | 32K | none |
 | `360` | 368,640 | 40 x 2 x 9 | 2 | 2K | 348K | 64 | 32K | `xios/PC360.DEF` |
-| `720` | 737,280 | 80 x 2 x 9 | 2 | 2K | 702K | 256 | 16K | drive B: of a `--drive-b 720` build (`xios/PC360.DEF` with B: changed, see `tools/build_pc1640.py`) |
+| `720` | 737,280 | 80 x 2 x 9 | 2 | 2K | 702K | 256 | 16K | drive B: of a `--drive-b 720` build (`xios/PC360.DEF` with B: changed, see `tools/build.py`) |
 | `hd` | 21,411,840 | 615 x 4 x 17 | 4 | 4K | 20,784K | 512 | 32K | `xios/PCHD.DEF` |
 
 A file takes whole blocks and at least one directory entry (a bigger file takes more), so a disk can run out of entries before it runs out of space. All formats use 512-byte sectors and no skew. A CP/M "track" is one head of one cylinder. An image file holds the tracks in the order cylinder 0 head 0, cylinder 0 head 1, cylinder 1 head 0, and so on.

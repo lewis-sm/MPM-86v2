@@ -24,7 +24,7 @@ Configurations that the project writes (new `build/86box*` folders and the tests
 
 ## Set up your disk image
 
-A disk image built earlier may send printer 0 to COM1 or throw printer output away. Close 86Box and build it again: `python tools/build_pc1640.py --hd` for the hard disk, without `--hd` for the floppy. Your files are kept.
+A disk image built earlier may send printer 0 to COM1 or throw printer output away. Close 86Box and build it again: `python tools/build.py --hd` for the hard disk, without `--hd` for the floppy. Your files are kept.
 
 The number of printers is a [system setting](sysgen.md). If you have a `sysgen-hd.ini` (or `sysgen-floppy.ini`) that says `printers = 2`, the build warns you that COM1 is taken as a printer. Change it to 1 there, or run the build with `--gensys`.
 

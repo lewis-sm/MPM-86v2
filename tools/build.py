@@ -15,8 +15,8 @@ local_files for ".shared").
 The default images (no --test, no --image) are yours: building again keeps the files you saved on them and
 leaves the old image as *.previous.img. --fresh starts a clean disk. --image FILE writes somewhere else,
 without keeping anything.
---freshbuild FILE builds a clean disk whose contents are exactly what the image manifest FILE lists, in the user
-areas it names (images/pc1640hd-default.json, docs/image-manifest.md); it keeps nothing from the old disk (that stays
+--freshbuild [FILE] builds a clean disk whose contents are exactly what the image manifest FILE lists, in the user
+areas it names (images/<machine>hd-default.json, the machine's own when FILE is left out; docs/image-manifest.md); it keeps nothing from the old disk (that stays
 as *.previous.img) and does not add the installed applications by itself.
 The system settings GENSYS asks for come from sysgen-hd.ini / sysgen-floppy.ini (created with the shipped values
 by the first build of your disk; docs/sysgen.md). --gensys asks for them as GENSYS does, saves them and builds.
@@ -371,8 +371,9 @@ def options(argv=None):
     ap.add_argument("--no-apps", action="store_true",
                     help="leave out the installed applications (build/apps) from a hard-disk build")
     ap.add_argument("--fresh", action="store_true", help="start a clean disk instead of keeping your files")
-    ap.add_argument("--freshbuild", metavar="FILE",
-                    help="build a clean disk from the image manifest FILE (docs/image-manifest.md)")
+    ap.add_argument("--freshbuild", nargs="?", const="", metavar="FILE",
+                    help="build a clean disk from the image manifest FILE (docs/image-manifest.md); without FILE, the "
+                    "machine's own manifest (images/<machine>hd-default.json)")
     ap.add_argument("--test", nargs="?", const="concurrency", metavar="SUITE",
                     help="build a test image that types the suite's commands itself")
     ap.add_argument("--gensys", action="store_true",
@@ -384,6 +385,8 @@ def options(argv=None):
         ap.error("--gensys does not go with --test")
     if not all(os.path.isdir(d) for d in a.add):
         ap.error("--add needs an existing folder")
+    if a.freshbuild == "":
+        a.freshbuild = os.path.join(ROOT, machines.get(a.machine)["manifest"])
     if a.freshbuild:
         if a.test is not None or a.add or a.gensys:
             ap.error("--freshbuild does not go with --test, --add or --gensys (the manifest lists the contents)")

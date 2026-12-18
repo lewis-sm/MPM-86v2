@@ -13,6 +13,6 @@
 - [x] The floppy still boots as before
 
 ## Comments
-- Done 2026-11-25. `python tools/build_pc1640.py --hd` builds the image; `python tools/build_pc1640.py --hd --test hdboot` then `python tools/test86.py --hd --suite hdboot` boots it with no floppy (PASS in about 60 s). The floppy concurrency and consoles suites still pass. Details in `docs/research/pc1640-first-boot.md`. Writing already works (SCR's dump file landed on the disk), so ticket 05 is mostly the reboot-persistence test.
+- Done 2026-11-25. `python tools/build.py --hd` builds the image; `python tools/build.py --hd --test hdboot` then `python tools/test86.py --hd --suite hdboot` boots it with no floppy (PASS in about 60 s). The floppy concurrency and consoles suites still pass. Details in `docs/research/pc1640-first-boot.md`. Writing already works (SCR's dump file landed on the disk), so ticket 05 is mostly the reboot-persistence test.
 
 2026-11-27: drive letters changed at the owner's request: A: and B: floppies, C: hard disk (system drive); suite `hddrives`.

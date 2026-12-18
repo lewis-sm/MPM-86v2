@@ -43,7 +43,7 @@ Both prepare the system before it runs. Here the PC that builds the disk image d
 
 | On a 1981 system | Here |
 |---|---|
-| `GENSYS` asks for the system's settings and writes `MPM.SYS`. | `python tools/build_pc1640.py --hd --gensys` (floppy: without `--hd`) asks the same questions, writes `MPM.SYS` and puts it on the disk ([system generation](sysgen.md)). There is no 2.0 GENSYS source to build. |
+| `GENSYS` asks for the system's settings and writes `MPM.SYS`. | `python tools/build.py --hd --gensys` (floppy: without `--hd`) asks the same questions, writes `MPM.SYS` and puts it on the disk ([system generation](sysgen.md)). There is no 2.0 GENSYS source to build. |
 | `MPMLDR`, the loader, is run from CP/M-86 or copied to the boot tracks. | The same build assembles the loader with our disk driver and puts it on the reserved tracks, behind our boot sector. The machine starts it at power-on. |
 
 To change a setting, see [system generation](sysgen.md).
@@ -63,4 +63,4 @@ hello
 
 Two of DRI's sources are changed: `PIP`, so that a wildcard copy keeps the first 16K of larger files, and `PIP` and `GENCMD`, to work with the compiler used here. Each change is listed in [divergences](divergences.md); the downloaded source is not edited.
 
-`python tools/build_utils.py` builds the programs of disks 06 to 11 (see [the research notes](research/utilities-rebuild.md)), `python tools/build_stock.py` builds `SUBMIT`, and `tools/build_pc1640.py` assembles the two pointer programs and puts everything on the images. `python tools/test86.py --build --suite utils` runs the commands in 86Box.
+`python tools/build_utils.py` builds the programs of disks 06 to 11 (see [the research notes](research/utilities-rebuild.md)), `python tools/build_stock.py` builds `SUBMIT`, and `tools/build.py` assembles the two pointer programs and puts everything on the images. `python tools/test86.py --build --suite utils` runs the commands in 86Box.

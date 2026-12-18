@@ -7,7 +7,7 @@ Needs the Docker image mpm86-cpm86host and the CP/M-86 release of dBASE II (a zi
 DBASE.CMD) in vendor/apps/dbaseii/ (the user supplies it; dBASE II is proprietary and never part of this
 repository). Ashton-Tate's installer (INSTALL.CMD) runs under emu2 and is answered with one letter: terminal
 G, Heath 89 (the XIOS understands its control codes). The result, ready for
-`build_pc1640.py --hd --add build/apps/dbase`, is in build/apps/dbase; its .shared file lets both consoles run
+`build.py --hd --add build/apps/dbase`, is in build/apps/dbase; its .shared file lets both consoles run
 it at once.
 """
 import glob, io, os, shutil, sys, tempfile, zipfile
