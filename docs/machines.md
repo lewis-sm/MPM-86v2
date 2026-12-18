@@ -32,8 +32,8 @@ To start an image by hand in 86Box, use the config `rebuild.py` writes (an exist
 ## A 720K drive B:
 `build_pc1640.py --drive-b 720` (and `test86.py --drive-b 720 --suite hddrives`) builds for a 3.5 inch 720K drive B:: the XIOS gives B: its own disk definition (80 x 2 x 9, 355 blocks of 2K, 256 directory entries; the same as `cpmdisk.py --format 720`), and the build goes to `build/<machine>-b720` so the standard images are untouched. Drive A: stays a 360K disk. A 360K disk in such a drive B: is not readable. The `hddrives` suite passes on both machines, including a 400K file read and a write past it. **M24:** its BIOS has one switch for "3.5 inch 720K drives" (both drives), and with it set double-steps every drive, to read 40-track disks. Bit 7 of the head number in an INT 13h call cancels that, so the XIOS sets it for drive B: (`bios_720_head_bit` in the profile, `dhbit` in `drives.lib`); `test86.py` makes both 86Box drives 720K for that reason. Drive A: still boots our 360K disk, which the BIOS double-steps correctly. Found by reading the BIOS ROM (INT 13h entry at F000:EC59, switch test at FE805, seek at FEEF2). Disk errors now show the BIOS status code.
 
-## A 720K drive A: (M24)
-`build_m24.py --drive-a 720` (and `test86.py --machine m24 --drive-a 720 --suite NAME`) builds a floppy image of 720K that boots from a 3.5 inch 720K drive A: (`build/m24-a720/mpm86-m24.img`, 355 blocks, 256 directory entries). Drive B: is then a 720K drive too, with the same disk definition (the M24 has one switch for both drives). The boot sector and loader are unchanged; the loader (`LDBIOS.A86`, `ldrives.lib`) and the XIOS set bit 7 of the head number as described above. `concurrency` and `utils` pass. Not for the PC1640, whose BIOS makes drive A: 360K (the build refuses it), and not for the hard-disk build.
+## A 720K drive A: (M24, 286 AT)
+`build_m24.py --drive-a 720` (and `test86.py --machine m24 --drive-a 720 --suite NAME`) builds a floppy image of 720K that boots from a 3.5 inch 720K drive A: (`build/m24-a720/mpm86-m24.img`, 355 blocks, 256 directory entries). Drive B: is then a 720K drive too, with the same disk definition (the M24 has one switch for both drives). The boot sector and loader are unchanged; the loader (`LDBIOS.A86`, `ldrives.lib`) and the XIOS set bit 7 of the head number as described above. `concurrency` and `utils` pass. The 286 AT (`--machine at286 --drive-a 720`) takes the same image: its BIOS needs neither the head bit nor a shared switch, so only drive A: is 720K, and `concurrency` and `utils` pass. Not for the PC1640, whose BIOS makes drive A: 360K (the build refuses it), and not for the hard-disk build.
 
 ## The M24 date
 The M24 BIOS's INT 1Ah gives no usable date (it showed 09/25/81), so on the M24 the XIOS reads the clock chip itself (`rtcread` in `xios/XIOS.A86`, ports 70h to 7Fh; the build sets `rtcyear` in `sysgen.lib` from `rtc_year0` in the profile). The chip keeps month, day and time but **no year**: the M24 counts years from a leap year in the low three bits of register 0Fh, so the year is known only modulo 8. The XIOS takes the year in the 8 years starting at `rtc_year0` (2024 to 2031). From 2032 set `rtc_year0` later in `tools/machines.py` and rebuild, or `TOD` shows a year 8 too early. The chip model is 86Box's (`src/machine/m_xt_olivetti.c`); real M24 hardware is untested, so treat the year rule as unconfirmed there.
@@ -41,7 +41,18 @@ The M24 BIOS's INT 1Ah gives no usable date (it showed 09/25/81), so on the M24 
 `test86.py --machine m24 --hd --suite hdfull --date YYYY-MM-DD` starts the chip at noon on that date instead of the host's (it writes `nvr/m24.nvr` in the test folder and sets `time_sync = disabled` for 86Box) and checks that `TOD` shows it, for example `--date 2024-02-29`. M24 and 86Box only.
 
 ## Adding a machine
-Add an entry to `PROFILES` in `tools/machines.py` (folders and tags, settings and manifest files, head count, clock source `rtc_year0`, 86Box machine, clock and hard-disk controller) and, if you want a short command, a script like `tools/build_m24.py`. Differences the build cannot know in advance (the BIOS's head count, for one) are found by the XIOS at run time, which is why the XIOS source has no per-machine switches yet.
+Add an entry to `PROFILES` in `tools/machines.py` (folders and tags, settings and manifest files, head count, clock source `rtc_year0`, 86Box machine, clock, hard-disk controller, and for an AT its video card, keyboard, memory and CMOS) and, if you want a short command, a script like `tools/build_m24.py`. Differences the build cannot know in advance (the BIOS's head count, for one) are found by the XIOS at run time, which is why the XIOS source has no per-machine switches yet.
+
+## An AT-class 286 (`at286`)
+
+`--machine at286` runs the PC1640 images, unchanged, on an 86Box 286 AT (Award BIOS, 8 MHz, EGA card, AT keyboard, AT IDE hard disk). It is a test machine, not a build target: the profile reuses the PC1640 build folders, images and settings, so there is no `build_at286.py`. `test86.py` writes the CMOS the BIOS needs (`nvr/award286.nvr`) for each run, from the drive types, memory and video card in the profile. `--fdd 525_2hd` or `--fdd 35_2hd` makes drive A: a 1.2 MB or 1.44 MB drive.
+
+```
+python tools/fetch.py                      downloads the Award BIOS and EGA ROMs into vendor/ (git-ignored)
+python tools/test86.py --machine at286 [--hd] --suite NAME --build
+```
+
+Boot takes about 100 s from floppy (50 s from the hard disk) on this machine; the suites pass, apart from what [research/at286.md](research/at286.md) lists as untested (real keys, 1.2 MB and 1.44 MB media). Use an EGA or VGA card: a CGA card has four text pages and the XIOS uses eight.
 
 ## Status line
 

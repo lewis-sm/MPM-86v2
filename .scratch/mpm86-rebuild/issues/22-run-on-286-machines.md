@@ -4,14 +4,15 @@
 
 **Blocked by:** 21 (machine profiles), 08
 
-**Status:** needs-triage
+**Status:** done
 
 **Priority:** low
 
-- [ ] At least one 286 machine profile boots to the prompt from floppy and from hard disk
-- [ ] Concurrency and consoles suites pass, or each failure has a recorded cause
-- [ ] Findings note listing every incompatibility and its fix or limit
+- [x] At least one 286 machine profile boots to the prompt from floppy and from hard disk
+- [x] Concurrency and consoles suites pass, or each failure has a recorded cause
+- [x] Findings note listing every incompatibility and its fix or limit
 
 ## Comments
 - 2026-11-25: this is where higher-capacity floppies (1.2 MB, 1.44 MB, and 720K as drive A or anywhere else) get tested. On the PC1640 target drive A stays 360K 5.25" (BIOS limit) and 720K is drive B only; do not change that default. See `docs/research/dos-media-and-1.44mb.md`. Machine profiles must therefore describe each drive's type and BIOS number.
+- 2026-12-18: done with the `at286` profile (Award 286 BIOS, EGA, AT IDE) and [docs/research/at286.md](../../../docs/research/at286.md). Every suite run passes; the XIOS needed no change. Left untested and listed in the note: real keystrokes on the AT keyboard, 1.2 MB and 1.44 MB media (ticket 34), and a second 286 machine. 720K as drive A: and B: pass.
 - Reference: the 86Box source is available read-only in `vendor/ref/86box` (`python tools/fetch.py --only 86box-src`); read `src/machine/` and `src/floppy/fdc.c` for what the emulated machine and controllers do before guessing. Ticket 24 covers MAME as a second emulator.

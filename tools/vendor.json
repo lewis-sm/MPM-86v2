@@ -43,6 +43,24 @@
       "file": "86box-roms/machines/pc1640/40043.v3"
     },
     {
+      "id": "at286-rom-award",
+      "desc": "Award 286 Modular BIOS B3.11.03 for the 86Box award286 machine, used by --machine at286 (86Box roms repo; not redistributed by us)",
+      "required": false,
+      "kind": "download",
+      "url": "https://raw.githubusercontent.com/86Box/roms/master/machines/award286/award.bin",
+      "sha256": "43cadb3106a383d11f1ade454d021565355cb34ad2d79c8477e45840eeb7f1a3",
+      "file": "86box-roms/machines/award286/award.bin"
+    },
+    {
+      "id": "at286-rom-ega",
+      "desc": "IBM EGA card BIOS for the 86Box ega card, used by --machine at286 (86Box roms repo; not redistributed by us)",
+      "required": false,
+      "kind": "download",
+      "url": "https://raw.githubusercontent.com/86Box/roms/master/video/ega/ibm_6277356_ega_card_u44_27128.bin",
+      "sha256": "bf1583dd387d6e078ab3f5039bcb3f7020a66a63d5f0e57039883c5081dbbf9c",
+      "file": "86box-roms/video/ega/ibm_6277356_ega_card_u44_27128.bin"
+    },
+    {
       "id": "pc1640-rom-40044",
       "desc": "Amstrad PC1640 BIOS ROM",
       "required": true,

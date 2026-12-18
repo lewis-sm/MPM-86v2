@@ -16,6 +16,7 @@ PROFILES = {
         "settings": {"floppy": "sysgen-floppy.ini", "hd": "sysgen-hd.ini"},
         "manifest": "images/pc1640hd-default.json",
         "hd_heads": 4,                  # what the PC1640 BIOS reports for the 20 MB drive
+        "drive_a_720": False,           # its drive A: is always 360K (BIOS limit)
         "bios_720_head_bit": False,
         "rtc_year0": 0,                 # 0: the date comes from the BIOS (INT 1Ah)
         "box86": {"machine": "pc1640", "speed": 7159092, "hdc": "st506_xt_wd1002a_wx1"},
@@ -26,11 +27,27 @@ PROFILES = {
         "settings": {"floppy": "sysgen-m24-floppy.ini", "hd": "sysgen-m24-hd.ini"},
         "manifest": "images/m24hd-default.json",
         "hd_heads": 5,                  # the M24 BIOS sets the controller to 5 heads (docs/research/olivetti-m24.md)
+        "drive_a_720": True,
         "bios_720_head_bit": True,      # with 3.5" 720K drives the M24 BIOS double-steps unless bit 7 of the head number
                                         # is set: needed to read an 80-track disk (docs/machines.md)
         "rtc_year0": 2024,              # the MM58174 keeps the year modulo 8: the XIOS reads the clock chip itself and
                                         # takes the year in 2024..2031 (move this on when 2031 has passed and rebuild)
         "box86": {"machine": "m24", "speed": 8000000, "hdc": "internal"},
+    },
+    # A 286 AT-class machine (ticket 22). The XIOS is the PC1640's, unchanged, so it shares that machine's images,
+    # settings and manifest: only the emulated machine differs. Its BIOS needs a video card, an AT keyboard and a valid
+    # CMOS (tools/test86.py writes one); see docs/research/at286.md.
+    "at286": {
+        "title": "AT-class 286 (Award BIOS)",
+        "floppy": "pc1640", "hd": "pchd",
+        "settings": {"floppy": "sysgen-floppy.ini", "hd": "sysgen-hd.ini"},
+        "manifest": "images/pc1640hd-default.json",
+        "hd_heads": 4,                  # AT drive type 2: 615 x 4 x 17, the same disk as the PC1640's
+        "drive_a_720": True,            # the AT BIOS takes a 720K drive A: (CMOS floppy type 3)
+        "bios_720_head_bit": False,
+        "rtc_year0": 0,                 # the date comes from the BIOS (INT 1Ah)
+        "box86": {"machine": "award286", "speed": 8000000, "hdc": "ide_isa",
+                  "gfx": "ega", "cmos_video": 0, "keyboard": "keyboard_at", "ram": 1024, "cmos": True},
     },
 }
 DEFAULT = "pc1640"

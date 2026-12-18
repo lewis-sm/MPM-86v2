@@ -446,9 +446,9 @@ def main():
     settings = system_settings(a)       # before anything slow: a mistake in them stops here
     nconsoles = int(settings["consoles"], 16)
     machine = a.machine
-    if a.drive_a == "720" and (hd or not machines.get(machine)["bios_720_head_bit"]):
-        sys.exit("--drive-a 720 is for the floppy build on a machine whose BIOS takes a 720K drive A: (the M24; the "
-                 "PC1640's drive A: is always 360K)")
+    if a.drive_a == "720" and (hd or not machines.get(machine)["drive_a_720"]):
+        sys.exit("--drive-a 720 is for the floppy build on a machine whose BIOS takes a 720K drive A: (the M24, the 286 "
+                 "AT; the PC1640's drive A: is always 360K)")
     OUT = machines.build_dir(machine, hd, a.drive_b, a.drive_a)
     os.makedirs(OUT, exist_ok=True)
     work = os.path.join(OUT, "work")

@@ -16,7 +16,7 @@ timeout), stops 86Box, and judges the files.
   hddrives (--hd)        drive letters: floppies A: and B:, hard disk C:
   dbase (--hd)           dBASE II creates, lists and indexes a database (needs tools/install_dbase.py)
 
-Usage: test86.py [--suite NAME] [--hd] [--machine pc1640|m24] [--emulator 86box|pce] [--drive-a 720] [--drive-b 720]
+Usage: test86.py [--suite NAME] [--hd] [--machine pc1640|m24|at286] [--emulator 86box|pce] [--drive-a 720] [--drive-b 720]
                  [--date YYYY-MM-DD] [--build] [--image PATH] [--timeout S] [--keep-open]
   --emulator pce   the M24 under PCE (docs/research/pce-m24.md); the kermit suites cannot run there
   --date           start the M24's clock chip at noon on that date, 86Box and --suite hdfull only (ticket 32)
@@ -130,13 +130,14 @@ HD_CONFIG = """
 hdc = {hdc}
 
 [Hard disks]
-hdd_01_parameters = 17, 4, 615, 0, mfm
-hdd_01_mfm_channel = 0
+hdd_01_parameters = 17, 4, 615, 0, {bus}
+hdd_01_{bus}_channel = {channel}
 hdd_01_fn = {image}
 """
 
 
 # the machine (tools/machines.py): 86Box machine name, CPU clock in Hz, hard-disk controller (internal: its own)
+HD_BUS = {False: {'bus': 'mfm', 'channel': '0'}, True: {'bus': 'ide', 'channel': '0:0'}}   # the drive's bus follows the controller
 MACHINES = {n: (p["box86"]["machine"], p["box86"]["speed"], p["box86"]["hdc"]) for n, p in machines.PROFILES.items()}
 MACHINE = machines.DEFAULT
 DRIVE_A = "360"     # --drive-a: drive A: boots a 720K disk (M24; builds with --drive-a 720)
@@ -159,6 +160,27 @@ def mm58174_regs(d):
     return bytes(r)
 
 
+def at_cmos(a_type, b_type, hd_type, ram_kb, video=0x20):
+    """The 128 bytes of an AT's CMOS RAM that the BIOS wants before it will boot: floppy types (0x10, 1 = 360K,
+    2 = 1.2 MB, 3 = 720K, 4 = 1.44 MB), hard disk type (0x12, 2 = 615 x 4 x 17), equipment (0x14), base and extended
+    memory (0x15 to 0x18, 0x30), and the checksum of 0x10 to 0x2D (0x2E). The clock registers are left for the BIOS."""
+    c = bytearray(128)
+    c[0x0A], c[0x0B], c[0x0D] = 0x26, 0x02, 0x80
+    c[0x10] = a_type << 4 | b_type
+    c[0x12] = hd_type << 4
+    c[0x14] = 0x01 | (0x40 if b_type else 0) | video      # floppies present; video: 0x20 colour 80 x 25 (CGA), 0 for an EGA or VGA card
+    ext = max(ram_kb - 640, 0)
+    c[0x15], c[0x16] = 640 & 255, 640 >> 8
+    c[0x17], c[0x18] = ext & 255, ext >> 8
+    c[0x30], c[0x31] = c[0x17], c[0x18]
+    s = sum(c[0x10:0x2E])
+    c[0x2E], c[0x2F] = s >> 8, s & 255
+    return bytes(c)
+
+
+FDD_CMOS = {"525_2dd": 1, "525_2hd": 2, "35_2dd": 3, "35_2hd": 4}     # 86Box drive type -> CMOS floppy type
+
+
 def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
     """Write VMDIR/86box.cfg: a PC1640 that boots IMAGE from drive A:, or (HD) from the hard disk with drive A:
     empty. FLOPPY_B puts that image in a second 360K drive. What reaches the parallel port (printer 0) is
@@ -171,7 +193,7 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
     parallel = serial[:-len("serial.txt")] + "parallel.txt" if printer else ""
     machine, speed, hdc = MACHINES[MACHINE]
     text = (CONFIG.format(floppy=floppy, serial=serial, parallel=parallel, machine=machine, speed=speed)
-            + (HD_CONFIG.format(image=image, hdc=hdc) if hd else ""))
+            + (HD_CONFIG.format(image=image, hdc=hdc, **HD_BUS[hdc.startswith('ide')]) if hd else ""))
     if not printer:
         text = text.replace("serial1_device = file\n", "serial1_device = none\n")
     if pipe:                                    # COM1 or COM2 (PIPE) is a Windows named pipe that 86Box serves
@@ -180,13 +202,26 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
         else:
             text = text.replace("serial1_enabled = 1\n", "serial1_enabled = 1\nserial2_enabled = 1\nserial2_device = pipe\n")
         text += "\n[Named Pipe (COM) #%d]\npath = mpm86-com%d\nmode = 1\n" % (pipe, pipe)
-    if "720" in (DRIVE_A, DRIVE_B) and not FDD and machines.get(MACHINE)["bios_720_head_bit"]:
+    if not FDD and (DRIVE_A == "720" or (DRIVE_B == "720" and machines.get(MACHINE)["bios_720_head_bit"])):
         text = text.replace("fdd_01_check_bpb = 0\n", "fdd_01_check_bpb = 0\nfdd_01_type = 35_2dd\n")  # the M24's one switch: both drives 720K
     if FDD:
         text = text.replace("fdd_01_check_bpb = 0\n", "fdd_01_check_bpb = 0\nfdd_01_type = %s\n" % FDD)
     if floppy_b:
         floppy_b = os.path.abspath(floppy_b).replace("\\", "/")
         text = text.replace("fdd_02_type = none\n", "fdd_02_type = %s\nfdd_02_fn = %s\n" % ("35_2dd" if DRIVE_B == "720" else "525_2dd", floppy_b))
+    box = machines.get(MACHINE)["box86"]        # what an AT-class machine needs besides the PC's settings
+    if box.get("gfx"):
+        text = text.replace("gfxcard = internal", "gfxcard = %s" % box["gfx"])
+    if box.get("keyboard"):
+        text = text.replace("keyboard_type = keyboard_pc_xt", "keyboard_type = %s" % box["keyboard"])
+    if box.get("ram"):
+        text = text.replace("mem_size = 640", "mem_size = %d" % box["ram"])
+    if box.get("cmos"):                         # without a valid CMOS the BIOS stops at its setup screen
+        a_type = FDD_CMOS[FDD or ("35_2dd" if DRIVE_A == "720" else "525_2dd")]
+        b_type = FDD_CMOS["35_2dd" if DRIVE_B == "720" else "525_2dd"] if floppy_b else 0
+        os.makedirs(os.path.join(vmdir, "nvr"), exist_ok=True)
+        open(os.path.join(vmdir, "nvr", box["machine"] + ".nvr"), "wb").write(
+            at_cmos(a_type, b_type, 2 if hd else 0, box["ram"], box["cmos_video"]))
     if DATE:                                    # the chip keeps its time from VMDIR/nvr/m24.nvr, not the host's
         text = text.replace("[Machine]\n", "[Machine]\ntime_sync = disabled\n", 1)
         os.makedirs(os.path.join(vmdir, "nvr"), exist_ok=True)
