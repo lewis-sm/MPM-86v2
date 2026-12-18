@@ -73,7 +73,13 @@ python tools/cpmdisk.py list IMAGE [--user N]
  0  WSMSGS.OVR       29056  RS-
  2  GUIDE.TXT         2816  ---
 3 files; 360K floppy (40 x 2 x 9): 292K free, 61 directory entries free
+directory entries in use (one per 32K of a file; the disk's 64 are shared by all user areas):
+  user 0          2 of 64
+  user 2          1 of 64
+  total           3 of 64  (61 free)
 ```
+
+The last lines count the directory entries in use in each user area, and in all, against the disk's maximum (the directory is one table, so the maximum is the same for every area: 64 on a 360K floppy, 256 on a 720K one, 512 on the hard disk). A file takes one entry for every 32K (16K on a 720K floppy), so a large file uses several. `other` counts entries that are not files (a disk label or date stamps), when there are any. The counts cover the whole disk even with `--user`.
 
 The columns are the user area, the name, the size in bytes and the attributes: `R` read-only, `S` system, `A` archive. Without `--user`, every user area is listed. System files are listed too (MP/M's `DIR` hides them).
 

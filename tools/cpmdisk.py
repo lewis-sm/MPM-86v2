@@ -303,6 +303,15 @@ def cmd_list(a):
     free = f.nblocks - len(vol.used_blocks())
     entries = sum(e[0] == 0xE5 for _, e in vol._entries())
     print("%d files; %s: %dK free, %d directory entries free" % (shown, f.about.split(";")[0], free * f.block // 1024, entries))
+    counts = {}                 # user area (or 'other': a label or date stamp) -> directory entries in use
+    for _, e in vol._entries():
+        if e[0] != 0xE5:
+            key = e[0] if e[0] < 16 else "other"
+            counts[key] = counts.get(key, 0) + 1
+    print("directory entries in use (one per %dK of a file; the disk's %d are shared by all user areas):" % (f.nptr * f.block // 1024, f.ndir))
+    for key in sorted(counts, key=lambda k: (k == "other", k)):
+        print("  %-10s %4d of %d" % ("user %s" % key if key != "other" else "other", counts[key], f.ndir))
+    print("  %-10s %4d of %d  (%d free)" % ("total", f.ndir - entries, f.ndir, entries))
     for p in vol.problems():
         print("DAMAGED:", p)
 
