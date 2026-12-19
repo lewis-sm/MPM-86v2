@@ -6,7 +6,7 @@
      "source": {"type": "build", "what": "system"}},
     {"user": 0, "name": "BASIC interpretors",
      "source": {"type": "folder", "path": "build/apps/user00-basic"}},
-    {"user": 0, "name": "misc utilities",
+    {"user": 0, "name": "additional misc utilities",
      "source": {"type": "folder", "path": "build/apps/user00-utility"}},
     {"user": 1, "name": "WordStar 3.3",
      "source": {"type": "folder", "path": "build/apps/wordstar"}},
