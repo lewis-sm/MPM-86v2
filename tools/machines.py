@@ -34,12 +34,12 @@ PROFILES = {
                                         # takes the year in 2024..2031 (move this on when 2031 has passed and rebuild)
         "box86": {"machine": "m24", "speed": 8000000, "hdc": "internal"},
     },
-    # A 286 AT-class machine (ticket 22). The XIOS is the PC1640's, unchanged, so it shares that machine's images,
-    # settings and manifest: only the emulated machine differs. Its BIOS needs a video card, an AT keyboard and a valid
+    # A 286 AT-class machine (ticket 22). The XIOS is the PC1640's, unchanged, so it shares that machine's settings:
+    # only the emulated machine differs. It has its own build folders and images (ticket 37). Its BIOS needs a video card, an AT keyboard and a valid
     # CMOS (tools/test86.py writes one); see docs/research/at286.md.
     "at286": {
         "title": "AT-class 286 (Award BIOS)",
-        "floppy": "pc1640", "hd": "pchd",
+        "floppy": "at286", "hd": "at286hd",
         "settings": {"floppy": "sysgen-floppy.ini", "hd": "sysgen-hd.ini"},
         "manifest": "images/at286hd-default.json",
         "hd_heads": 4,                  # AT drive type 2: 615 x 4 x 17, the same disk as the PC1640's

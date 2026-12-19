@@ -11,12 +11,12 @@
 
 **Docs to update with the change:** `docs/machines.md`, `docs/image-manifest.md` if paths appear, `docs/NEXT.md`, README run commands, `tools/test86.py --run` (its `run-<tag>` folder is named from the same tag).
 
-- [ ] Decision recorded: image and folder naming for each machine
-- [ ] `machines.py` and `build.py` write each machine's hard disk to its own path; `check.py` builds still pass
-- [ ] Existing `.previous.img` behaviour kept
-- [ ] Docs updated (list above)
+- [x] Decision recorded: the profile's `floppy` and `hd` tags name the folder and image (`build/at286`, `build/at286hd`, `mpm86-at286.img`, `mpm86-at286hd.img`); the `-a/-b` rule adds to them (`build/at286-a1440`); the settings files stay shared
+- [x] `machines.py` writes each machine's images to its own path; `check.py` passes; `concurrency` (floppy) and `hdfull` (HD) pass on `at286` from the new folders
+- [x] Existing `.previous.img` behaviour kept (unchanged code)
+- [x] Docs updated: `docs/machines.md` (paths, `--run` folder, how to copy a disk over); the other docs name only the PC1640's paths
 
-**Status:** needs-triage
+**Status:** done (2026-12-19)
 
 **Priority:** low
 
@@ -24,3 +24,4 @@
 
 ## Comments
 - 2026-12-18: Ticket written from the end-of-session review of ticket 22 and 34.
+- 2026-12-19: done by changing the `at286` profile's tags only. Your AT hard disk in `build/pchd` is now the PC1640's alone; the AT's next `--hd` build starts in `build/at286hd` (copy the image there first to keep your files).
