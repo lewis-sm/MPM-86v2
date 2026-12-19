@@ -57,9 +57,9 @@ def hand_run_configs():
             # build/86box, build/86box-hd (the PC1640); build/86box-m24, build/86box-m24-hd
             vmdir = os.path.join(ROOT, "build", "86box" + ("" if machine == machines.DEFAULT else "-" + machine) + ("-hd" if hd else ""))
             if not os.path.exists(os.path.join(vmdir, "86box.cfg")):
-                test86.MACHINE = machine
+                test86.SETUP.machine = machine
                 test86.write_config(vmdir, os.path.join(machines.build_dir(machine, hd), "mpm86-%s.img" % machines.tag(machine, hd)), hd)
-    test86.MACHINE = machines.DEFAULT
+    test86.SETUP.machine = machines.DEFAULT
 
 
 # (install script, the archive the user supplies)

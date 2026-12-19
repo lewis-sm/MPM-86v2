@@ -34,9 +34,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cpmdisk, machines
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TRACK, BLOCK, DIR_OFF = 4608, 2048, 2 * 4608      # floppy; --hd switches to the hard-disk layout (tools/mkhd.py)
-PTR, NDIR = 1, 64                                 # bytes per block pointer, directory entries
-EXM, NBLK = 1, 175                                # extent mask (records of the upper half), blocks on the volume
 
 
 def find_86box():
@@ -78,15 +75,15 @@ def write_pce_config(vmdir, image, hd, floppy_b=None, printer=True):
         text = re.sub(r"parport \{\n\taddress = 0x378\n.*?\n\}\n", "", text, count=1, flags=re.S)
         text = text.replace('driver = "stdio:file=%s:flush=1"' % spec(os.path.join(vmdir, "serial.txt")), 'driver = "null"')
 
-    if "720" in (DRIVE_A, DRIVE_B):             # the M24's one switch for 720K drives
+    if "720" in (SETUP.drive_a, SETUP.drive_b):     # the M24's one switch for 720K drives
         text = text.replace("switches1 = 0x60", "switches1 = 0x61")
 
     def disk(drive, file, c, h, s):
         return ('disk {\n\tdrive    = %s\n\ttype     = "image"\n\tfile     = "%s"\n\tc        = %d\n\th        = %d\n'
                 '\ts        = %d\n\toptional = 1\n}\n\n' % (drive, path(file), c, h, s))
-    text += disk("0x80", image, 615, 4, 17) if hd else disk("0x00", image, 80 if DRIVE_A == "720" else 40, 2, 9)
+    text += disk("0x80", image, 615, 4, 17) if hd else disk("0x00", image, 80 if SETUP.drive_a == "720" else 40, 2, 9)
     if floppy_b:
-        text += disk("0x01", floppy_b, 80 if DRIVE_B == "720" else 40, 2, 9)
+        text += disk("0x01", floppy_b, 80 if SETUP.drive_b == "720" else 40, 2, 9)
     open(os.path.join(vmdir, "pce.cfg"), "w", encoding="utf-8", newline="\n").write(text)
 
 
@@ -143,12 +140,21 @@ hdd_01_fn = {image}
 # the machine (tools/machines.py): 86Box machine name, CPU clock in Hz, hard-disk controller (internal: its own)
 HD_BUS = {False: {'bus': 'mfm', 'channel': '0'}, True: {'bus': 'ide', 'channel': '0:0'}}   # the drive's bus follows the controller
 MACHINES = {n: (p["box86"]["machine"], p["box86"]["speed"], p["box86"]["hdc"]) for n, p in machines.PROFILES.items()}
-MACHINE = machines.DEFAULT
-DRIVE_A = "360"     # --drive-a: drive A: boots a disk of this size, in KB (builds with --drive-a); machines.FLOPPY_FORMATS
-DRIVE_B = "360"     # --drive-b: the floppy in drive B: of the hddrives suite is of this size
-DATE = None         # --date: the date the M24's clock chip starts with (a datetime.date), not the host's
-FDD = None          # --fdd: 86Box type of drive A: (525_2dd 360K, 525_2hd 1.2 MB, 35_2dd 720K, 35_2hd 1.44 MB)
-BUILD = os.path.join(ROOT, "build", "pc1640")   # the build folder of the image under test
+
+
+class Setup:
+    """What the command line chose, read by the configuration writers and the checks. main() fills in the one
+    instance, SETUP, before anything runs; the defaults are the PC1640's with 360K floppies."""
+    machine = machines.DEFAULT
+    drive_a = "360"     # --drive-a: drive A: boots a disk of this size, in KB (builds with --drive-a); machines.FLOPPY_FORMATS
+    drive_b = "360"     # --drive-b: the floppy in drive B: of the hddrives suite is of this size
+    date = None         # --date: the date the M24's clock chip starts with (a datetime.date), not the host's
+    fdd = None          # --fdd: 86Box type of drive A: (525_2dd 360K, 525_2hd 1.2 MB, 35_2dd 720K, 35_2hd 1.44 MB)
+    build = os.path.join(ROOT, "build", "pc1640")   # the build folder of the image under test
+    volume = cpmdisk.FORMATS["360"]     # the layout of the disk the checks read: --hd or --drive-a choose another (tools/cpmdisk.py)
+
+
+SETUP = Setup()
 
 
 def mm58174_regs(d):
@@ -195,7 +201,7 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
     floppy = "" if hd else f"fdd_01_fn = {image}\n"
     serial = os.path.abspath(os.path.join(vmdir, "serial.txt")).replace("\\", "/")
     parallel = serial[:-len("serial.txt")] + "parallel.txt" if printer else ""
-    machine, speed, hdc = MACHINES[MACHINE]
+    machine, speed, hdc = MACHINES[SETUP.machine]
     text = (CONFIG.format(floppy=floppy, serial=serial, parallel=parallel, machine=machine, speed=speed)
             + (HD_CONFIG.format(image=image, hdc=hdc, **HD_BUS[hdc.startswith('ide')]) if hd else ""))
     if not printer:
@@ -206,14 +212,14 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
         else:
             text = text.replace("serial1_enabled = 1\n", "serial1_enabled = 1\nserial2_enabled = 1\nserial2_device = pipe\n")
         text += "\n[Named Pipe (COM) #%d]\npath = mpm86-com%d\nmode = 1\n" % (pipe, pipe)
-    if not FDD and (DRIVE_A != "360" or (DRIVE_B == "720" and machines.get(MACHINE)["bios_720_head_bit"])):
-        text = text.replace("fdd_01_check_bpb = 0\n", "fdd_01_check_bpb = 0\nfdd_01_type = %s\n" % machines.DRIVE_TYPES[DRIVE_A if DRIVE_A != "360" else "720"])   # (an M24's one switch: both drives 720K)
-    if FDD:
-        text = text.replace("fdd_01_check_bpb = 0\n", "fdd_01_check_bpb = 0\nfdd_01_type = %s\n" % FDD)
+    if not SETUP.fdd and (SETUP.drive_a != "360" or (SETUP.drive_b == "720" and machines.get(SETUP.machine)["bios_720_head_bit"])):
+        text = text.replace("fdd_01_check_bpb = 0\n", "fdd_01_check_bpb = 0\nfdd_01_type = %s\n" % machines.DRIVE_TYPES[SETUP.drive_a if SETUP.drive_a != "360" else "720"])   # (an M24's one switch: both drives 720K)
+    if SETUP.fdd:
+        text = text.replace("fdd_01_check_bpb = 0\n", "fdd_01_check_bpb = 0\nfdd_01_type = %s\n" % SETUP.fdd)
     if floppy_b:
         floppy_b = os.path.abspath(floppy_b).replace("\\", "/")
-        text = text.replace("fdd_02_type = none\n", "fdd_02_type = %s\nfdd_02_fn = %s\n" % (machines.DRIVE_TYPES[DRIVE_B], floppy_b))
-    box = machines.get(MACHINE)["box86"]        # what an AT-class machine needs besides the PC's settings
+        text = text.replace("fdd_02_type = none\n", "fdd_02_type = %s\nfdd_02_fn = %s\n" % (machines.DRIVE_TYPES[SETUP.drive_b], floppy_b))
+    box = machines.get(SETUP.machine)["box86"]  # what an AT-class machine needs besides the PC's settings
     if box.get("gfx"):
         text = text.replace("gfxcard = internal", "gfxcard = %s" % box["gfx"])
     if box.get("keyboard"):
@@ -221,15 +227,15 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
     if box.get("ram"):
         text = text.replace("mem_size = 640", "mem_size = %d" % box["ram"])
     if box.get("cmos"):                         # without a valid CMOS the BIOS stops at its setup screen
-        a_type = FDD_CMOS[FDD or machines.DRIVE_TYPES[DRIVE_A]]
-        b_type = FDD_CMOS[machines.DRIVE_TYPES[DRIVE_B]] if floppy_b else 0
+        a_type = FDD_CMOS[SETUP.fdd or machines.DRIVE_TYPES[SETUP.drive_a]]
+        b_type = FDD_CMOS[machines.DRIVE_TYPES[SETUP.drive_b]] if floppy_b else 0
         os.makedirs(os.path.join(vmdir, "nvr"), exist_ok=True)
         open(os.path.join(vmdir, "nvr", box["machine"] + ".nvr"), "wb").write(
             at_cmos(a_type, b_type, 2 if hd else 0, box["ram"], box["cmos_video"]))
-    if DATE:                                    # the chip keeps its time from VMDIR/nvr/m24.nvr, not the host's
+    if SETUP.date:                              # the chip keeps its time from VMDIR/nvr/m24.nvr, not the host's
         text = text.replace("[Machine]\n", "[Machine]\ntime_sync = disabled\n", 1)
         os.makedirs(os.path.join(vmdir, "nvr"), exist_ok=True)
-        open(os.path.join(vmdir, "nvr", "m24.nvr"), "wb").write(mm58174_regs(DATE))
+        open(os.path.join(vmdir, "nvr", "m24.nvr"), "wb").write(mm58174_regs(SETUP.date))
     open(os.path.join(vmdir, "86box.cfg"), "w").write(text)
 
 
@@ -322,8 +328,9 @@ def dir_entries(img, name, user=0):
     base, _, ext = name.upper().partition(".")
     want = base.ljust(8).encode() + ext.ljust(3).encode()
     ents = []
-    for i in range(NDIR):
-        e = img[DIR_OFF + i * 32:DIR_OFF + i * 32 + 32]
+    v = SETUP.volume
+    for i in range(v.ndir):
+        e = img[v.dir_off + i * 32:v.dir_off + i * 32 + 32]
         # compare without the attribute bits (bit 7 of the name/type characters)
         if len(e) == 32 and e[0] == user and bytes(c & 0x7F for c in e[1:12]) == want:
             ents.append(e)
@@ -336,37 +343,38 @@ def read_file(img, name, user=0):
     ents = dir_entries(img, name, user)
     if not ents:
         return None
-    data = b""
+    data, v = b"", SETUP.volume
     for e in ents:
-        recs = e[15] + 128 * (e[12] & EXM)      # with EXM 1 an entry holds two logical extents
-        chunk = b"".join(img[DIR_OFF + b * BLOCK:DIR_OFF + (b + 1) * BLOCK] for b in entry_blocks(e))
+        recs = e[15] + 128 * (e[12] & v.exm)      # with an exm of 1 an entry holds two logical extents
+        chunk = b"".join(img[v.dir_off + b * v.block:v.dir_off + (b + 1) * v.block] for b in entry_blocks(e))
         data += chunk[:recs * 128]
     return data
 
 
 def entry_blocks(e):
-    return [b for b in (e[16:32] if PTR == 1 else [e[16 + k] | e[17 + k] << 8 for k in range(0, 16, 2)]) if b]
+    return [b for b in (e[16:32] if SETUP.volume.ptr == 1 else [e[16 + k] | e[17 + k] << 8 for k in range(0, 16, 2)]) if b]
 
 
 def check_alloc(img):
     """Problems in the directory/allocation of the image (empty list = consistent): block numbers out of range
     or inside the directory, a block used twice, an extent that holds fewer blocks than its record count."""
     probs, seen = [], {}
-    first = NDIR * 32 // BLOCK
-    for i in range(NDIR):
-        e = img[DIR_OFF + i * 32:DIR_OFF + i * 32 + 32]
+    v = SETUP.volume
+    first = v.ndir * 32 // v.block
+    for i in range(v.ndir):
+        e = img[v.dir_off + i * 32:v.dir_off + i * 32 + 32]
         if e[0] >= 16:
             continue                              # unused (E5) or a label/stamp entry
         nm = bytes(c & 0x7F for c in e[1:12]).decode("latin1")
         bl = entry_blocks(e)
         for b in bl:
-            if b < first or b >= NBLK:
+            if b < first or b >= v.nblocks:
                 probs.append("%s: block %d out of range" % (nm, b))
             elif b in seen:
                 probs.append("%s: block %d also used by %s" % (nm, b, seen[b]))
             seen[b] = nm
-        total = e[15] + 128 * (e[12] & EXM)
-        if -(-total * 128 // BLOCK) > len(bl):
+        total = e[15] + 128 * (e[12] & v.exm)
+        if -(-total * 128 // v.block) > len(bl):
             probs.append("%s: %d records but only %d blocks" % (nm, total, len(bl)))
     return probs
 
@@ -376,10 +384,10 @@ def swap_file(dst, src, name):
     de, se = dir_entries(dst, name), dir_entries(src, name)
     if len(de) != len(se) or any(len(entry_blocks(a)) != len(entry_blocks(b)) or a[15] != b[15] for a, b in zip(de, se)):
         raise ValueError("%s has a different size in the two images" % name)
-    dst = bytearray(dst)
+    dst, v = bytearray(dst), SETUP.volume
     for a, b in zip(de, se):
         for x, y in zip(entry_blocks(a), entry_blocks(b)):
-            dst[DIR_OFF + x * BLOCK:DIR_OFF + (x + 1) * BLOCK] = src[DIR_OFF + y * BLOCK:DIR_OFF + (y + 1) * BLOCK]
+            dst[v.dir_off + x * v.block:v.dir_off + (x + 1) * v.block] = src[v.dir_off + y * v.block:v.dir_off + (y + 1) * v.block]
     return bytes(dst)
 
 
@@ -431,7 +439,7 @@ def check_utils(img):
     # produces plain Intel hex (OH86), which it does not convert. So it is only checked for running and
     # reporting a missing input file.
     add("GENCMD", *shows("S07", "CANNOT OPEN SOURCE"))
-    ref = os.path.join(BUILD, "work", "pc360.lib")           # the reference the build under test made
+    ref = os.path.join(SETUP.build, "work", "pc360.lib")           # the reference the build under test made
     lib = read_file(img, "PC360.LIB")
     want = open(ref, "rb").read().replace(b"\r\n", b"\n") if os.path.exists(ref) else None
     got = text_of(lib).replace("\r\n", "\n").encode("latin1").rstrip(b"\x00\x1a\n ") if lib else None
@@ -530,7 +538,7 @@ def check_hdfull(img):
     res.append(("directory and allocation consistent", not p, "; ".join(p[:3])))
     # TOD shows the host's date (86Box gives the PC its clock from the host's), allowing for midnight
     shown = screen(img, "CLK")
-    days = [DATE] if DATE else [datetime.date.today() + datetime.timedelta(d) for d in (-1, 0, 1)]
+    days = [SETUP.date] if SETUP.date else [datetime.date.today() + datetime.timedelta(d) for d in (-1, 0, 1)]
     want = ["%s %02d/%02d/%02d" % (d.strftime("%a"), d.month, d.day, d.year % 100) for d in days]
     res.append(("TOD shows the PC's date", shown is not None and any(w in shown for w in want),
                 "wanted one of %s; screen: %s" % (want, " | ".join(
@@ -636,11 +644,11 @@ def check_hddrives(img):
                     "not on C:" if got is None else "%d bytes instead of %d" % (len(got), len(want))))
     res.append(("(directory consistent)", not check_alloc(img), "; ".join(check_alloc(img)[:3])))
     res.append(("PIP wrote a file to B:", b"HELLO FROM MPM-86" in b and b"TOB     TXT" in b, "TOB.TXT not on the floppy"))
-    if DRIVE_B != "360":        # more than a 360K disk holds: a 400K file the host wrote is read, and a file MP/M writes after it
+    if SETUP.drive_b != "360":        # more than a 360K disk holds: a 400K file the host wrote is read, and a file MP/M writes after it
         got = read_file(img, "BACKBIG.DAT")
-        res.append(("MP/M read a 400K file from the %sK disk in B:" % DRIVE_B, got is not None and got.startswith(FILLBIG),
+        res.append(("MP/M read a 400K file from the %sK disk in B:" % SETUP.drive_b, got is not None and got.startswith(FILLBIG),
                     "no BACKBIG.DAT on C:" if got is None else "BACKBIG.DAT differs (%d bytes)" % len(got)))
-        vol = cpmdisk.Volume(bytearray(b), cpmdisk.FORMATS[DRIVE_B]) if b else None
+        vol = cpmdisk.Volume(bytearray(b), cpmdisk.FORMATS[SETUP.drive_b]) if b else None
         hi = vol.read("HIBIG.TXT") if vol else None
         res.append(("MP/M wrote a file to B: past the first 400K, the host reads it", hi is not None and hi.startswith(b"HELLO FROM MPM-86"),
                     "HIBIG.TXT missing or different on the floppy image"))
@@ -1003,14 +1011,13 @@ def main():
     ap.add_argument("--fdd", choices=["525_2dd", "525_2hd", "35_2dd", "35_2hd"],
                     help="86Box drive type of drive A: (default: the machine's own, 360K)")
     a = ap.parse_args()
-    global MACHINE, FDD, DRIVE_A, DRIVE_B, DATE
     emulator = EMULATORS[a.emulator]
     emulator.validate(a)
-    MACHINE = a.machine
+    SETUP.machine = a.machine
     if a.date:
-        DATE = datetime.date.fromisoformat(a.date)
-    FDD = a.fdd
-    DRIVE_A, DRIVE_B = a.drive_a, a.drive_b
+        SETUP.date = datetime.date.fromisoformat(a.date)
+    SETUP.fdd = a.fdd
+    SETUP.drive_a, SETUP.drive_b = a.drive_a, a.drive_b
     suite = SUITES[a.suite]
     if a.build:
         tests = {"hdpersist": ["hdp1", "hdp2"], "concurrency": [""]}.get(a.suite, [a.suite])
@@ -1024,17 +1031,14 @@ def main():
                 cmd += ["--add", os.path.join(ROOT, folder)]
             if subprocess.run(cmd).returncode:
                 sys.exit("build failed")
-    global TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK
     if a.hd:
-        TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = 8704, 4096, 4 * 8704, 2, 512, 1, 5200
+        SETUP.volume = cpmdisk.FORMATS["hd"]
     elif a.drive_a != "360":
-        f = cpmdisk.FORMATS[a.drive_a]
-        TRACK, BLOCK, DIR_OFF, PTR, NDIR, EXM, NBLK = f.track, f.block, f.dir_off, f.ptr, f.ndir, f.exm, f.nblocks
+        SETUP.volume = cpmdisk.FORMATS[a.drive_a]
     elif a.suite in ("hdpersist", "wordstar", "wsshare", "hddrives", "dbase"):
         sys.exit("--suite %s needs --hd" % a.suite)
     bdir = machines.build_dir(a.machine, a.hd, a.drive_b, a.drive_a)
-    global BUILD
-    BUILD = bdir
+    SETUP.build = bdir
     if a.run:
         if a.build:
             sys.exit("--run starts a built image: build it with tools/build.py [--hd] [--freshbuild FILE]")
@@ -1062,11 +1066,11 @@ def main():
         floppy_b = None
         if suite.get("floppy_b"):
             floppy_b = os.path.join(work, "floppyb.img")
-            floppy = cpmdisk.Volume(cpmdisk.blank(cpmdisk.FORMATS[DRIVE_B]))
+            floppy = cpmdisk.Volume(cpmdisk.blank(cpmdisk.FORMATS[SETUP.drive_b]))
             floppy.put("ONFLOPPY.TXT", FLOPPY_TEXT)
             floppy.put("USER1.TXT", USER1_TEXT, user=1)
             floppy.put("TWOENT.DAT", TWOENT)
-            if DRIVE_B != "360":
+            if SETUP.drive_b != "360":
                 floppy.put("FILLBIG.DAT", FILLBIG)
             floppy.put("WILDMID.DAT", MID)
             floppy.put("WILDBIG.DAT", TWOENT)

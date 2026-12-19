@@ -7,8 +7,6 @@ EDITS.json is a list of {"old": "...", "new": "..."}, applied in order. Each "ol
 file as it stands at that step (so write enough context to be unique); if any does not, nothing is written. Write
 the JSON with the editor tool, not on stdin: the CP/M sources and most docs here are CRLF, and a shell heredoc
 changes backslashes and line endings.
-
-From Python: `from edit_text import edit; edit(path, [(old, new), ...])`.
 """
 import json
 import sys

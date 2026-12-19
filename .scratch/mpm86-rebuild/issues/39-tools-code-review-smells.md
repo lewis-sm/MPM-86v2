@@ -10,13 +10,13 @@
 
 **Not in scope:** new features; changes to what the tools print (their manuals in `docs/` stay true).
 
-- [ ] `test86.py` globals replaced by passed or constructed settings
-- [ ] `timing_host.watch` and `run` share their common code
-- [ ] `edit()` removed or used
-- [ ] `check.py` loops shared
-- [ ] `python tools/check.py` passes; one 86Box suite on each machine profile run as a spot check
+- [x] `test86.py`: the five option globals and the seven volume-layout numbers are one `Setup` object (`SETUP.machine`, `.drive_a`, `.drive_b`, `.date`, `.fdd`, `.build`, `.volume`), where `volume` is a `cpmdisk.Format` instead of seven copied numbers; `main()` fills it in, `rebuild.py` sets `SETUP.machine`. Not done: the functions still read the one module-level `SETUP` instead of taking it as a parameter (the config writers are called from `rebuild.py`, the emulator classes and `main()`; passing it through all of them was judged more churn than gain)
+- [x] `tests/timing_host.py`: `run` and `watch` share `_stamp`; they differ only in how new bytes are counted (the pipe, the file size)
+- [x] `edit_text.py`: its `edit()` is used by its own command line; the "From Python" line in its help, which nothing used, is removed
+- [x] `check.py`: `verdict(problems, good)` replaces the collect-then-report tail of `check_python`, `check_harness` and `check_sources`; the other checks report one combined message and keep their own form. The literal-path rule now tells you to use `SETUP.build`
+- [x] `python tools/check.py` passes; `timing` on the PC1640 (86Box) and on PCE, `hdfull` on the PC1640, `concurrency` with `--drive-a 1440` on `at286` pass
 
-**Status:** needs-triage
+**Status:** done (2026-12-19)
 
 **Priority:** low
 
@@ -24,3 +24,4 @@
 
 ## Comments
 - 2026-12-18: Ticket written from the end-of-session list of review smells.
+- 2026-12-19: done; behaviour unchanged. `timing_host.py` lives in `tests/`, not `tools/`.

@@ -36,16 +36,22 @@ def note(msg):
     print("  skip  " + msg)
 
 
+def verdict(problems, good):
+    """Each of PROBLEMS fails; with none, GOOD passes."""
+    for p in problems:
+        fail(p)
+    if not problems:
+        ok(good)
+
+
 def check_python():
-    bad = 0
+    bad = []
     for p in sorted(glob.glob(os.path.join(ROOT, "tools", "*.py"))):
         try:
             ast.parse(open(p, encoding="utf-8").read(), p)
         except SyntaxError as e:
-            bad += 1
-            fail("syntax error: %s line %s: %s" % (os.path.relpath(p, ROOT), e.lineno, e.msg))
-    if not bad:
-        ok("tools/*.py compile")
+            bad.append("syntax error: %s line %s: %s" % (os.path.relpath(p, ROOT), e.lineno, e.msg))
+    verdict(bad, "tools/*.py compile")
 
 
 def check_suites():
@@ -99,13 +105,11 @@ def check_tickets():
 
 def check_harness():
     """tools/test86.py judges the image under test: no literal path into the PC1640 build folder except its default."""
-    bad = 0
+    bad = []
     for n, line in enumerate(open(os.path.join(ROOT, "tools", "test86.py"), encoding="utf-8"), 1):
-        if re.search(r"""["']build["']\s*,\s*["']pc1640["']|build[/\\]+pc1640""", line) and not line.lstrip().startswith("BUILD ="):
-            bad += 1
-            fail("tools/test86.py line %d: a literal build/pc1640 path (use BUILD, the folder of the image under test)" % n)
-    if not bad:
-        ok("test86.py has no hard-coded build/pc1640 path")
+        if re.search(r"""["']build["']\s*,\s*["']pc1640["']|build[/\\]+pc1640""", line) and not line.lstrip().startswith("build = "):
+            bad.append("tools/test86.py line %d: a literal build/pc1640 path (use SETUP.build, the folder of the image under test)" % n)
+    verdict(bad, "test86.py has no hard-coded build/pc1640 path")
 
 
 def check_sources():
@@ -118,11 +122,7 @@ def check_sources():
             data.decode("ascii")
         except UnicodeDecodeError:
             bad.append(os.path.relpath(p, ROOT) + " has non-ASCII characters (the DRI tools read 7-bit text)")
-    if bad:
-        for b in bad:
-            fail(b)
-    else:
-        ok("assembler sources are plain 7-bit text")
+    verdict(bad, "assembler sources are plain 7-bit text")
 
 
 def check_settings():
