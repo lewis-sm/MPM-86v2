@@ -7,8 +7,8 @@
   python tools/check.py --install  point git at .githooks so the pre-commit hook runs this script
 
 Static checks: every tools/*.py compiles; the suites test86.py expects exist in build.py (and the
-reverse); the A86/DEF sources and docs have no tab-versus-CRLF surprises that the DRI tools reject; every ticket has a
-Status, none marked done has an open box, and one marked "except" has; test86.py has no hard-coded build/pc1640 path.
+reverse); the A86/DEF sources and docs have no tab-versus-CRLF surprises that the DRI tools reject; test86.py has no
+hard-coded build/pc1640 path.
 Build checks: build.py builds the floppy and HD images (the assemblers, GENDEF, GENSYS and the image
 builders all run; an assembler error or a missing "wrote" line fails the check). The 86Box suites are the
 slower second line: `python tools/test86.py --build [--hd] --suite <name>`.
@@ -77,30 +77,6 @@ def check_suites():
         fail("build.py suites that no test86.py suite uses: %s" % ", ".join(extra))
     if not missing and not extra:
         ok("test86.py and build.py agree on the suites")
-
-
-def check_tickets():
-    """Every ticket has a Status line; one that says done has no open box, and one that says "done, except ..." has one
-    for the exception."""
-    bad = 0
-    for p in sorted(glob.glob(os.path.join(ROOT, ".scratch", "*", "issues", "*.md"))):
-        text = open(p, encoding="utf-8").read()
-        name = os.path.relpath(p, ROOT)
-        m = re.search(r"^\*\*Status:\*\*(.*)$", text, re.M)
-        if not m:
-            bad += 1
-            fail("%s: no **Status:** line" % name)
-            continue
-        status = m.group(1).strip().lower()
-        open_boxes = len(re.findall(r"^- \[ \]", text, re.M))
-        if status.startswith("done") and "except" not in status and open_boxes:
-            bad += 1
-            fail("%s: status is done but %d box(es) are unticked (tick them, or say \"done, except ...\")" % (name, open_boxes))
-        if status.startswith("done") and "except" in status and not open_boxes:
-            bad += 1
-            fail("%s: status is \"done, except ...\" but no box is open for the exception (add one, or drop the \"except\")" % name)
-    if not bad:
-        ok("every ticket has a status, and none that is done has an open box")
 
 
 def check_harness():
@@ -373,7 +349,6 @@ def main():
     print("checks:")
     check_python()
     check_suites()
-    check_tickets()
     check_harness()
     check_sources()
     check_settings()

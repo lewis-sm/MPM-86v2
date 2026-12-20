@@ -21,7 +21,7 @@ Rebuild MP/M-86 (Multi-Programming Monitor for the 8086) 2.0 from the Digital Re
 
 - `docs/history.md` - the dated decisions and status log (toolchain choices, XIOS design, milestones). Read it when you need to know why something is the way it is.
 - Never commit or publish built images, ROMs (including the M24's and the OGC font), the Intel tools, 2.1/CompuPro binaries, manuals, or third-party applications and disk images. `vendor/` and `build/` are git-ignored; loose `.img`, `.pdf` and similar files in the repo root are the owner's, leave them alone.
-- Scratch scripts, logs and backups go in the session scratchpad, or loose in `.scratch/` (git-ignored; only the folders under it, which hold the tickets, are tracked). To change a text file with exact replacements, keeping CRLF, use `tools/edit_text.py`.
+- Scratch scripts, logs and backups go in the session scratchpad, or loose in `.scratch/` (git-ignored). To change a text file with exact replacements, keeping CRLF, use `tools/edit_text.py`.
 - A test harness that talks to an emulator needs two facts checked in the emulator's own source or binary before you build on them: that the feature exists (PCE's `doc/char-drivers.txt` lists a `tcp` serial driver the Windows build does not have), and which section of its config file a key is read from (86Box reads `time_sync` from `[Machine]`: `vendor/ref/86box/src/config.c`).
 
 ## Where things are
@@ -43,7 +43,7 @@ Rebuild MP/M-86 (Multi-Programming Monitor for the 8086) 2.0 from the Digital Re
 
 ### Issue tracker
 
-Issues are tracked as local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+Issues are Gitea issues in this repository (issues 1 to 39 are the original tickets; their frozen files are in `docs/tickets-archive/`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

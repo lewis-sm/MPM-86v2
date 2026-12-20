@@ -1,30 +1,34 @@
-# Issue tracker: Local Markdown
+# Issue tracker: Gitea issues
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
+Issues live in this repository's Gitea issues: `https://gitea.gideon.home.arpa:8443/sean/MPM-86v2/issues`. Issues 1 to 39 are the original markdown tickets, imported on 2026-12-20 with the same numbers (the files are kept, frozen, in `docs/tickets-archive/`). Older docs, comments and commits that say "ticket 22" mean issue #22.
 
 ## Conventions
 
-- One feature per directory: `.scratch/<feature-slug>/`
-- The spec is `.scratch/<feature-slug>/spec.md`
-- Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
-- Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
-- Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- State is the issue's open or closed state: done and won't-fix issues are closed, and a closed issue carries the final comment.
+- Triage state is a label (`triage-labels.md`): `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`, plus `in-progress`.
+- Priority is a label: `priority-high`, `priority-normal`, `priority-low`.
+- The body is the ticket: what to build, then task boxes (`- [ ]`) that Gitea counts, and a "Blocked by" line. Progress notes and decisions are issue comments, each starting with its date.
+- Commits and comments refer to an issue as `#N` (`Refs #N`; `Closes #N` in the commit that finishes it).
+
+## API access
+
+Use the REST API at `https://gitea.gideon.home.arpa:8443/api/v1/repos/sean/MPM-86v2` (`/issues`, `/issues/N/comments`, `/labels`), with the header `Authorization: token <token>`. The token is a personal access token the owner provides for a session in the environment variable `GITEA_TOKEN`: never write it to a file, a commit, the memory notes or a log. The pushes use Windows Credential Manager, not this token.
 
 ## When a skill says "publish to the issue tracker"
 
-Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
+Create an issue (`POST /issues`) with the title, body and labels. Give each a task list for its completion criteria.
 
 ## When a skill says "fetch the relevant ticket"
 
-Read the file at the referenced path. The user will normally pass the path or the issue number directly.
+`GET /issues/N` and `GET /issues/N/comments`. The user will normally pass the issue number.
 
 ## Wayfinding operations
 
-Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
+Used by `/wayfinder`. The **map** is an issue; each **child** is an issue that mentions the map.
 
-- **Map**: `.scratch/<effort>/map.md` (the Notes / Decisions-so-far / Fog body).
-- **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the question in the body. A `Type:` line records the ticket type (`research`/`prototype`/`grilling`/`task`); a `Status:` line records `claimed`/`resolved`.
-- **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
-- **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
-- **Claim**: set `Status: claimed` and save before any work.
-- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
+- **Map**: an issue labelled `map`, with the Notes / Decisions-so-far / Fog body in its description.
+- **Child ticket**: an issue with the question in the body and the type (`research`/`prototype`/`grilling`/`task`) as a label (create the `map`, `claimed` and type labels when first needed).
+- **Blocking**: a `Blocked by: #N, #N` line near the top (or Gitea's issue dependencies). A ticket is unblocked when every issue it lists is closed.
+- **Frontier**: open, unblocked issues without a `claimed` label; first by number wins.
+- **Claim**: add the `claimed` label before any work.
+- **Resolve**: post the answer as a comment, close the issue, then append a context pointer (gist + issue link) to the map's Decisions-so-far.
