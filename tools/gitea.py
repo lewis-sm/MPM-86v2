@@ -9,22 +9,35 @@
   python tools/gitea.py label N [--add NAME ...] [--remove NAME ...]
   python tools/gitea.py close N | reopen N
 
-The access token is a personal access token in the environment variable GITEA_TOKEN; it is never read from or
+The access token is a personal access token: GITEA_TOKEN if set, else the one git already holds for this
+remote (`git credential fill`, the Windows Credential Manager entry the pushes use). It is never read from or
 written to a file. GITEA_URL (default https://gitea.gideon.home.arpa:8443/api/v1/repos/sean/MPM-86v2) names
 another repository. Bodies come from a file, written with the editor tool, not typed on a command line.
 """
-import argparse, json, os, sys, urllib.error, urllib.request
+import argparse, functools, json, os, subprocess, sys, urllib.error, urllib.parse, urllib.request
 
 URL = os.environ.get("GITEA_URL", "https://gitea.gideon.home.arpa:8443/api/v1/repos/sean/MPM-86v2")
 STATUS = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "in-progress", "wontfix")
 
 
+@functools.lru_cache(maxsize=None)
+def token():
+    """GITEA_TOKEN, else the password git holds for this server's user (the one the pushes use)."""
+    if os.environ.get("GITEA_TOKEN"):
+        return os.environ["GITEA_TOKEN"]
+    host = urllib.parse.urlparse(URL).netloc
+    ask = "protocol=https\nhost=%s\nusername=%s\n\n" % (host, os.environ.get("GITEA_USER", "sean"))
+    got = subprocess.run(["git", "credential", "fill"], input=ask, capture_output=True, text=True,
+                         env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never"))
+    for l in got.stdout.splitlines():
+        if l.startswith("password=") and len(l) > 9:
+            return l[9:]
+    sys.exit("no token: set GITEA_TOKEN, or store one with git (docs/agents/issue-tracker.md)")
+
+
 def api(method, path, data=None):
-    token = os.environ.get("GITEA_TOKEN")
-    if not token:
-        sys.exit("set GITEA_TOKEN to a Gitea personal access token (docs/agents/issue-tracker.md)")
     req = urllib.request.Request(URL + path, method=method, headers={
-        "Authorization": "token " + token, "Content-Type": "application/json"},
+        "Authorization": "token " + token(), "Content-Type": "application/json"},
         data=json.dumps(data).encode() if data is not None else None)
     try:
         with urllib.request.urlopen(req, timeout=60) as r:

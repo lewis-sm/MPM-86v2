@@ -12,11 +12,11 @@ Issues live in this repository's Gitea issues: `https://gitea.gideon.home.arpa:8
 
 ## API access
 
-Use the REST API at `https://gitea.gideon.home.arpa:8443/api/v1/repos/sean/MPM-86v2` (`/issues`, `/issues/N/comments`, `/labels`), with the header `Authorization: token <token>`. The token is a personal access token the owner provides for a session in the environment variable `GITEA_TOKEN`: never write it to a file, a commit, the memory notes or a log. The pushes use Windows Credential Manager, not this token.
+Use the REST API at `https://gitea.gideon.home.arpa:8443/api/v1/repos/sean/MPM-86v2` (`/issues`, `/issues/N/comments`, `/labels`), with the header `Authorization: token <token>`. The token is the owner's personal access token, held by git in Windows Credential Manager under `git:https://sean@gitea.gideon.home.arpa:8443` (the `origin` remote URL has `sean@` so git uses it). `tools/gitea.py` reads it from there, or from the environment variable `GITEA_TOKEN` if set. Never write it to a file, a commit, the memory notes or a log. If it is revoked, the owner creates a new one in Gitea (Settings > Applications) and stores it with `git credential approve`.
 
 ## Commands: `tools/gitea.py`
 
-A small script does the calls (it needs `GITEA_TOKEN` in the environment; write bodies to a file with the editor tool, since the script takes `--body-file`):
+A small script does the calls. It needs no setup: it takes the token from `GITEA_TOKEN` if that is set, and otherwise from the personal access token git already holds for this server (Windows Credential Manager, the same one the pushes use; `GITEA_USER` names another user than `sean`). Write bodies to a file with the editor tool, since the script takes `--body-file`:
 
 ```
 python tools/gitea.py board                                 open issues grouped by status label
