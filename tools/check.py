@@ -8,7 +8,7 @@
 
 Static checks: every tools/*.py compiles; the suites test86.py expects exist in build.py (and the
 reverse); the A86/DEF sources and docs have no tab-versus-CRLF surprises that the DRI tools reject; test86.py has no
-hard-coded build/pc1640 path.
+hard-coded build/pc1640 path; no document links into the git-ignored .scratch/.
 Build checks: build.py builds the floppy and HD images (the assemblers, GENDEF, GENSYS and the image
 builders all run; an assembler error or a missing "wrote" line fails the check). The 86Box suites are the
 slower second line: `python tools/test86.py --build [--hd] --suite <name>`.
@@ -77,6 +77,17 @@ def check_suites():
         fail("build.py suites that no test86.py suite uses: %s" % ", ".join(extra))
     if not missing and not extra:
         ok("test86.py and build.py agree on the suites")
+
+
+def check_links():
+    """No document links into .scratch/: it is git-ignored, so such a link works on one machine only."""
+    bad = []
+    docs = glob.glob(os.path.join(ROOT, "*.md")) + glob.glob(os.path.join(ROOT, "docs", "**", "*.md"), recursive=True)
+    for p in sorted(docs):
+        for n, line in enumerate(open(p, encoding="utf-8"), 1):
+            if re.search(r"\]\([^)]*\.scratch/", line):
+                bad.append("%s line %d links into .scratch/ (git-ignored)" % (os.path.relpath(p, ROOT), n))
+    verdict(bad, "no document links into .scratch/")
 
 
 def check_harness():
@@ -350,6 +361,7 @@ def main():
     check_python()
     check_suites()
     check_harness()
+    check_links()
     check_sources()
     check_settings()
     check_keep()

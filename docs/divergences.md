@@ -10,7 +10,7 @@ Each has a number. The compiled copy marks it with `MPM86-REBUILD CHANGE Dn` com
 
 | No. | Source (2.0, disk / file) | What DRI's code does | What ours does | Why |
 |---|---|---|---|---|
-| **D1** | 08 `PIP.PLM`, `MULTCOPY`, after line 1593 | For a wildcard copy, takes the extent number from the directory search and resets it for the destination only | Resets it for the source too (`source.fcb(12) = 0`) | Every file over 16K lost its first 16K, with no error ([ticket 31](../.scratch/mpm86-rebuild/issues/31-pip-wildcard-truncates-files.md)) |
+| **D1** | 08 `PIP.PLM`, `MULTCOPY`, after line 1593 | For a wildcard copy, takes the extent number from the directory search and resets it for the destination only | Resets it for the source too (`source.fcb(12) = 0`) | Every file over 16K lost its first 16K, with no error ([ticket 31](tickets-archive/31-pip-wildcard-truncates-files.md)) |
 | **D2** | 08 `PIP.PLM`, line 1241 | Reads two hex digits inside one expression (`[H]` option) | Reads the first, then the second | PL/M-86 does not fix the order; our compiler takes the second first, and good files were reported as errors |
 | **D3** | 08 `GENCMD.PLM`, lines 458, 471, 533, 612 | The same, for hex digits and for pairs of bytes | Reads them in order | GENCMD wrote empty `.CMD` files |
 | **D4** | 07 `TOD.PLM` and `SHOW.PLM`, `SET$DATE$TIME`, `year = scan$delimiter('/',base$year,99)` | Accepts the years 78 to 99 only | Accepts 00 to 99; 00 to 77 mean 2000 to 2077 | `TOD` could not set a date after 1999 ([year 2000](research/year-2000.md)) |

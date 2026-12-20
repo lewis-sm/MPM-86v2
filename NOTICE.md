@@ -4,7 +4,7 @@ The [MIT Licence](LICENSE) covers the **original work** of this project only. Th
 
 ## Covered by the MIT Licence
 
-Our build and test scripts (`tools/`), test programs (`tests/CTEST.A86`, `tests/SCR.A86`), the boot sector (`xios/BOOT.A86`), the disk definitions (`xios/PC360.DEF`, `xios/PCHD.DEF`, `xios/PCHDLD.DEF`), the documents (`docs/`, `README.md`, `GLOSSARY.md`, `CLAUDE.md`, the tickets in `.scratch/`) and the parts of the XIOS and loader BIOS that are the project's own additions for the Amstrad PC1640.
+Our build and test scripts (`tools/`), test programs (`tests/CTEST.A86`, `tests/SCR.A86`), the boot sector (`xios/BOOT.A86`), the disk definitions (`xios/PC360.DEF`, `xios/PCHD.DEF`, `xios/PCHDLD.DEF`), the documents (`docs/`, `README.md`, `GLOSSARY.md`, `CLAUDE.md`, the issues and the archived tickets in `docs/tickets-archive/`) and the parts of the XIOS and loader BIOS that are the project's own additions for the Amstrad PC1640.
 
 ## Digital Research material (not under the MIT Licence)
 
@@ -21,6 +21,7 @@ Our build and test scripts (`tools/`), test programs (`tests/CTEST.A86`, `tests/
 | `emu2` (CP/M-86 fork) and the Docker image | built from its GitHub source | GPL-2.0; we run it, we do not include it. |
 | 86Box (and, optionally, its source in `vendor/ref/86box`) | github.com/86Box/86Box | GPL-2.0; run as a tool, source used for reference. |
 | MP/M-86 and CP/M-86 manuals, disk images supplied by the project owner | various | Reference only, never published. |
+| WordStar 3.30, dBASE II, SuperCalc (SC2), supplied by the user | the user's own archives in `vendor/apps` (installed by `tools/install_*.py`) | Proprietary. WordStar's rights holder is unclear ("abandonware"), dBASE II's is probably dBase, LLC, SuperCalc's is uncertain (its trademark lapsed in 2006); this project adds only the wrapping that runs them and claims no ownership of any of them. See `docs/research/licences.md`. Never committed or published. |
 | TeleDisk decompression in `tools/td0_to_img.py` | implements the published LZHUF algorithm | Written for this project; no code copied from a third party that we know of. |
 
 ## Rules for contributors

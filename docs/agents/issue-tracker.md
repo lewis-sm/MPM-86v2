@@ -14,13 +14,27 @@ Issues live in this repository's Gitea issues: `https://gitea.gideon.home.arpa:8
 
 Use the REST API at `https://gitea.gideon.home.arpa:8443/api/v1/repos/sean/MPM-86v2` (`/issues`, `/issues/N/comments`, `/labels`), with the header `Authorization: token <token>`. The token is a personal access token the owner provides for a session in the environment variable `GITEA_TOKEN`: never write it to a file, a commit, the memory notes or a log. The pushes use Windows Credential Manager, not this token.
 
+## Commands: `tools/gitea.py`
+
+A small script does the calls (it needs `GITEA_TOKEN` in the environment; write bodies to a file with the editor tool, since the script takes `--body-file`):
+
+```
+python tools/gitea.py board                                 open issues grouped by status label
+python tools/gitea.py list [--state open|closed|all] [--label NAME]
+python tools/gitea.py show N                                the issue and its comments
+python tools/gitea.py create TITLE --body-file FILE --label needs-triage priority-low
+python tools/gitea.py comment N --body-file FILE
+python tools/gitea.py label N --add in-progress --remove needs-triage
+python tools/gitea.py close N                               (and reopen N)
+```
+
 ## When a skill says "publish to the issue tracker"
 
-Create an issue (`POST /issues`) with the title, body and labels. Give each a task list for its completion criteria.
+`tools/gitea.py create`, with the title, a body file and labels. Give each issue a task list for its completion criteria.
 
 ## When a skill says "fetch the relevant ticket"
 
-`GET /issues/N` and `GET /issues/N/comments`. The user will normally pass the issue number.
+`tools/gitea.py show N`. The user will normally pass the issue number.
 
 ## Wayfinding operations
 
