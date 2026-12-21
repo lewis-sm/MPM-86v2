@@ -6,6 +6,7 @@
   python tools/gitea.py show N                                          the issue and its comments
   python tools/gitea.py create TITLE --body-file FILE [--label NAME ...]
   python tools/gitea.py comment N --body-file FILE
+  python tools/gitea.py edit N --body-file FILE                         replace the issue's text
   python tools/gitea.py label N [--add NAME ...] [--remove NAME ...]
   python tools/gitea.py close N | reopen N
 
@@ -85,10 +86,10 @@ def main():
     p.add_argument("--state", choices=["open", "closed", "all"], default="open")
     p.add_argument("--label")
     sub.add_parser("board")
-    for name in ("show", "close", "reopen", "comment", "label"):
+    for name in ("show", "close", "reopen", "comment", "edit", "label"):
         p = sub.add_parser(name)
         p.add_argument("number", type=int)
-        if name == "comment":
+        if name in ("comment", "edit"):
             p.add_argument("--body-file", required=True)
         if name == "label":
             p.add_argument("--add", nargs="+", default=[])
@@ -121,6 +122,9 @@ def main():
     elif a.cmd == "comment":
         api("POST", "/issues/%d/comments" % a.number, {"body": body_of(a)})
         print("commented on #%d" % a.number)
+    elif a.cmd == "edit":
+        api("PATCH", "/issues/%d" % a.number, {"body": body_of(a)})
+        print("edited #%d" % a.number)
     elif a.cmd == "label":
         if a.add:
             api("POST", "/issues/%d/labels" % a.number, {"labels": label_ids(a.add)})

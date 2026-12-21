@@ -26,7 +26,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **Serial file transfer.** CP/M-86 Kermit for COM1 or COM2: you supply Columbia's portable sources, the project supplies the PC part and builds it. Files go both ways, and there is a terminal mode ([manual](docs/kermit.md)). Tested under 86Box, not on real hardware.
 - **System generation.** The GENSYS questions (consoles, memory partitions, day file, ...) are asked on your PC, or read from a settings file, and checked before the system is built ([how](docs/sysgen.md)).
 - **Printing.** MP/M's printer is the parallel port, which 86Box can write to a file on your PC. Consoles share it without mixing their output. The serial port can be added as a second printer ([how to set it up](docs/printing.md)).
-- **Unattended tests.** The test machine types its own commands (so no keystrokes need to be sent from outside), and results are read back out of the disk image after the run.
+- **Unattended tests.** The test machine types its own commands (so no keystrokes need to be sent from outside), and results are read back out of the disk image after the run. Two attended suites (`realkeys`, `realkeys16`, 86Box only) press real keys in the emulator's window instead, to test the keyboard path and Alt-F console switching; they need the window in front and the keyboard left alone for a few minutes (`docs/machines.md`).
 
 ## Limitations (please read)
 

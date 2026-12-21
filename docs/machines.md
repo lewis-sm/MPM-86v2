@@ -63,7 +63,9 @@ python tools/test86.py --machine at286 --hd --run
 
 `--run` writes the 86Box configuration and CMOS into `build/run-at286hd` (`build/run-at286` without `--hd`; `run-pchd` and `run-pc1640` for the PC1640), attaches `build/at286hd/mpm86-at286hd.img` itself, not a copy, so what you do on the disk stays, and returns when you close 86Box. `--image PATH` names another image. It works for the other machines too (`--machine m24`, `--emulator pce`).
 
-Boot takes about 100 s from floppy (50 s from the hard disk) on this machine; the suites pass, apart from what [research/at286.md](research/at286.md) lists as untested (real keys, 1.2 MB and 1.44 MB media). Use an EGA or VGA card: a CGA card has four text pages and the XIOS uses eight.
+Boot takes about 100 s from floppy (50 s from the hard disk) on this machine; the suites pass, apart from what [research/at286.md](research/at286.md) lists as untested. Use an EGA or VGA card: a CGA card has four text pages and the XIOS uses eight.
+
+**Real key presses (`realkeys`, `realkeys16`; ticket 38).** The other suites type through the XIOS. These two press keys in 86Box's window as Windows input events (`tests/keys_host.py`), so the emulated keyboard controller and the BIOS keyboard handler run for real: `realkeys` types letters, digits, shifted symbols and backspaces, switches console 0 and 1 with Alt-F2 and Alt-F1, cancels a line with ^X and presses up, left, F1, home, delete and up for VTTEST; `realkeys16` shows each of 16 consoles with its own key (Alt-F1 to Alt-F10, Alt-1 to Alt-6) and dumps its screen. `python tools/test86.py --machine at286 --build --suite realkeys` (about 3 minutes; `realkeys16` about 6). Windows delivers key events only to the window in front, so the suite brings 86Box to the front and **you must leave the keyboard and mouse alone while it runs**: every key checks that 86Box is still in front and waits for it (up to 60 s) rather than typing into another window. 86Box only, not part of `rebuild.py --full`. Both pass on the AT (all 16 consoles, the grey cursor keys and F1).
 
 ## Status line
 

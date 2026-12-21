@@ -143,6 +143,10 @@ SUITES = {
                "scr c\r", "type vtdef.txt\r", "scr d vd\r",
                "\x020", "\x030", "scr c\r", "mpmstat\r", "\x01\x01\x01\x01", "scr d stat\r", "scr d done\r"],
     # console 0 is kept busy by SCR S (15 s, console attached) while console 1 runs commands
+    # real key presses (ticket 38, 86Box only): the text only dumps the screen to say the system is up; the host
+    # (tests/keys_host.py) then presses the keys of REALKEYS in tools/test86.py in 86Box's window
+    "realkeys": ["scr d ready\r"],
+    "realkeys16": ["scr d ready\r"],
     "consoles": [
         "\x020", "scr c\r", "scr s\r", "\x01",
         "\x021", "user 0\r", "scr c\r", "type hello.txt\r", "scr d c1a\r",   # console 1 starts in user area 1
@@ -255,7 +259,7 @@ SUITES = {
 
 
 # suites that are built with system settings of their own
-SUITE_SETTINGS = {"maxmem": "tests/maxmem-test.ini", "sysgen": "tests/sysgen-test.ini", "consoles16": "tests/consoles16-test.ini", "serial": "tests/two-printers-test.ini",
+SUITE_SETTINGS = {"maxmem": "tests/maxmem-test.ini", "sysgen": "tests/sysgen-test.ini", "consoles16": "tests/consoles16-test.ini", "realkeys16": "tests/consoles16-test.ini", "serial": "tests/two-printers-test.ini",
                   "noprinter": "tests/two-printers-test.ini", "statusrow": "tests/statusrow-test.ini",
                   "statusrow16": "tests/statusrow16-test.ini", "terminal": "tests/terminal-test.ini"}
 
@@ -615,10 +619,10 @@ def main():
     files.append(("TERM.CMD", open(os.path.join(work, "term.cmd"), "rb").read()))
     # the programs in user area 0 get the system (and read-only) attributes, so that they run from every user area
     system = {n for n, _ in files if n.endswith(".CMD")}
-    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen", "maxmem", "statusrow", "statusrow16") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives", "statusrow")):
+    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen", "maxmem", "statusrow", "statusrow16", "realkeys") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives", "statusrow")):
         files += [f for f in utils_suite_files(work, files, defn)
                   # the floppy's 64 directory entries: the terminal fixtures only where they are used
-                  if f[0] not in ('VT.TXT', 'VTTEST.CMD') or suite == 'terminal'
+                  if f[0] not in ('VT.TXT', 'VTTEST.CMD') or suite in ('terminal', 'realkeys')
                   if f[0] != 'TERM.TXT' or suite != 'utils'
                   if f[0] != 'VTDEF.TXT' or suite == 'sysgen'
                   if f[0] != 'ROWS.TXT' or suite == 'statusrow']

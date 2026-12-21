@@ -308,6 +308,7 @@ class Pce(Emulator):
     clock = False           # PCE has no way to set its clock
     no_suites = dict.fromkeys(("kermit", "kermit2"), "PCE's serial line here only writes to a file (stdio driver); "
                               "Kermit needs both ways")
+    no_suites.update(dict.fromkeys(("realkeys", "realkeys16"), "the keys are sent to 86Box's window (tests/keys_host.py)"))
 
     def launch(self, work, image, hd, floppy_b, printer, line):
         write_pce_config(work, image, hd, floppy_b, printer)
@@ -906,8 +907,67 @@ def check_consoles(img):
     return res
 
 
+# the keys pressed in 86Box's window once the system is up (tests/keys_host.py). Phase 1: console 0 gets a command
+# line that is left unfinished (letters, digits, shifted symbols, two backspaces), Alt-F2 shows console 1, which
+# dumps console 0's page, Alt-F1 comes back and ^X cancels the line. Phase 2: VTTEST collects up, left, F1, home,
+# delete and up again (the "terminal" suite's keys, pressed for real).
+REALKEYS = ("abc XYZ 0123456789 !@#$%^&*(){BS}{BS}{WAIT 1}"
+            "{ALT+F2}{WAIT 3}user 0{ENTER}{WAIT 3}scr d p0 0{ENTER}{WAIT 8}"
+            "{ALT+F1}{WAIT 3}{CTRL+X}{WAIT 1}scr d k1{ENTER}{WAIT 5}"
+            "term h19{ENTER}{WAIT 2}scr c{ENTER}{WAIT 3}vttest{ENTER}{WAIT 8}"
+            "{UP}{WAIT 3}{LEFT}{WAIT 3}{F1}{WAIT 3}{HOME}{WAIT 3}{DEL}{WAIT 3}{UP}{WAIT 5}"
+            "scr d done{ENTER}")
+
+
+def realkeys16_script():
+    """Each of the 16 consoles in turn: its Alt key (Alt-F1..F10 for 0..9, Alt-1..6 for 10..15), then `scr d cN N`
+    dumps its page: the status row says which console it is."""
+    out = ""
+    for k in range(16):
+        out += "{ALT+%s}{WAIT 3}user 0{ENTER}{WAIT 3}scr d c%x %x{ENTER}{WAIT 5}" % ("F%d" % (k + 1) if k < 10 else str(k - 9), k, k)
+    return out + "{ALT+F1}{WAIT 3}scr d done{ENTER}"
+
+
+def check_realkeys(img):
+    """-> list of (check, ok, detail). p0 is console 0's page as console 1 dumped it (after the typing and two
+    backspaces), k1 console 0 after Alt-F1 and ^X, VTKEYS.DAT what VTTEST received from the real cursor and
+    function keys."""
+    p0, k1 = screen(img, "p0"), screen(img, "k1")
+    res = []
+    line = next((l for l in (p0 or "").splitlines() if "ABC" in l.upper()), "")
+    res.append(("letters, digits and shifted symbols reached console 0", "ABC XYZ 0123456789 !@#$%^&*" in line.upper(),
+                "no p0 dump" if p0 is None else "console 0's line was %r" % line))
+    res.append(("two backspaces removed the last two characters", p0 is not None and "&*(" not in line and "&*" in line,
+                "console 0's line was %r" % line))
+    res.append(("Alt-F2 showed console 1, and the keys typed there ran", p0 is not None, "no p0 dump: nothing ran on console 1"))
+    res.append(("the keys typed on console 1 stayed off console 0", k1 is not None and not re.search(r">\s*(user 0|scr d p0)", k1, re.I),
+                "no k1 dump" if k1 is None else "console 1's commands showed on console 0"))
+    res.append(("Alt-F1 came back to console 0 and its keys ran", k1 is not None and "SCR D K1" in k1.upper(),
+                "the command typed on console 0 never ran"))
+    got = read_file(img, "VTKEYS.DAT")
+    res.append(("cursor, function and editing keys (up, left, F1, home, delete, up) as the terminal suite's", got is not None and got.startswith(VT_KEYS),
+                "no VTKEYS.DAT" if got is None else "expected %r, got %r" % (VT_KEYS, got[:len(VT_KEYS)])))
+    res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
+
+
+def check_realkeys16(img):
+    """-> list of (check, ok, detail). Every console was shown by its own Alt key and dumped its own page."""
+    res = []
+    for k in range(16):
+        t = screen(img, "c%x" % k)
+        nums = re.findall(r"Console\s+(\d+)", t or "")
+        res.append(("%s showed console %d, and its keys ran" % ("Alt-F%d" % (k + 1) if k < 10 else "Alt-%d" % (k - 9), k),
+                    nums == [str(k)], "no dump" if t is None else "the status row says console %s" % (nums or "none")))
+    res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
+
+
 SUITES = {
     "concurrency": {"image": "mpm86-pc1640-test.img", "marker": "RESULT.TXT", "timeout": 200},
+    # real key presses sent to 86Box's window (ticket 38; tests/keys_host.py): the AT's or the PC's own keyboard path
+    "realkeys": {"image": "mpm86-pc1640-realkeys.img", "marker": "DONE.TXT", "timeout": 700, "keys": REALKEYS},
+    "realkeys16": {"image": "mpm86-pc1640-realkeys16.img", "marker": "DONE.TXT", "timeout": 1100, "keys": realkeys16_script()},
     "consoles": {"image": "mpm86-pc1640-consoles.img", "marker": "DONE.TXT", "timeout": 400},
     "consoles16": {"image": "mpm86-pc1640-consoles16.img", "marker": "DONE.TXT", "timeout": 700},
     "hdboot": {"image": "mpm86-pchd-hdboot.img", "marker": "DONE.TXT", "timeout": 400},
@@ -1084,6 +1144,31 @@ def main():
         img = b""
         finished = False
         stop = threading.Event()
+        if suite.get("keys"):
+            def press_keys():
+                while not stop.is_set():
+                    try:
+                        if dir_entries(open(img_path, "rb").read(), "READY.TXT"):
+                            break
+                    except OSError:
+                        pass
+                    stop.wait(2)
+                else:
+                    return
+                stop.wait(3)
+                sys.path.insert(0, os.path.join(ROOT, "tests"))
+                import keys_host
+                hwnd = keys_host.find_window(proc.pid)
+                if hwnd is None:
+                    print("keys: no 86Box window found", flush=True)
+                    return
+                print("keys: the system is up; pressing keys in window %#x" % hwnd, flush=True)
+                try:
+                    keys_host.Keys(hwnd).play(suite["keys"], stop)
+                    print("keys: done", flush=True)
+                except keys_host.KeysLost as e:
+                    print("keys: stopped: %s (leave the keyboard alone while this suite runs)" % e, flush=True)
+            threading.Thread(target=press_keys, daemon=True).start()
         if line:
             peer.clear()
             target, extra = emulator.serial_host(a.suite, suite, work, line)
@@ -1145,7 +1230,7 @@ def main():
     if not img:
         print("FAIL: could not read the disk image")
         sys.exit(1)
-    checks = {"consoles": check_consoles, "consoles16": check_consoles16, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
+    checks = {"consoles": check_consoles, "realkeys": check_realkeys, "realkeys16": check_realkeys16, "consoles16": check_consoles16, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
               "terminal": check_terminal, "statusrow": check_statusrow, "statusrow16": check_statusrow16, "sysgen": check_sysgen, "maxmem": check_maxmem, "noprinter": check_noprinter, "wordstar": check_wordstar,
               "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase}
     captured = lambda n: (open(os.path.join(ROOT, "build", "test86", n), "rb").read()
