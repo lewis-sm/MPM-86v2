@@ -20,6 +20,8 @@
      "source": {"type": "folder", "path": "build/apps/rogue"}},
     {"user": 9, "name": "Games",
      "source": {"type": "folder", "path": "build/apps/user09-games"}},
+     {"user": 9, "name": "Games - Zork 1,2 & 3",
+     "source": {"type": "folder", "path": "build/apps/zork"}},
     {"user": 10, "name": "Turbo Pascal 3",
      "source": {"type": "folder", "path": "build/apps/tp3"}},
     {"user": 11, "name": "RASM86",

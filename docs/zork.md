@@ -18,7 +18,7 @@ zip zork1.z3        the game file; with no extension .DAT is assumed
 zip                 prints "Usage: ZIP gamefile"
 ```
 
-A game that is missing gives `Fatal error: Game file not found`. The save file has the game's name and the extension `.SAV`, so each game keeps its own. Both assemblers' programs pass the `zork` suite. Other version 3 games (Zork II and III, once built from their source with ZILF) should run the same way; untried. Versions 4 and up of the Z-machine need a different interpreter.
+A game that is missing gives `Fatal error: Game file not found`. The save file has the game's name and the extension `.SAV`, so each game keeps its own. Both assemblers' programs pass the `zork` suite. The owner ran Zork I, II and III by hand (2026-12-21) and `SAVE` and `RESTORE` worked in all three; the `zork` suite itself covers only Zork I and does not exercise save and restore. Other version 3 games should run the same way; untried. Versions 4 and up of the Z-machine need a different interpreter.
 
 ## What stopped the compile and the run
 
@@ -37,6 +37,5 @@ emu2 (CP/M-86) cannot check the last change: its console status never reports a 
 
 - Screen note (it works): the status line with the room, score and moves on the top row, the story scrolling below it, the prompt on row 24; the suite checks the top row). The console ends as H19 after `quit`, whatever it was before; a console that was a VT100 needs `term vt100` again.
 - The opening text sits in the middle of the screen: the game prints it from the bottom of the scroll region, as it did on the original terminal.
-- Save and restore (`SAVE`, `RESTORE`) were not tried; the source's save routine was heavily rewritten (header comment) and writes `NAME.SAV`.
-- Zork II and III, and other version 3 games.
+- Other version 3 games than Zork I, II and III.
 - Real keyboard typing (the suite types through the XIOS).
