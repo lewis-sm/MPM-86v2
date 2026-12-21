@@ -52,6 +52,24 @@
       "file": "86box-roms/machines/award286/award.bin"
     },
     {
+      "id": "at386sx-rom-award",
+      "desc": "Award BIOS of an OPTi 291 386SX board for the 86Box awardsx machine, used by --machine at386sx (86Box roms repo; not redistributed by us)",
+      "required": false,
+      "kind": "download",
+      "url": "https://raw.githubusercontent.com/86Box/roms/master/machines/awardsx/Unknown%20386SX%20OPTi291%20-%20Award%20(original).BIN",
+      "sha256": "d6f109183dc25fb425257dc4f80f6ba442fbce1f1070a772c11e0730d83ae4ff",
+      "file": "86box-roms/machines/awardsx/Unknown 386SX OPTi291 - Award (original).BIN"
+    },
+    {
+      "id": "at386dx-rom-award",
+      "desc": "Award BIOS of an OPTi 495 386DX board for the 86Box award495 machine, used by --machine at386dx (86Box roms repo; not redistributed by us)",
+      "required": false,
+      "kind": "download",
+      "url": "https://raw.githubusercontent.com/86Box/roms/master/machines/award495/opt495s.awa",
+      "sha256": "4f15947fabc549aa7d74b983c66b83954ddac932e5f4b4720b1981bb39125fd8",
+      "file": "86box-roms/machines/award495/opt495s.awa"
+    },
+    {
       "id": "at286-rom-ega",
       "desc": "IBM EGA card BIOS for the 86Box ega card, used by --machine at286 (86Box roms repo; not redistributed by us)",
       "required": false,

@@ -37,6 +37,30 @@ PROFILES = {
     # A 286 AT-class machine (ticket 22). The XIOS is the PC1640's, unchanged, so it shares that machine's settings:
     # only the emulated machine differs. It has its own build folders and images (ticket 37). Its BIOS needs a video card, an AT keyboard and a valid
     # CMOS (tools/test86.py writes one); see docs/research/at286.md.
+    "at386sx": {
+        "title": "AT-class 386SX (Award BIOS, OPTi 291)",
+        "floppy": "at386sx", "hd": "at386sxhd",
+        "settings": {"floppy": "sysgen-floppy.ini", "hd": "sysgen-hd.ini"},
+        "manifest": "images/at286hd-default.json",
+        "hd_heads": 4,                  # AT drive type 2, as the 286
+        "drive_a": ("360", "720", "1200", "1440"),
+        "bios_720_head_bit": False,
+        "rtc_year0": 0,
+        "box86": {"machine": "awardsx", "cpu": "i386sx", "speed": 25000000, "hdc": "ide_isa",
+                  "gfx": "ega", "cmos_video": 0, "keyboard": "keyboard_at", "ram": 2048, "cmos_ext": 1024, "cmos": True},
+    },
+    "at386dx": {
+        "title": "AT-class 386DX (Award BIOS, OPTi 495)",
+        "floppy": "at386dx", "hd": "at386dxhd",
+        "settings": {"floppy": "sysgen-floppy.ini", "hd": "sysgen-hd.ini"},
+        "manifest": "images/at286hd-default.json",
+        "hd_heads": 4,
+        "drive_a": ("360", "720", "1200", "1440"),
+        "bios_720_head_bit": False,
+        "rtc_year0": 0,
+        "box86": {"machine": "award495", "cpu": "i386dx", "speed": 40000000, "hdc": "ide_isa",
+                  "gfx": "ega", "cmos_video": 0, "keyboard": "keyboard_at", "ram": 4096, "cmos_ext": 3072, "cmos": True},
+    },
     "at286": {
         "title": "AT-class 286 (Award BIOS)",
         "floppy": "at286", "hd": "at286hd",

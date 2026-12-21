@@ -170,7 +170,7 @@ def mm58174_regs(d):
     return bytes(r)
 
 
-def at_cmos(a_type, b_type, hd_type, ram_kb, video=0x20):
+def at_cmos(a_type, b_type, hd_type, ram_kb, video=0x20, ext_kb=None):
     """The 128 bytes of an AT's CMOS RAM that the BIOS wants before it will boot: floppy types (0x10, 1 = 360K,
     2 = 1.2 MB, 3 = 720K, 4 = 1.44 MB), hard disk type (0x12, 2 = 615 x 4 x 17), equipment (0x14), base and extended
     memory (0x15 to 0x18, 0x30), and the checksum of 0x10 to 0x2D (0x2E). The clock registers are left for the BIOS."""
@@ -179,7 +179,7 @@ def at_cmos(a_type, b_type, hd_type, ram_kb, video=0x20):
     c[0x10] = a_type << 4 | b_type
     c[0x12] = hd_type << 4
     c[0x14] = 0x01 | (0x40 if b_type else 0) | video      # floppies present; video: 0x20 colour 80 x 25 (CGA), 0 for an EGA or VGA card
-    ext = max(ram_kb - 640, 0)
+    ext = max(ram_kb - 640, 0) if ext_kb is None else ext_kb      # the 286's BIOS counts from 640K, the 386's from 1M
     c[0x15], c[0x16] = 640 & 255, 640 >> 8
     c[0x17], c[0x18] = ext & 255, ext >> 8
     c[0x30], c[0x31] = c[0x17], c[0x18]
@@ -220,6 +220,8 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
         floppy_b = os.path.abspath(floppy_b).replace("\\", "/")
         text = text.replace("fdd_02_type = none\n", "fdd_02_type = %s\nfdd_02_fn = %s\n" % (machines.DRIVE_TYPES[SETUP.drive_b], floppy_b))
     box = machines.get(SETUP.machine)["box86"]  # what an AT-class machine needs besides the PC's settings
+    if box.get("cpu"):                          # the CPU family (the PC's settings say 8086); the speed is in the profile
+        text = text.replace("cpu_family = 8086", "cpu_family = %s" % box["cpu"])
     if box.get("gfx"):
         text = text.replace("gfxcard = internal", "gfxcard = %s" % box["gfx"])
     if box.get("keyboard"):
@@ -231,7 +233,7 @@ def write_config(vmdir, image, hd, floppy_b=None, printer=True, pipe=False):
         b_type = FDD_CMOS[machines.DRIVE_TYPES[SETUP.drive_b]] if floppy_b else 0
         os.makedirs(os.path.join(vmdir, "nvr"), exist_ok=True)
         open(os.path.join(vmdir, "nvr", box["machine"] + ".nvr"), "wb").write(
-            at_cmos(a_type, b_type, 2 if hd else 0, box["ram"], box["cmos_video"]))
+            at_cmos(a_type, b_type, 2 if hd else 0, box["ram"], box["cmos_video"], box.get("cmos_ext")))
     if SETUP.date:                              # the chip keeps its time from VMDIR/nvr/m24.nvr, not the host's
         text = text.replace("[Machine]\n", "[Machine]\ntime_sync = disabled\n", 1)
         os.makedirs(os.path.join(vmdir, "nvr"), exist_ok=True)
