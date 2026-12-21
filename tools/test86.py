@@ -13,6 +13,7 @@ timeout), stops 86Box, and judges the files.
   terminal               the console's VT52 / H19 control codes leave the expected screen
   wordstar (--hd)        WordStar edits and saves a file (needs tools/install_wordstar.py)
   wsshare (--hd)         WordStar on both consoles at once (needs the same)
+  zork (--hd)            Zork I runs under our build of the ZIP interpreter (needs build/apps/zork, docs/zork.md)
   hddrives (--hd)        drive letters: floppies A: and B:, hard disk C:
   dbase (--hd)           dBASE II creates, lists and indexes a database (needs tools/install_dbase.py)
 
@@ -682,6 +683,28 @@ def check_dbase(img):
     return res
 
 
+def check_zork(img):
+    """-> list of (check, ok, detail): Zork I starts and answers two commands (screens dumped from console 1)."""
+    res = []
+    for label, name, want in (("OPEN MAILBOX is answered", "zk1", "reveals a leaflet"),
+                              ("READ LEAFLET is answered", "zk2", "WELCOME TO ZORK")):
+        t = screen(img, name)
+        shown = "" if t is None else " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-500:]
+        res.append((label, t is not None and want in t and "Fatal error" not in t,
+                    "no %s dump" % name if t is None else "screen: " + shown))
+    t = screen(img, "zk1")
+    rows = [] if t is None else t.split("\r\n")[1:]        # the dump starts with its TICK line
+    res.append(("status line on the top row, the story below it",
+                bool(rows) and "West of House" in rows[0] and "Score:" in rows[0] and "Moves:" in rows[0]
+                and not any("Score:" in r for r in rows[1:]),
+                "no zk1 dump" if t is None else "top row: %r" % rows[0].rstrip()))
+    t = screen(img, "zk3")
+    res.append(("QUIT leaves a working prompt (DIR lists the game)", t is not None and "ZORK1" in t and "ZIP" in t and "Fatal error" not in t,
+                "no zk3 dump" if t is None else "screen: " + " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-300:]))
+    res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
+    return res
+
+
 def check_wsshare(img):
     """-> list of (check, ok, detail): two copies of WordStar at once, one per console."""
     t = screen(img, "ws0")
@@ -995,6 +1018,7 @@ SUITES = {
     "wsshare": {"image": "mpm86-pchd-wsshare.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
     "hddrives": {"image": "mpm86-pchd-hddrives.img", "marker": "DONE.TXT", "timeout": 600, "floppy_b": True},
     "dbase": {"image": "mpm86-pchd-dbase.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/dbase"},
+    "zork": {"image": "mpm86-pchd-zork.img", "marker": "DONE.TXT", "timeout": 400, "add": "build/apps/zork"},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
 }
 
@@ -1097,7 +1121,7 @@ def main():
         SETUP.volume = cpmdisk.FORMATS["hd"]
     elif a.drive_a != "360":
         SETUP.volume = cpmdisk.FORMATS[a.drive_a]
-    elif a.suite in ("hdpersist", "wordstar", "wsshare", "hddrives", "dbase"):
+    elif a.suite in ("hdpersist", "wordstar", "wsshare", "hddrives", "dbase", "zork"):
         sys.exit("--suite %s needs --hd" % a.suite)
     bdir = machines.build_dir(a.machine, a.hd, a.drive_b, a.drive_a)
     SETUP.build = bdir
@@ -1234,7 +1258,7 @@ def main():
         sys.exit(1)
     checks = {"consoles": check_consoles, "realkeys": check_realkeys, "realkeys16": check_realkeys16, "consoles16": check_consoles16, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
               "terminal": check_terminal, "statusrow": check_statusrow, "statusrow16": check_statusrow16, "sysgen": check_sysgen, "maxmem": check_maxmem, "noprinter": check_noprinter, "wordstar": check_wordstar,
-              "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase}
+              "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase, "zork": check_zork}
     captured = lambda n: (open(os.path.join(ROOT, "build", "test86", n), "rb").read()
                           if os.path.exists(os.path.join(ROOT, "build", "test86", n)) else b"")
     if a.suite == "parallel":

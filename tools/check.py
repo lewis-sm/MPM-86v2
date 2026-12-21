@@ -333,8 +333,8 @@ def builds(extra_suites):
             (["--machine", "m24", "--hd", "--no-apps"] + scratch("m24-hd.img"), "Olivetti M24 HD image")]
     if extra_suites:
         import build
-        jobs += [(["--test", s], "floppy suite %s" % s) for s in build.SUITES if s not in ("hdp1", "hdp2", "hdfull", "hdboot", "wordstar", "wsshare", "hddrives", "dbase")]
-        jobs += [(["--hd", "--test", s], "HD suite %s" % s) for s in ("hdboot", "hdp1", "hdp2", "wordstar", "wsshare", "hddrives", "dbase")]
+        jobs += [(["--test", s], "floppy suite %s" % s) for s in build.SUITES if s not in ("hdp1", "hdp2", "hdfull", "hdboot", "wordstar", "wsshare", "hddrives", "dbase", "zork")]
+        jobs += [(["--hd", "--test", s], "HD suite %s" % s) for s in ("hdboot", "hdp1", "hdp2", "wordstar", "wsshare", "hddrives", "dbase", "zork")]
     for args, what in jobs:
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build.py")] + args, capture_output=True, text=True, cwd=ROOT)
         out = r.stdout + r.stderr

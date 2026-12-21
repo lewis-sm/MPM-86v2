@@ -220,6 +220,14 @@ SUITES = {
         "\x021", "scr d db2 0\r", "\x01\x01",
         "\x020", "quit\r", "\x01\x01\x01", "scr d done\r",
     ],
+    # Zork I through our build of the ZIP interpreter (build with --hd --add build/apps/zork, see docs/zork.md):
+    # console 0 plays, console 1 dumps its screen
+    "zork": [
+        "\x020", "zip zork1.z3\r", "\x04", "\x01\x01\x01\x01", "open mailbox\r", "\x01\x01\x01\x01",
+        "\x021", "user 0\r", "scr d zk1 0\r", "\x01\x01",
+        "\x020", "read leaflet\r", "\x01\x01\x01\x01", "\x021", "scr d zk2 0\r", "\x01\x01",
+        "\x020", "quit\r", "\x01\x01", "y\r", "\x01\x01\x01", "dir\r", "\x01\x01", "\x021", "scr d zk3 0\r", "\x01\x01", "scr d done\r",
+    ],
     "utils": [
         "scr c\r", "type hello.txt\r", "scr d s01\r",                   # TYPE
         "scr c\r", "console\r", "scr d s02\r",                         # CONSOLE
