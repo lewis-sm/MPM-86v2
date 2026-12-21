@@ -36,7 +36,7 @@ NAMED = {"ESC": 0x01, "BS": 0x0E, "TAB": 0x0F, "ENTER": 0x1C, "SPACE": 0x39,
          "HOME": EXT | 0x47, "END": EXT | 0x4F, "PGUP": EXT | 0x49, "PGDN": EXT | 0x51, "INS": EXT | 0x52, "DEL": EXT | 0x53}
 for n in range(1, 11):
     NAMED["F%d" % n] = 0x3A + n
-NAMED.update({"F11": 0x57, "F12": 0x58})
+NAMED.update({"F11": 0x57, "F12": 0x58, "NUMLOCK": 0x45, "CAPS": 0x3A})
 MODS = {"SHIFT": SHIFT, "CTRL": CTRL, "ALT": ALT}
 
 KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE = 1, 2, 8

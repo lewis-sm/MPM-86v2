@@ -39,7 +39,7 @@ CP/M-86 was a single-user operating system. MP/M-86 added real multitasking and 
 - **Dates.** `TOD` sets and shows dates from 1978 to 2077 (two digits: 78 to 99 are 19xx, 00 to 77 are 20xx), leap days in 2000 and 2024 included ([audit](docs/research/year-2000.md)). At start-up the system takes the date and time from the PC's clock; `TOD` changes MP/M's copy only, not the PC's.
 - **Known bugs and gaps.**
   - Some single-user CP/M-86 programs may not work with their files: dBASE II cannot use the databases it creates, because MP/M checks open files more strictly than CP/M did (ticket 26).
-  - Under 86Box with a modern keyboard, after Num Lock has been toggled a separate cursor key can type a number-pad digit. A loadable keyboard driver is planned (ticket 25).
+  - Under 86Box with a modern keyboard, on the PC1640 machine, after Num Lock has been turned on a separate cursor key types its number-pad digit (the AT and M24 machines do not). A fix would need our own keyboard interrupt code in front of the PC1640 BIOS, which cannot be done safely in 86Box; it stays a known limitation (issue #25, `docs/research/keyboard-drivers.md`).
   - A program that starts another program a second time can fail (error 0x20): MP/M refuses because the console now belongs to the first program (from the source; not tested).
   - GENSYS and MPMLDR on the disk only explain that the PC build does their work ([details](docs/utilities.md)).
   - The console keys (Alt-F1 and the others) are recognised only when typed on the keyboard, not when sent by other means.
