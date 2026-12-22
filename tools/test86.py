@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unattended tests on the 86Box PC1640 and M24 (and the M24 under PCE, --emulator pce).
+"""Unattended tests on the 86Box PC1640 and M24 (and the M24 under PCE, --emulator pce; the PC1640 and, for information, the M24 under MAME, --emulator mame).
 
 Build a test image first (`python tools/build.py --test [suite]`). The XIOS of that
 image types the suite's commands itself (AUTOTYPE.LIB), so no keystrokes are injected and no window
@@ -17,7 +17,8 @@ timeout), stops 86Box, and judges the files.
   hddrives (--hd)        drive letters: floppies A: and B:, hard disk C:
   dbase (--hd)           dBASE II creates, lists and indexes a database (needs tools/install_dbase.py)
 
-Usage: test86.py [--suite NAME] [--hd] [--machine pc1640|m24|at286] [--emulator 86box|pce] [--drive-a SIZE] [--drive-b SIZE]
+Usage: test86.py [--suite NAME] [--hd] [--machine pc1640|m24|at286] [--emulator 86box|pce|mame]
+  --emulator mame  the PC1640 under MAME (set MPM_MAME; docs/research/mame.md); the serial, timing, Kermit, parallel and realkeys suites cannot run there [--drive-a SIZE] [--drive-b SIZE]
                  [--date YYYY-MM-DD] [--build] [--image PATH] [--timeout S] [--keep-open] [--run]
   --emulator pce   the M24 under PCE (docs/research/pce-m24.md); the kermit suites cannot run there
   --date           start the M24's clock chip at noon on that date, 86Box and --suite hdfull only (ticket 32)
@@ -47,6 +48,16 @@ def find_86box():
         if hit:
             return hit[0]
     sys.exit("86Box.exe not found; set MPM_86BOX")
+
+
+def find_mame():
+    """MAME (ticket 24): MPM_MAME, then mame on the PATH, then vendor/mame. Its ROM sets are the owner's."""
+    if os.environ.get("MPM_MAME"):
+        return os.environ["MPM_MAME"]
+    for p in (shutil.which("mame"), os.path.join(ROOT, "vendor", "mame", "mame.exe")):
+        if p and os.path.exists(p):
+            return p
+    sys.exit("mame.exe not found: set MPM_MAME (ticket 24)")
 
 
 def find_pce():
@@ -149,6 +160,7 @@ class Setup:
     machine = machines.DEFAULT
     drive_a = "360"     # --drive-a: drive A: boots a disk of this size, in KB (builds with --drive-a); machines.FLOPPY_FORMATS
     drive_b = "360"     # --drive-b: the floppy in drive B: of the hddrives suite is of this size
+    mame_clock = False  # MAME: its PC1640 BIOS gives no date, so TOD cannot show the host's
     date = None         # --date: the date the M24's clock chip starts with (a datetime.date), not the host's
     fdd = None          # --fdd: 86Box type of drive A: (525_2dd 360K, 525_2hd 1.2 MB, 35_2dd 720K, 35_2hd 1.44 MB)
     build = os.path.join(ROOT, "build", "pc1640")   # the build folder of the image under test
@@ -284,6 +296,9 @@ class Emulator:
         program of ours at the other end, or False. -> the subprocess."""
         raise NotImplementedError
 
+    def sync(self, img_path):
+        """Bring the plain disk image at IMG_PATH up to date with the emulator's own copy, if it keeps one."""
+
     def serial_host(self, name, suite, work, line):
         """The host side of LINE for suite NAME: -> (function, extra arguments), called as function(stop, result, *extra)."""
         raise NotImplementedError
@@ -322,7 +337,60 @@ class Pce(Emulator):
         return _hosts()[1].watch, (os.path.join(work, "serial.txt"),)
 
 
-EMULATORS = {e.name: e() for e in (Box86, Pce)}
+class Mame(Emulator):
+    name = "mame"          # MAME's own pc1640 driver, the stock ROMs (ticket 24, docs/research/mame.md)
+    machines = ("pc1640", "m24")      # the m24 driver is marked preliminary by MAME: its results are for information only
+    fdd = False             # the driver has two 360K 5.25\" drives
+    clock = False
+    interactive = False     # --run: a window at the real speed; the suites run with no video, as fast as it can
+    seconds = None          # the suite's timeout: a hard disk run stops itself after that much emulated time (see launch)
+    no_suites = dict.fromkeys(("kermit", "kermit2", "serial", "timing", "realkeys", "realkeys16"),
+                              "not yet run under MAME (ticket 24)")
+    no_suites["parallel"] = ("MAME's PC1640 reports its printer busy all the time (it does not invert the busy line: "
+                            "src/mame/amstrad/pc1512.cpp), so PIP LST: waits for ever; docs/research/mame.md")
+
+    def launch(self, work, image, hd, floppy_b, printer, line):
+        mame = find_mame()
+        cmd = [mame, SETUP.machine, "-rompath", os.path.join(os.path.dirname(mame), "roms"),
+               "-cfg_directory", os.path.join(work, "cfg"), "-nvram_directory", os.path.join(work, "nvram"),
+               "-skip_gameinfo", "-window", "-nonvram_save"]
+        if not self.interactive:
+            cmd += ["-video", "none", "-sound", "none", "-nothrottle"]
+        if SETUP.machine == "m24":
+            if hd:
+                sys.exit("--emulator mame --machine m24: no hard disk set up yet (ticket 24)")
+            # the M24 BIOS asks "Select Alternate CPU (y/n)?" (the Z8000 board) and waits: tests/mame_m24.lua answers n
+            cmd += ["-autoboot_script", os.path.join(ROOT, "tests", "mame_m24.lua")]
+        if hd:
+            # MAME takes a hard disk as a CHD, and a plain .hd file gets a geometry of its own that our loader does not
+            # find MPM.SYS in: so the image goes into an uncompressed CHD with the machine's geometry. MAME writes into
+            # it as it runs; sync() reads it back out into the plain image.
+            heads = machines.PROFILES[SETUP.machine]["hd_heads"]
+            cyls = os.path.getsize(image) // (heads * 17 * 512)
+            self.chd = os.path.join(work, "test.chd")
+            subprocess.run([os.path.join(os.path.dirname(mame), "chdman.exe"), "createhd", "-f", "-i", image, "-o", self.chd,
+                            "-c", "none", "--chs", "%d,%d,17" % (cyls, heads), "-ss", "512"], check=True, capture_output=True)
+            cmd += ["-isa1", "hdc", "-hard1", self.chd]
+        else:
+            cmd += ["-flop1", image]
+        # MAME runs for the suite's timeout in emulated time (6 to 7 times faster than the clock) and exits itself. A
+        # hard disk run cannot be watched for the end marker: chdman cannot read the CHD while MAME has it open
+        if self.seconds and not self.interactive:
+            cmd += ["-seconds_to_run", str(self.seconds)]
+        if printer and SETUP.machine == "pc1640":     # a printer on the parallel port writes what it is sent to parallel.txt (as 86Box's does)
+            open(os.path.join(work, "parallel.txt"), "wb").close()        # MAME opens it, so it must exist
+            cmd += ["-centronics", "printer", "-prin", os.path.join(work, "parallel.txt")]
+        if floppy_b:
+            cmd += ["-ic112:1", "525dd", "-flop2", floppy_b]      # the second drive is an option of the driver
+        return subprocess.Popen(cmd, cwd=work)
+
+    def sync(self, img_path):
+        if getattr(self, "chd", None) and os.path.exists(self.chd):
+            subprocess.run([os.path.join(os.path.dirname(find_mame()), "chdman.exe"), "extracthd", "-f", "-i", self.chd,
+                            "-o", img_path], capture_output=True)
+
+
+EMULATORS = {e.name: e() for e in (Box86, Pce, Mame)}
 
 
 # ------------------------------------------------------------ reading the CP/M image
@@ -544,9 +612,14 @@ def check_hdfull(img):
     shown = screen(img, "CLK")
     days = [SETUP.date] if SETUP.date else [datetime.date.today() + datetime.timedelta(d) for d in (-1, 0, 1)]
     want = ["%s %02d/%02d/%02d" % (d.strftime("%a"), d.month, d.day, d.year % 100) for d in days]
-    res.append(("TOD shows the PC's date", shown is not None and any(w in shown for w in want),
-                "wanted one of %s; screen: %s" % (want, " | ".join(
-                    l.strip() for l in (shown or "no dump").splitlines() if l.strip())[:300])))
+    if SETUP.mame_clock:
+        # MAME's PC1640 BIOS gives the XIOS no date (INT 1Ah fails), so TOD keeps its start date (docs/research/mame.md)
+        res.append(("TOD keeps its start date (the emulator's BIOS gives no date)", shown is not None and "01/01/80" in shown,
+                    "screen: %s" % " | ".join(l.strip() for l in (shown or "no dump").splitlines() if l.strip())[:300]))
+    else:
+        res.append(("TOD shows the PC's date", shown is not None and any(w in shown for w in want),
+                    "wanted one of %s; screen: %s" % (want, " | ".join(
+                        l.strip() for l in (shown or "no dump").splitlines() if l.strip())[:300])))
     res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
     return res
 
@@ -1103,6 +1176,7 @@ def main():
     if a.date:
         SETUP.date = datetime.date.fromisoformat(a.date)
     SETUP.fdd = a.fdd
+    SETUP.mame_clock = a.emulator == "mame" and a.machine == "pc1640"
     SETUP.drive_a, SETUP.drive_b = a.drive_a, a.drive_b
     suite = SUITES[a.suite]
     if a.build:
@@ -1133,6 +1207,7 @@ def main():
             sys.exit("%s not found: build it first with tools/build.py [--hd] [--freshbuild FILE]" % image)
         work = os.path.join(ROOT, "build", "run-" + machines.tag(a.machine, a.hd))     # configuration, CMOS and printer file
         os.makedirs(work, exist_ok=True)
+        emulator.interactive = True
         proc = emulator.launch(work, image, a.hd, None, True, False)
         print("%s on %s (process %d): %s; close the emulator to finish" % (a.machine, emulator.name, proc.pid, image), flush=True)
         sys.exit(proc.wait())
@@ -1165,6 +1240,7 @@ def main():
             hd.put("BIG.DAT", BIG)
             cpmdisk.save(img_path, hd.img)
         line = suite.get("pipe", False)         # the COM port with a program of ours at the other end
+        emulator.seconds = timeout
         proc = emulator.launch(work, img_path, a.hd, floppy_b, suite.get("printer", True), line)
         t0 = time.time()
         img = b""
@@ -1201,15 +1277,22 @@ def main():
             talk = threading.Thread(target=target, args=(stop, peer) + extra, daemon=True)
             talk.start()
         try:
-            while time.time() - t0 < timeout:
+            while time.time() - t0 < timeout + (60 if emulator.name == "mame" else 0):
                 time.sleep(5)
+                if proc.poll() is not None:         # the emulator ended by itself (MAME's -seconds_to_run)
+                    emulator.sync(img_path)
+                    img = open(img_path, "rb").read()
+                    finished = bool(dir_entries(img, marker))
+                    break
                 try:
+                    emulator.sync(img_path)
                     img = open(img_path, "rb").read()
                 except OSError:
                     continue
                 if dir_entries(img, marker) and (not concurrency or read_file(img, marker)):
                     finished = True
                     time.sleep(3)           # let the last sectors land
+                    emulator.sync(img_path)
                     img = open(img_path, "rb").read()
                     break
         finally:
