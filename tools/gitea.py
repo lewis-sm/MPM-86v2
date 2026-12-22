@@ -19,7 +19,7 @@ another repository. Bodies come from a file, written with the editor tool, not t
 import argparse, functools, json, os, subprocess, sys, urllib.error, urllib.parse, urllib.request
 
 URL = os.environ.get("GITEA_URL", "https://gitea.gideon.home.arpa:8443/api/v1/repos/sean/MPM-86v2")
-STATUS = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "in-progress", "on-hold", "wontfix")
+STATUS = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "in-progress", "on-hold", "needs-hwtest", "wontfix")
 
 
 @functools.lru_cache(maxsize=None)

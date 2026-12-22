@@ -15,3 +15,5 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
 
 Beyond the five roles this repo also uses `in-progress` (being worked on) and `on-hold` (waiting on a named future event or action; the issue's comments say which).
+
+Also `needs-hwtest`: the result still has to be confirmed on a real PC.

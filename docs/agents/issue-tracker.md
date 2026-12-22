@@ -5,7 +5,7 @@ Issues live in this repository's Gitea issues: `https://gitea.gideon.home.arpa:8
 ## Conventions
 
 - State is the issue's open or closed state: done and won't-fix issues are closed, and a closed issue carries the final comment.
-- Triage state is a label (`triage-labels.md`): `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`, plus `in-progress` and `on-hold`. `on-hold` means the work waits on a named future event or action (a new release of a tool, a build that does not exist yet); the issue says which in a comment, and the label comes off when it happens.
+- Triage state is a label (`triage-labels.md`): `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`, plus `in-progress`, `on-hold` and `needs-hwtest`. `on-hold` means the work waits on a named future event or action (a new release of a tool, a build that does not exist yet); the issue says which in a comment, and the label comes off when it happens. `needs-hwtest` means a result still has to be confirmed on a real PC (emulators agree, hardware not yet checked); it can go with another status label, and comes off when the owner reports the hardware result.
 - Priority is a label: `priority-high`, `priority-normal`, `priority-low`.
 - The body is the ticket: what to build, then task boxes (`- [ ]`) that Gitea counts, and a "Blocked by" line. Progress notes and decisions are issue comments, each starting with its date.
 - Commits and comments refer to an issue as `#N` (`Refs #N`; `Closes #N` in the commit that finishes it).
