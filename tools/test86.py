@@ -160,7 +160,6 @@ class Setup:
     machine = machines.DEFAULT
     drive_a = "360"     # --drive-a: drive A: boots a disk of this size, in KB (builds with --drive-a); machines.FLOPPY_FORMATS
     drive_b = "360"     # --drive-b: the floppy in drive B: of the hddrives suite is of this size
-    mame_clock = False  # MAME: its PC1640 BIOS gives no date, so TOD cannot show the host's
     date = None         # --date: the date the M24's clock chip starts with (a datetime.date), not the host's
     fdd = None          # --fdd: 86Box type of drive A: (525_2dd 360K, 525_2hd 1.2 MB, 35_2dd 720K, 35_2hd 1.44 MB)
     build = os.path.join(ROOT, "build", "pc1640")   # the build folder of the image under test
@@ -356,6 +355,9 @@ class Mame(Emulator):
                "-skip_gameinfo", "-window", "-nonvram_save"]
         if not self.interactive:
             cmd += ["-video", "none", "-sound", "none", "-nothrottle"]
+        if SETUP.machine == "pc1640":
+            # a blank NVRAM leaves the clock chip at 1 January 1980: tests/mame_clock.lua sets the host's date and time
+            cmd += ["-autoboot_script", os.path.join(ROOT, "tests", "mame_clock.lua")]
         if SETUP.machine == "m24":
             if hd:
                 sys.exit("--emulator mame --machine m24: no hard disk set up yet (ticket 24)")
@@ -612,14 +614,9 @@ def check_hdfull(img):
     shown = screen(img, "CLK")
     days = [SETUP.date] if SETUP.date else [datetime.date.today() + datetime.timedelta(d) for d in (-1, 0, 1)]
     want = ["%s %02d/%02d/%02d" % (d.strftime("%a"), d.month, d.day, d.year % 100) for d in days]
-    if SETUP.mame_clock:
-        # MAME's PC1640 BIOS gives the XIOS no date (INT 1Ah fails), so TOD keeps its start date (docs/research/mame.md)
-        res.append(("TOD keeps its start date (the emulator's BIOS gives no date)", shown is not None and "01/01/80" in shown,
-                    "screen: %s" % " | ".join(l.strip() for l in (shown or "no dump").splitlines() if l.strip())[:300]))
-    else:
-        res.append(("TOD shows the PC's date", shown is not None and any(w in shown for w in want),
-                    "wanted one of %s; screen: %s" % (want, " | ".join(
-                        l.strip() for l in (shown or "no dump").splitlines() if l.strip())[:300])))
+    res.append(("TOD shows the PC's date", shown is not None and any(w in shown for w in want),
+                "wanted one of %s; screen: %s" % (want, " | ".join(
+                    l.strip() for l in (shown or "no dump").splitlines() if l.strip())[:300])))
     res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
     return res
 
@@ -1176,7 +1173,6 @@ def main():
     if a.date:
         SETUP.date = datetime.date.fromisoformat(a.date)
     SETUP.fdd = a.fdd
-    SETUP.mame_clock = a.emulator == "mame" and a.machine == "pc1640"
     SETUP.drive_a, SETUP.drive_b = a.drive_a, a.drive_b
     suite = SUITES[a.suite]
     if a.build:
