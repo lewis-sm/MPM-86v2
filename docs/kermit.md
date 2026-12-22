@@ -63,3 +63,7 @@ Everything here comes from reading the code and from 86Box; no real PC has run i
 ## Test
 
 `python tools/test86.py --suite kermit --build` boots a floppy in 86Box with a host Kermit (`tests/kermit_host.py`) on COM1, at 1200 baud: a 4096-byte file with every byte value goes in and comes back unchanged, text passes both ways in `CONNECT`, and `ABORT` from the second console is refused. `--suite kermit2` does the transfers on COM2 with the timer on; the host goes silent once each way and checks that the PC speaks up by itself after the 5 seconds asked for. Both need the six sources above, and the test window left alone (typing in it types into the emulated PC). Other speeds and real hardware have not been tested; a PC1640 has one serial port, so COM2 there needs a second card.
+
+## Under MAME
+
+The `kermit` suite also passes on MAME's PC1640 (`tools/test86.py --emulator mame --suite kermit`), at 1200 baud: MAME's null modem on the serial port has a baud rate of its own that must match the program's, and the harness sets it. 9600 is not tried there. Details in [research/mame.md](research/mame.md).

@@ -18,7 +18,7 @@ timeout), stops 86Box, and judges the files.
   dbase (--hd)           dBASE II creates, lists and indexes a database (needs tools/install_dbase.py)
 
 Usage: test86.py [--suite NAME] [--hd] [--machine pc1640|m24|at286] [--emulator 86box|pce|mame]
-  --emulator mame  the PC1640 under MAME (set MPM_MAME; docs/research/mame.md); the serial, timing, Kermit, parallel and realkeys suites cannot run there [--drive-a SIZE] [--drive-b SIZE]
+  --emulator mame  the PC1640 under MAME (set MPM_MAME; docs/research/mame.md); the serial, parallel, kermit2 and realkeys suites cannot run there [--drive-a SIZE] [--drive-b SIZE]
                  [--date YYYY-MM-DD] [--build] [--image PATH] [--timeout S] [--keep-open] [--run]
   --emulator pce   the M24 under PCE (docs/research/pce-m24.md); the kermit suites cannot run there
   --date           start the M24's clock chip at noon on that date, 86Box and --suite hdfull only (ticket 32)
@@ -343,10 +343,13 @@ class Mame(Emulator):
     clock = False
     interactive = False     # --run: a window at the real speed; the suites run with no video, as fast as it can
     seconds = None          # the suite's timeout: a hard disk run stops itself after that much emulated time (see launch)
-    no_suites = dict.fromkeys(("kermit", "kermit2", "serial", "timing", "realkeys", "realkeys16"),
-                              "not yet run under MAME (ticket 24)")
+    suite = None            # the suite being run (set by run_vm)
+    no_suites = dict.fromkeys(("realkeys", "realkeys16"), "the keys are sent to 86Box's window (tests/keys_host.py)")
+    no_suites["kermit2"] = "the PC1640 driver has one serial port (COM1); kermit2 needs COM2"
     no_suites["parallel"] = ("MAME's PC1640 reports its printer busy all the time (it does not invert the busy line: "
                             "src/mame/amstrad/pc1512.cpp), so PIP LST: waits for ever; docs/research/mame.md")
+    no_suites["serial"] = ("half of it prints on the parallel port, which cannot work on MAME (see parallel); the serial "
+                           "printer itself does print: docs/research/mame.md")
 
     def launch(self, work, image, hd, floppy_b, printer, line):
         mame = find_mame()
@@ -354,7 +357,18 @@ class Mame(Emulator):
                "-cfg_directory", os.path.join(work, "cfg"), "-nvram_directory", os.path.join(work, "nvram"),
                "-skip_gameinfo", "-window", "-nonvram_save"]
         if not self.interactive:
-            cmd += ["-video", "none", "-sound", "none", "-nothrottle"]
+            cmd += ["-video", "none", "-sound", "none"]
+            if self.suite != "timing":      # the timing suite times the bytes with the host's clock: real speed
+                cmd += ["-nothrottle"]
+        if self.suite in ("serial", "timing", "kermit") or line:
+            if SETUP.machine != "pc1640":
+                sys.exit("--emulator mame: serial only on the pc1640")
+            # the serial port is a null modem that connects to us over TCP; what arrives is also written to serial.txt
+            kermit_host, _ = _hosts()
+            kermit_host.SOCKET = kermit_host.SocketLine(os.path.join(work, "serial.txt"))
+            cmd += ["-rs232", "null_modem", "-bitb", "socket.127.0.0.1:%d" % kermit_host.SOCKET.port]
+            # the null modem has a baud rate of its own: the Kermit and timing programs run at 1200 (tests/mame_clock.lua)
+            os.environ["MPM_MAME_BAUD"] = "1200" if self.suite in ("kermit", "timing") else "9600"
         if SETUP.machine == "pc1640":
             # a blank NVRAM leaves the clock chip at 1 January 1980: tests/mame_clock.lua sets the host's date and time
             cmd += ["-autoboot_script", os.path.join(ROOT, "tests", "mame_clock.lua")]
@@ -385,6 +399,12 @@ class Mame(Emulator):
         if floppy_b:
             cmd += ["-ic112:1", "525dd", "-flop2", floppy_b]      # the second drive is an option of the driver
         return subprocess.Popen(cmd, cwd=work)
+
+    def serial_host(self, name, suite, work, line):    # a TCP connection (kermit_host.SOCKET), not a named pipe
+        kermit_host, timing_host = _hosts()
+        if suite.get("host") == "timing_host":
+            return timing_host.run, (line,)
+        return kermit_host.run, (line, name == "kermit2")
 
     def sync(self, img_path):
         if getattr(self, "chd", None) and os.path.exists(self.chd):
@@ -1237,6 +1257,7 @@ def main():
             cpmdisk.save(img_path, hd.img)
         line = suite.get("pipe", False)         # the COM port with a program of ours at the other end
         emulator.seconds = timeout
+        emulator.suite = a.suite
         proc = emulator.launch(work, img_path, a.hd, floppy_b, suite.get("printer", True), line)
         t0 = time.time()
         img = b""

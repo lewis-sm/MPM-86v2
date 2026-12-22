@@ -1,11 +1,15 @@
 """The other end of a Kermit transfer, for the unattended test (tools/test86.py --suite kermit).
 
 Enough of the protocol to send one file and receive one: S F D Z B packets, one-byte checksum, control prefix
-'#', eight-bit data as it is (no parity). It talks to 86Box's serial port through a Windows named pipe.
+'#', eight-bit data as it is (no parity). It talks to 86Box's serial port through a Windows named pipe, or to MAME's through
+a TCP connection (SocketLine).
 """
+import socket
+import threading
 import time
 
 PIPE = r"\\.\pipe\mpm86-com%d"                    # COM1 or COM2
+SOCKET = None                                       # set to a SocketLine: Pipe then uses it instead of a named pipe
 HOLD = 10                                           # the data packet at which a silent host says nothing
 SOH, CR = 1, 13
 
@@ -55,8 +59,61 @@ def decode(data):
 PARAMS = bytes([tochar(80), tochar(5), tochar(0), 64, tochar(CR)]) + b"#N1"
 
 
+class SocketLine:
+    """The other end of MAME's serial port (`-rs232 null_modem -bitb socket.127.0.0.1:PORT`). MAME connects to us, so we
+    listen on PORT. What arrives is kept for the test and, if CAPTURE names a file, written there too."""
+
+    def __init__(self, capture=None):
+        self.srv = socket.socket()
+        self.srv.bind(("127.0.0.1", 0))
+        self.srv.listen(1)
+        self.port = self.srv.getsockname()[1]
+        self.conn, self.rx, self.lock = None, bytearray(), threading.Lock()
+        self.capture = open(capture, "wb") if capture else None
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        while True:
+            try:
+                conn, _ = self.srv.accept()
+            except OSError:
+                return
+            self.conn = conn
+            while True:
+                try:
+                    data = conn.recv(4096)
+                except OSError:
+                    break
+                if not data:
+                    break
+                with self.lock:
+                    self.rx += data
+                    if self.capture:
+                        self.capture.write(data)
+                        self.capture.flush()
+            self.conn = None
+
+    # the three calls of _winapi that Pipe makes, so a Pipe can run on either
+    def PeekNamedPipe(self, h):
+        with self.lock:
+            return (len(self.rx),)
+
+    def ReadFile(self, h, n):
+        with self.lock:
+            data, self.rx = bytes(self.rx[:n]), self.rx[n:]
+        return (data,)
+
+    def WriteFile(self, h, data):
+        while self.conn is None:
+            time.sleep(0.05)
+        self.conn.sendall(data)
+
+
 class Pipe:
     def __init__(self, stop, path=PIPE % 1):
+        if SOCKET is not None:
+            self.api, self.stop, self.buf, self.h = SOCKET, stop, bytearray(), SOCKET
+            return
         import _winapi
         self.api, self.stop, self.buf = _winapi, stop, bytearray()
         while True:
