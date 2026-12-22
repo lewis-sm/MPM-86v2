@@ -8,6 +8,7 @@
   python tools/gitea.py comment N --body-file FILE
   python tools/gitea.py edit N --body-file FILE                         replace the issue's text
   python tools/gitea.py label N [--add NAME ...] [--remove NAME ...]
+  python tools/gitea.py newlabel NAME [--color RRGGBB] [--description TEXT]   a label the repository does not have yet
   python tools/gitea.py close N | reopen N
 
 The access token is a personal access token: GITEA_TOKEN if set, else the one git already holds for this
@@ -18,7 +19,7 @@ another repository. Bodies come from a file, written with the editor tool, not t
 import argparse, functools, json, os, subprocess, sys, urllib.error, urllib.parse, urllib.request
 
 URL = os.environ.get("GITEA_URL", "https://gitea.gideon.home.arpa:8443/api/v1/repos/sean/MPM-86v2")
-STATUS = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "in-progress", "wontfix")
+STATUS = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "in-progress", "on-hold", "wontfix")
 
 
 @functools.lru_cache(maxsize=None)
@@ -86,6 +87,10 @@ def main():
     p.add_argument("--state", choices=["open", "closed", "all"], default="open")
     p.add_argument("--label")
     sub.add_parser("board")
+    p = sub.add_parser("newlabel")
+    p.add_argument("name")
+    p.add_argument("--color", default="cccccc")
+    p.add_argument("--description", default="")
     for name in ("show", "close", "reopen", "comment", "edit", "label"):
         p = sub.add_parser(name)
         p.add_argument("number", type=int)
@@ -111,6 +116,9 @@ def main():
                 print("%s (%d)" % (s or "no status label", len(group)))
                 for i in group:
                     print("  " + line(i))
+    elif a.cmd == "newlabel":
+        l = api("POST", "/labels", {"name": a.name, "color": "#" + a.color.lstrip("#"), "description": a.description})
+        print("created label %s" % l["name"])
     elif a.cmd == "show":
         i = api("GET", "/issues/%d" % a.number)
         print(line(i), "\n\n" + (i["body"] or ""))

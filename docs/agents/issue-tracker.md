@@ -5,7 +5,7 @@ Issues live in this repository's Gitea issues: `https://gitea.gideon.home.arpa:8
 ## Conventions
 
 - State is the issue's open or closed state: done and won't-fix issues are closed, and a closed issue carries the final comment.
-- Triage state is a label (`triage-labels.md`): `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`, plus `in-progress`.
+- Triage state is a label (`triage-labels.md`): `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`, plus `in-progress` and `on-hold`. `on-hold` means the work waits on a named future event or action (a new release of a tool, a build that does not exist yet); the issue says which in a comment, and the label comes off when it happens.
 - Priority is a label: `priority-high`, `priority-normal`, `priority-low`.
 - The body is the ticket: what to build, then task boxes (`- [ ]`) that Gitea counts, and a "Blocked by" line. Progress notes and decisions are issue comments, each starting with its date.
 - Commits and comments refer to an issue as `#N` (`Refs #N`; `Closes #N` in the commit that finishes it).
@@ -25,6 +25,7 @@ python tools/gitea.py show N                                the issue and its co
 python tools/gitea.py create TITLE --body-file FILE --label needs-triage priority-low
 python tools/gitea.py comment N --body-file FILE
 python tools/gitea.py label N --add in-progress --remove needs-triage
+python tools/gitea.py newlabel NAME --color RRGGBB --description TEXT   (a label the repository lacks)
 python tools/gitea.py close N                               (and reopen N)
 ```
 
