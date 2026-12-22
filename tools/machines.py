@@ -26,7 +26,7 @@ PROFILES = {
         "floppy": "m24", "hd": "m24hd",
         "settings": {"floppy": "sysgen-m24-floppy.ini", "hd": "sysgen-m24-hd.ini"},
         "manifest": "images/m24hd-default.json",
-        "hd_heads": 5,                  # the M24 BIOS sets the controller to 5 heads (docs/research/olivetti-m24.md)
+        "hd_heads": 5,                  # the M24 BIOS sets the 86Box controller to 5 heads; only a fallback, the XIOS asks the BIOS (docs/research/pce-m24.md)
         "drive_a": ("360", "720"),      # the BIOS takes 360K and 720K drives only (ticket 34, docs/machines.md)
         "bios_720_head_bit": True,      # with 3.5" 720K drives the M24 BIOS double-steps unless bit 7 of the head number
                                         # is set: needed to read an 80-track disk (docs/machines.md)
