@@ -9,7 +9,7 @@ What has been run on this build, what went wrong and why. None of these programs
 | WordStar 3.30 | works | `docs/research/wordstar.md`. Edits and saves, on both consoles. |
 | SuperCalc 2 | works as `SC2M.CMD` | Needs `term vt100`. Screen, arrows, save and load work (owner). Function keys do not. |
 | Rogue | partly works, as `ROGUEM.CMD` | Needed a patch, below. Saving a game seems to work (owner); the screen is not always right during play. Parked until a more original copy is found. |
-| Turbo Pascal 3.00B | works, one at a time | Needs `term vt100`. Edit, save, reload, compile and run (86Box). Takes all memory while loaded: another console gets `Not Enough Memory`. |
+| Turbo Pascal 3.00B | works; as `TURBOM.CMD` it leaves memory for the other consoles | Needs `term vt100`. Edit, save, reload, compile and run (86Box). The original takes all memory while loaded: another console gets `Not Enough Memory`; `TURBOM.CMD` limits it (below, `turbo` suite). |
 | MBASIC 5.22 (`MBAS522`) | works | `SAVE`, `NEW`, `LOAD`, `LIST`, `RUN` (86Box). |
 | CIS COBOL Level II (Victor 9000 disk) | reported working by the owner | What was tried is not recorded. |
 | CIS COBOL, earlier release (Victor 9000 disk 005) | does not work | `cobol` and `runs` stop with `Close Checksum Error`, BDOS function 16 (86Box): the same check as dBASE, ticket 26. Not kept. |
@@ -44,8 +44,14 @@ SuperCalc asks for the largest block (function 53, asking FFFF) and then allocat
 
 The patch (`SC2M.CMD`) asks for 128K at most and three blocks at most.
 
+### Turbo Pascal holds all of memory because its header asks for it (2026-12-22)
+
+Unlike SuperCalc, Turbo Pascal makes no function 53 or 56 call to size itself (the only INT 224 calls in `TURBO.CMD` are the console and file ones). Its CMD header says it: the data group has a minimum of 0278h paragraphs and a **maximum of C000h** (768K), and the loader gives a program its maximum. The patch (`TURBOM.CMD`, `tools/patch_apps.py tp3`) changes that one word, at file offset 10h, to 2000h (128K). Under 86Box the `turbo` suite (`--hd`) runs `TURBOM` on console 0 and `dir` on console 1: Turbo Pascal's menu shows with 63617 bytes free for the text and the listing runs. With the original `TURBO.CMD` the same script stalls (the second console cannot even run its screen-dump command).
+
+Not tried: compiling a large program in `TURBOM` (128K of data group might be too little for it; raise the word if so).
+
 ## Open
 
 - SuperCalc's function keys put a character on the screen. Which key, and what SC2 expects, is not recorded. The XIOS sends `ESC O P` to `S` for F1 to F4 and nothing for F5 up (ticket 25 is related).
 - Rogue (parked, owner 2026-12-09): the screen during play. The owner's `Error 10` on saving a score was a missing file: the game loads three overlays, `INIT.OVR`, `SAVE.OVR` and `SCORE.OVR`, and the copy lacked the third. With it added, quitting returns to the prompt with no error; whether a score is kept was not checked. A copy to test should have all three.
-- Turbo Pascal: holds all eight partitions (`mpmstat`, 2000h length 8000h). Whether it does so the way SuperCalc does, and whether a patch or its installer can limit it, is not looked into.
+- Turbo Pascal: `TURBOM.CMD` limits it to 128K (above); a large compile in it is not tried.

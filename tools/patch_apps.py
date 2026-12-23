@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Make patched copies of programs that do not run properly under MP/M-86 as they are.
 
-    python tools/patch_apps.py [NAME ...]        drc, rogue, sc2; the default is every one whose folder is there
+    python tools/patch_apps.py [NAME ...]        drc, rogue, sc2, tp3; the default is every one whose folder is there
 
 The original is read from build/apps/NAME and left as it is; the patched copy is written beside it
-(ROGUEM.CMD, SC2M.CMD).
+(ROGUEM.CMD, SC2M.CMD, TURBOM.CMD).
 Digital Research C is a set of programs that call each other by name, so its patched copy is a whole folder:
 build/apps/drc_1-32 is copied to build/apps/drc_mpm. The programs are not part of this repository, and a copy is patched only when the bytes
 at each place are exactly those of the version that was examined. Why each patch is needed, and what was tried:
@@ -15,7 +15,7 @@ import os, shutil, stat, sys
 APPS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "apps")
 HEADER = 128                                  # a .CMD file's header; the offsets below are into the code after it
 
-# name: (original, patched copy, [(offset, expected hex, new hex)])
+# name: (original, patched copy, [(offset, expected hex, new hex)] [, header size: 0 when the offsets are into the file])
 PATCHES = {
     # Rogue: its set-user routine reads its argument through BP after a BDOS call, and MP/M-86 does not preserve
     # BP, so it looked for its overlays in the wrong user area ("Error 10 loading overlay: init"). The new
@@ -29,6 +29,9 @@ PATCHES = {
         (0x06EC, "08", "03"),                 # the starting block count
         (0x7D0E, "b8ffff", "b80020"),         # ask for 128K at most
         (0x7D6B, "83fb10", "83fb06")]),       # three blocks, not eight
+    # Turbo Pascal 3.00B: the header of TURBO.CMD asks for up to C000h paragraphs (768K) for its data group, which
+    # the loader gives it: all eight partitions. The copy asks for 2000h (128K), the offsets are into the file.
+    "tp3": ("TURBO.CMD", "TURBOM.CMD", [(0x10, "00c0", "0020")], 0),
 }
 
 
@@ -113,14 +116,14 @@ def main(argv=None):
                 print("%s: no folder build/apps/%s, skipped" % (name, FOLDERS[name][0]))
                 failed |= bool(names)
             continue
-        original, copy, patches = PATCHES[name]
+        original, copy, patches = PATCHES[name][:3]
         path = os.path.join(APPS, name, original)
         if not os.path.exists(path):
             print("%s: no %s, skipped" % (name, path))
             failed |= bool(names)
             continue
         try:
-            data = patched(open(path, "rb").read(), patches)
+            data = patched(open(path, "rb").read(), patches, *PATCHES[name][3:])
         except ValueError as e:
             print("%s: %s: %s" % (name, original, e))
             failed = True

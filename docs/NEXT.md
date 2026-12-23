@@ -31,6 +31,7 @@ Run an image by hand: `86Box.exe -P build/86box -R vendor/86box-roms` for the fl
   - hard disk: `hddrives` (drive letters, with a test floppy in B:; the floppy and a 600K file are written by `cpmdisk.py`), `hdboot`, `hdfull` (concurrency plus file writes, about 1 min), `hdpersist` (two boots, about 2 min)
   - `wordstar` and `wsshare` (two consoles; `--hd`, not part of `rebuild.py`): run `python tools/install_wordstar.py` first, it needs the owner's WordStar archive
   - `dbase` (`--hd`, needs `tools/install_dbase.py`): fails until ticket 26 is fixed
+  - `turbo` (`--hd`): Turbo Pascal's patched copy `TURBOM` on console 0 while console 1 lists the disk; needs the owner's `build/apps/tp3` and `python tools/patch_apps.py tp3`
   - `switch` is a visual-only text for looking at the 86Box window.
 - Details of each suite and what it proves: `docs/research/pc1640-first-boot.md` (boot, floppy, HD), `docs/research/consoles.md`, `docs/research/utilities-rebuild.md`.
 

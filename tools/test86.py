@@ -773,6 +773,16 @@ def check_dbase(img):
     return res
 
 
+def check_turbo(img):
+    """-> list of (check, ok, detail): Turbo Pascal (TURBOM) runs on console 0 and leaves memory for a DIR on console 1."""
+    rows = lambda t: " | ".join(l.rstrip() for l in t.split("\r\n") if l.strip())[-400:]
+    t0, t1 = screen(img, "tp0"), screen(img, "tp1")
+    return [("Turbo Pascal is running on console 0", t0 is not None and "BORLAND" in t0 and "Logged drive" in t0, "no tp0 dump" if t0 is None else "screen: " + rows(t0)),
+            ("DIR on console 1 has memory to run", t1 is not None and "DIR" in t1.upper() and "memory" not in t1.lower(),
+             "no tp1 dump" if t1 is None else "screen: " + rows(t1)),
+            ("(back at the prompt)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran")]
+
+
 def check_zork(img):
     """-> list of (check, ok, detail): Zork I starts and answers two commands (screens dumped from console 1)."""
     res = []
@@ -1108,6 +1118,7 @@ SUITES = {
     "wsshare": {"image": "mpm86-pchd-wsshare.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/wordstar"},
     "hddrives": {"image": "mpm86-pchd-hddrives.img", "marker": "DONE.TXT", "timeout": 600, "floppy_b": True},
     "dbase": {"image": "mpm86-pchd-dbase.img", "marker": "DONE.TXT", "timeout": 500, "add": "build/apps/dbase"},
+    "turbo": {"image": "mpm86-pchd-turbo.img", "marker": "DONE.TXT", "timeout": 300, "add": "build/apps/tp3"},
     "zork": {"image": "mpm86-pchd-zork.img", "marker": "DONE.TXT", "timeout": 400, "add": "build/apps/zork"},
     "utils": {"image": "mpm86-pc1640-utils.img", "marker": "DONE.TXT", "timeout": 900},
 }
@@ -1211,7 +1222,7 @@ def main():
         SETUP.volume = cpmdisk.FORMATS["hd"]
     elif a.drive_a != "360":
         SETUP.volume = cpmdisk.FORMATS[a.drive_a]
-    elif a.suite in ("hdpersist", "wordstar", "wsshare", "hddrives", "dbase", "zork"):
+    elif a.suite in ("hdpersist", "wordstar", "wsshare", "hddrives", "dbase", "turbo", "zork"):
         sys.exit("--suite %s needs --hd" % a.suite)
     bdir = machines.build_dir(a.machine, a.hd, a.drive_b, a.drive_a)
     SETUP.build = bdir
@@ -1358,7 +1369,7 @@ def main():
         sys.exit(1)
     checks = {"consoles": check_consoles, "realkeys": check_realkeys, "realkeys16": check_realkeys16, "consoles16": check_consoles16, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
               "terminal": check_terminal, "statusrow": check_statusrow, "statusrow16": check_statusrow16, "sysgen": check_sysgen, "maxmem": check_maxmem, "noprinter": check_noprinter, "wordstar": check_wordstar,
-              "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase, "zork": check_zork}
+              "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase, "turbo": check_turbo, "zork": check_zork}
     captured = lambda n: (open(os.path.join(ROOT, "build", "test86", n), "rb").read()
                           if os.path.exists(os.path.join(ROOT, "build", "test86", n)) else b"")
     if a.suite == "parallel":

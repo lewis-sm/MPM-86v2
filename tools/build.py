@@ -220,6 +220,13 @@ SUITES = {
         "\x021", "scr d db2 0\r", "\x01\x01",
         "\x020", "quit\r", "\x01\x01\x01", "scr d done\r",
     ],
+    # Turbo Pascal 3.00B, the patched copy TURBOM (python tools/patch_apps.py tp3; build with --hd --add build/apps/tp3):
+    # it runs on console 0 while console 1 lists the disk, which fails with "out of memory" when the program holds every partition
+    "turbo": [
+        "\x020", "turbom\r", "\x04", "\x01\x01\x01\x01", "n", "\x01\x01\x01\x01",
+        "\x021", "user 0\r", "dir\r", "\x01\x01\x01", "scr d tp0 0\r", "\x01\x01", "scr d tp1 1\r", "\x01\x01",
+        "scr d done\r",
+    ],
     # Zork I through our build of the ZIP interpreter (build with --hd --add build/apps/zork, see docs/zork.md):
     # console 0 plays, console 1 dumps its screen
     "zork": [
