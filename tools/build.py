@@ -172,7 +172,7 @@ SUITES = {
                  "\x021", "user 0\r", "scr c\r", "type term.txt\r", "\x01", "scr d t3\r",
                  # replies and keys (VTTEST starts on an H19): up, left, F1, home, delete; up again
                  "\x020", "term h19\r", "scr c\r", "vttest\r", "\x01", _keys("HK;GS"), "\x01",
-                 _keys("H"), "\x01\x01", "scr d done\r"],
+                 _keys("H"), "\x01\x01", _keys(";<=>B"), "\x01\x01", "scr d done\r"],
     # WordStar (build with --hd --add build/apps/wordstar, see tools/install_wordstar.py): console 0 edits a file,
     # console 1 dumps console 0's screen meanwhile. \x04: WordStar polls the status before it reads.
     "wordstar": [

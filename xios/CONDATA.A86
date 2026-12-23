@@ -15,6 +15,16 @@ curstab	db	48h,05h,0	;up		^E
 	db	4fh,11h,'D'	;end		^Q D  end of line
 	db	52h,16h,0	;insert		^V    insert on/off
 	db	53h,07h,0	;delete		^G    character at the cursor
+	;the H19's own keys: F1 to F3 are its blue, red and gray keys (ESC P, Q, R: SuperCalc 2 installed for
+	;a Zenith Z-19 reads blue as keypad shift and red as help), F4 to F8 its f1 to f5 (ESC S to W)
+	db	3bh,1bh,'P'	;F1 = blue
+	db	3ch,1bh,'Q'	;F2 = red
+	db	3dh,1bh,'R'	;F3 = gray
+	db	3eh,1bh,'S'	;F4 = f1
+	db	3fh,1bh,'T'	;F5 = f2
+	db	40h,1bh,'U'	;F6 = f3
+	db	41h,1bh,'V'	;F7 = f4
+	db	42h,1bh,'W'	;F8 = f5
 	db	0
 
 ;	keys in VT100 mode: BIOS scan code, kind, character.  Kind 0 sends

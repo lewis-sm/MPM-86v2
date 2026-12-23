@@ -9,9 +9,10 @@
 ;* and attribute replies, five keys, one key *
 ;* in application mode, and the attribute    *
 ;* bytes of six characters it prints; then   *
-;* the H19 reply again.  Writes it all to    *
-;* VTKEYS.DAT.  The keys are typed by the    *
-;* test ("terminal" suite).                  *
+;* the H19 reply again and the sequences of *
+;* the H19 keys F1, F2, F3, F4 and F8.       *
+;* Writes it all to VTKEYS.DAT.  The keys    *
+;* are typed by the test ("terminal" suite). *
 ;*********************************************
 
 mpmint		equ	224
@@ -58,6 +59,8 @@ start:
 	mov dx,offset s_h19		;back to H19: identify
 	mov cl,3
 	call ask
+	mov cl,10			;H19 keys F1, F2, F3, F4, F8
+	call read
 
 	mov dx,offset fcb
 	mov cl,b_delete

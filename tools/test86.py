@@ -652,7 +652,8 @@ VT_ROWS = {3: "     CUP36", 4: "KEEP|", 5: "           KEEP", 6: "A    cB", 7: "
 # what VTTEST collects: H19 identify; cursor position and attributes replies; up, left, F1, home, delete; up in
 # application mode; the attributes of bold, reverse, red on blue, blink, reversed green, normal; H19 identify
 VT_KEYS = (b"\x1b/K" + b"\x1b[5;10R" + b"\x1b[?1;0c" + b"\x1b[A\x1b[D\x1bOP\x1b[H\x1b[3~" + b"\x1bOA"
-           + bytes([0x0F, 0x70, 0x14, 0x87, 0x20, 0x07]) + b"\x1b/K")
+           + bytes([0x0F, 0x70, 0x14, 0x87, 0x20, 0x07]) + b"\x1b/K"
+           + b"\x1bP\x1bQ\x1bR\x1bS\x1bW")      # then, on the H19 console: F1, F2, F3, F4 and F8
 
 
 def check_terminal(img):
@@ -1035,12 +1036,13 @@ def check_consoles(img):
 # the keys pressed in 86Box's window once the system is up (tests/keys_host.py). Phase 1: console 0 gets a command
 # line that is left unfinished (letters, digits, shifted symbols, two backspaces), Alt-F2 shows console 1, which
 # dumps console 0's page, Alt-F1 comes back and ^X cancels the line. Phase 2: VTTEST collects up, left, F1, home,
-# delete and up again (the "terminal" suite's keys, pressed for real).
+# delete and up again, then F1, F2, F3, F4 and F8 on the H19 (the "terminal" suite's keys, pressed for real).
 REALKEYS = ("abc XYZ 0123456789 !@#$%^&*(){BS}{BS}{WAIT 1}"
             "{ALT+F2}{WAIT 3}user 0{ENTER}{WAIT 3}scr d p0 0{ENTER}{WAIT 8}"
             "{ALT+F1}{WAIT 3}{CTRL+X}{WAIT 1}scr d k1{ENTER}{WAIT 5}"
             "term h19{ENTER}{WAIT 2}scr c{ENTER}{WAIT 3}vttest{ENTER}{WAIT 8}"
             "{UP}{WAIT 3}{LEFT}{WAIT 3}{F1}{WAIT 3}{HOME}{WAIT 3}{DEL}{WAIT 3}{UP}{WAIT 5}"
+            "{F1}{WAIT 3}{F2}{WAIT 3}{F3}{WAIT 3}{F4}{WAIT 3}{F8}{WAIT 5}"
             "scr d done{ENTER}")
 
 
@@ -1070,7 +1072,7 @@ def check_realkeys(img):
     res.append(("Alt-F1 came back to console 0 and its keys ran", k1 is not None and "SCR D K1" in k1.upper(),
                 "the command typed on console 0 never ran"))
     got = read_file(img, "VTKEYS.DAT")
-    res.append(("cursor, function and editing keys (up, left, F1, home, delete, up) as the terminal suite's", got is not None and got.startswith(VT_KEYS),
+    res.append(("cursor, function and editing keys (up, left, F1, home, delete, up; H19 F1 to F4 and F8) as the terminal suite's", got is not None and got.startswith(VT_KEYS),
                 "no VTKEYS.DAT" if got is None else "expected %r, got %r" % (VT_KEYS, got[:len(VT_KEYS)])))
     res.append(("(suite finished)", bool(dir_entries(img, "DONE.TXT")), "the last command never ran"))
     return res

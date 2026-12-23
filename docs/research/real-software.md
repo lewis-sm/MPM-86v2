@@ -52,6 +52,6 @@ Not tried: compiling a large program in `TURBOM` (128K of data group might be to
 
 ## Open
 
-- SuperCalc's function keys put a character on the screen. Which key, and what SC2 expects, is not recorded. The XIOS sends `ESC O P` to `S` for F1 to F4 and nothing for F5 up (ticket 25 is related).
+- SuperCalc 2 has no function-key support of its own. Installed for a **Zenith Z-19** (works without the VT100 mode, owner 2026-12-22) it names two keys, RED (help) and BLUE (keypad shift): in its install data they are `ESC Q` and `ESC P`, the H19's blue, red and gray keys, which the XIOS did not send. Since 2026-12-22 an H19 console sends `ESC P`, `Q`, `R` for F1 to F3 and `ESC S` to `W` for F4 to F8 (`docs/terminal.md`, checked by the `terminal` suite; the attended `realkeys` suite types them too and has not been rerun). Owner 2026-12-22: F1 (blue, keypad shift) and F2 (red, help) work in SC2.
 - Rogue (parked, owner 2026-12-09): the screen during play. The owner's `Error 10` on saving a score was a missing file: the game loads three overlays, `INIT.OVR`, `SAVE.OVR` and `SCORE.OVR`, and the copy lacked the third. With it added, quitting returns to the prompt with no error; whether a score is kept was not checked. A copy to test should have all three.
 - Turbo Pascal: `TURBOM.CMD` limits it to 128K (above); a large compile in it is not tried.

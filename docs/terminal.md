@@ -89,7 +89,9 @@ A character written in column 80 leaves the cursor there; the next one starts th
 | Home, End | ^Q S, ^Q D | `ESC [ H`, `ESC [ F` |
 | Insert, Delete | ^V, ^G | `ESC [ 2 ~`, `ESC [ 3 ~` |
 | Page Up, Page Down | ^R, ^C | `ESC [ 5 ~`, `ESC [ 6 ~` |
-| F1 to F4 | nothing | `ESC O P` `Q` `R` `S` (PF1 to PF4) |
+| F1 to F3 | `ESC P` `Q` `R` (the H19's blue, red and gray keys) | `ESC O P` `Q` `R` (PF1 to PF3) |
+| F4 | `ESC S` (the H19's f1) | `ESC O S` (PF4) |
+| F5 to F8 | `ESC T` `U` `V` `W` (the H19's f2 to f5) | nothing |
 
 These keys reach a program only when it reads single keys: direct console or BIOS input, and, on a VT100 console, also ordinary console input (function 1). At the MP/M prompt they do nothing.
 
