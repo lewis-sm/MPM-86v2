@@ -25,5 +25,70 @@
 ## PCE
 The M24 images also run in PCE, a second emulator: `docs/research/pce-m24.md` (ticket 36).
 
+## The M24 keyboard (2026-12-23)
+
+What the BIOS hands a program for each key pressed in 86Box's window, measured with `tests/KEYDUMP.A86` (the `keydump` suite: `python tools/test86.py [--machine m24] --suite keydump --build`; it reads INT 16h's words, AL = ASCII, AH = scan code, while `tests/keys_host.py` presses the keys as Windows scan codes). Which machine it is changes the answer, because 86Box does not send the PC's codes to the M24: it remaps each key to the M24 "deluxe" keyboard's codes (`scancode_olivetti_m24_deluxe`, `vendor/ref/86box/src/machine/m_xt_olivetti.c`, the comment before the table), and the M24 ROM then turns them into characters with **its own national layout table**.
+
+**Symbols.** Letters, digits and the unshifted `-`, `;`, `,`, `.`, `/`, `\`, `<`, `>`, `?` and `|` are the same; many symbols are not (US key position on the left; for the PC1640 the ASCII is what the key says):
+
+| Key pressed (US position) | PC1640 BIOS | M24 BIOS |
+| --- | --- | --- |
+| `a` | `a` (scan 1E) | `a` |
+| `Z` | `Z` (scan 2C) | `Z` |
+| `1` | `1` (scan 02) | `1` |
+| `!` | `!` (scan 02) | `!` |
+| `@` | `@` (scan 03) | `"` **differs** |
+| `#` | `#` (scan 04) | `#` |
+| `$` | `$` (scan 05) | `$` |
+| `%` | `%` (scan 06) | `%` |
+| `^` | `^` (scan 07) | `&` **differs** |
+| `&` | `&` (scan 08) | `'` **differs** |
+| `*` | `*` (scan 09) | `(` **differs** |
+| `(` | `(` (scan 0A) | `)` **differs** |
+| `)` | `)` (scan 0B) | `_` **differs** |
+| `-` | `-` (scan 0C) | `-` |
+| `=` | `=` (scan 0D) | `^` **differs** |
+| `[` | `[` (scan 1A) | `@` **differs** |
+| `]` | `]` (scan 1B) | `[` **differs** |
+| `;` | `;` (scan 27) | `;` |
+| `'` | `'` (scan 28) | `:` **differs** |
+| `,` | `,` (scan 33) | `,` |
+| `.` | `.` (scan 34) | `.` |
+| `/` | `/` (scan 35) | `/` |
+| ``` | ``` (scan 29) | `]` **differs** |
+| `\` | `\` (scan 2B) | `\` |
+| `_` | `_` (scan 0C) | `=` **differs** |
+| `+` | `+` (scan 0D) | `~` **differs** |
+| `{` | `{` (scan 1A) | ``` **differs** |
+| `}` | `}` (scan 1B) | `{` **differs** |
+| `:` | `:` (scan 27) | `+` **differs** |
+| `"` | `"` (scan 28) | `*` **differs** |
+| `<` | `<` (scan 33) | `<` |
+| `>` | `>` (scan 34) | `>` |
+| `?` | `?` (scan 35) | `?` |
+| `~` | `~` (scan 29) | `}` **differs** |
+| `|` | `|` (scan 2B) | `|` |
+
+So `realkeys` typed `!@#$%^&*()` and the M24 screen showed `!"#$%&'(`: it is the M24 layout, not lost keys. To make the M24 print a wanted character, press the key whose M24 column shows it (for example `@` is the unshifted `[` key).
+
+**Cursor and function keys** (all ASCII 00, scan code in the table; the PC1640 is the plain PC set):
+
+| Key | PC1640 | M24 |
+| --- | --- | --- |
+| F1 to F10 | 3B to 44 | 3B to 44 (same) |
+| F11, F12 | no word (the 83-key BIOS ignores them) | 54, 55 |
+| Up, Down, Left, Right | 48, 50, 4B, 4D | 48, 50, 4B, 4D (same) |
+| Home, End | 47, 4F | 57, 59 (the M24's F14 and F16) |
+| Insert, Delete | 52, 53 | 56, 58 (F13 and F15) |
+| Page Up, Page Down | 49, 51 | 0000 (the M24's CLEAR and BREAK keys give an empty word) |
+
+86Box's remap lists Insert, Home, Delete and End as F13 to F16 (the M24's keys in those positions) and Page Up and Page Down as CLEAR and BREAK. The consequences for this project:
+
+- The XIOS maps Home, End, Insert, Delete, Page Up and Page Down by the PC scan codes (`xios/CONDATA.A86`, `curstab` and `vtkeys`), so before 2026-12-23 **only the arrows and F1 to F10 worked** on the M24; the other editing keys did nothing in H19 and in VT100 mode. The arrows work because the M24 uses the PC codes for them. **Fixed 2026-12-23:** the M24 profile has `edit_keys` (`tools/machines.py`: Insert 56h, Home 57h, Delete 58h, End 59h), and `build.py` adds those rows to the key tables in its copy of `CONDATA.A86` (the places marked `;@EDKEYH@` and `;@EDKEYV@`). The other machines get no extra rows. Page Up and Page Down still do nothing on the M24: the BIOS gives the same empty word for both.
+- Alt-F1 to Alt-F10 (console switching) work: the `realkeys` checks for them pass on the M24.
+- `realkeys` (the attended suite) passes on the M24 since 2026-12-23: `keys_for_machine` in `tools/test86.py` turns each typed character into the key that gives it on the M24 (`M24_LAYOUT`, the table above), and Home and Delete work with the mapping.
+
+Whether a real M24 keyboard produces these codes is not known: the table is 86Box's model.
+
 ## Still to do for the ticket
 The M24's 640x400 text modes if wanted. 86Box's M24 floppy defaults are 360K drives like the PC1640's; other drive types were tried with `test86.py --machine m24 --fdd TYPE --suite concurrency` (2026-12-14), booting the usual 360K image in drive A: a 720K 3.5" drive (`35_2dd`) passes; a 1.2 MB 5.25" drive (`525_2hd`) never reaches our boot sector: the M24 BIOS stops at "Fixed Disk" in its start-up diagnostics (cause not investigated, 86Box or BIOS). Both only read the 360K image; the XIOS has no 720K or 1.2 MB disk definition, so a disk in those formats still cannot be used (see `docs/research/dos-media-and-1.44mb.md`).

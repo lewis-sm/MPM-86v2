@@ -25,6 +25,7 @@ curstab	db	48h,05h,0	;up		^E
 	db	40h,1bh,'U'	;F6 = f3
 	db	41h,1bh,'V'	;F7 = f4
 	db	42h,1bh,'W'	;F8 = f5
+;@EDKEYH@ build.py puts the keys with other scan codes on this machine here (the M24's Insert, Home, Delete, End)
 	db	0
 
 ;	keys in VT100 mode: BIOS scan code, kind, character.  Kind 0 sends
@@ -43,6 +44,7 @@ vtkeys	db	48h,0,'A'	;up
 	db	53h,2,'3'	;delete
 	db	49h,2,'5'	;page up
 	db	51h,2,'6'	;page down
+;@EDKEYV@ the same for a VT100 console
 	db	0
 
 ;	what each state does with the next character

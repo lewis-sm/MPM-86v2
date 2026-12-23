@@ -1,0 +1,101 @@
+	title	'KEYDUMP: what the BIOS keyboard buffer holds for each key pressed'
+
+;*********************************************
+;* KEYDUMP   (8080 model)                    *
+;*                                           *
+;* Reads keys with INT 16h (AL = ASCII      *
+;* code, AH = scan code) and stores each     *
+;* word, until the key with                  *
+;* ASCII code 11h (Ctrl-Q) arrives or 64     *
+;* words are stored.  Writes the words, low  *
+;* byte first, to KEYS.DAT.  The keys are    *
+;* pressed by tests/keys_host.py ("keydump"  *
+;* suite), to see what the machine's own     *
+;* keyboard path and BIOS make of each.      *
+;*********************************************
+
+mpmint		equ	224
+b_print		equ	9
+b_close		equ	16
+b_delete	equ	19
+b_write		equ	21
+b_make		equ	22
+b_dma		equ	26
+b_dmab		equ	51
+p_term		equ	143
+
+	cseg
+	org	100h
+
+start:
+	mov ax,cs
+	mov ds,ax
+	mov ss,ax
+	mov sp,offset stk
+	mov dx,offset m_go
+	mov cl,b_print
+	int mpmint
+	mov di,offset buf		;(MP/M does not keep DI across a call)
+	mov ax,40h
+	mov es,ax
+	mov cx,64
+	mov si,1ah
+poll:	mov bx,es:[si]			;head of the buffer
+	mov bp,1ch
+	mov dx,es:[bp]			;tail
+	cmp bx,dx
+	je poll
+	mov ax,es:[bx]
+	mov [di],ax			;the key word
+	add di,2
+	add bx,2
+	cmp bx,3eh
+	jb nowrap
+	mov bx,1eh
+nowrap:	mov es:[si],bx
+	cmp al,11h
+	je done
+	dec cx
+	jnz poll
+done:
+	mov dx,offset fcb
+	mov cl,b_delete
+	int mpmint
+	mov dx,offset fcb
+	mov cl,b_make
+	int mpmint
+	mov dx,ds
+	mov cl,b_dmab
+	int mpmint
+	mov dx,offset buf
+	mov cl,b_dma
+	int mpmint
+	mov dx,offset fcb
+	mov cl,b_write
+	int mpmint
+	mov dx,offset fcb
+	mov cl,b_close
+	int mpmint
+	mov dx,offset m_done
+	mov cl,b_print
+	int mpmint
+	mov dx,0
+	mov cl,p_term
+	int mpmint
+halt:	jmp halt
+
+m_go	db	13,10,'KEYDUMP ready',13,10,'$'
+m_done	db	13,10,'KEYDUMP done',13,10,'$'
+fcb	db	0,'KEYS    DAT',0,0,0,0
+	rb	20
+buf	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	db	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+	rw	64
+stk	rw	1
+	end

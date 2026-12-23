@@ -325,7 +325,7 @@ class Pce(Emulator):
     clock = False           # PCE has no way to set its clock
     no_suites = dict.fromkeys(("kermit", "kermit2"), "PCE's serial line here only writes to a file (stdio driver); "
                               "Kermit needs both ways")
-    no_suites.update(dict.fromkeys(("realkeys", "realkeys16"), "the keys are sent to 86Box's window (tests/keys_host.py)"))
+    no_suites.update(dict.fromkeys(("realkeys", "realkeys16", "keydump"), "the keys are sent to 86Box's window (tests/keys_host.py)"))
 
     def launch(self, work, image, hd, floppy_b, printer, line):
         write_pce_config(work, image, hd, floppy_b, printer)
@@ -344,7 +344,7 @@ class Mame(Emulator):
     interactive = False     # --run: a window at the real speed; the suites run with no video, as fast as it can
     seconds = None          # the suite's timeout: a hard disk run stops itself after that much emulated time (see launch)
     suite = None            # the suite being run (set by run_vm)
-    no_suites = dict.fromkeys(("realkeys", "realkeys16"), "the keys are sent to 86Box's window (tests/keys_host.py)")
+    no_suites = dict.fromkeys(("realkeys", "realkeys16", "keydump"), "the keys are sent to 86Box's window (tests/keys_host.py)")
     no_suites["kermit2"] = "the PC1640 driver has one serial port (COM1); kermit2 needs COM2"
     no_suites["parallel"] = ("MAME's PC1640 reports its printer busy all the time (it does not invert the busy line: "
                             "src/mame/amstrad/pc1512.cpp), so PIP LST: waits for ever; docs/research/mame.md")
@@ -1046,6 +1046,22 @@ REALKEYS = ("abc XYZ 0123456789 !@#$%^&*(){BS}{BS}{WAIT 1}"
             "scr d done{ENTER}")
 
 
+# The M24 ROM turns the key codes into characters with its own layout (docs/research/olivetti-m24.md): the character it
+# gives for the key whose US-keyboard character is the first one. Characters not listed are the same.
+M24_LAYOUT = {'@': '"', '^': '&', '&': "'", '*': '(', '(': ')', ')': '_', '=': '^', '[': '@', ']': '[', "'": ':',
+              '`': ']', '_': '=', '+': '~', '{': '`', '}': '{', ':': '+', '"': '*', '~': '}'}
+
+
+def keys_for_machine(script, machine):
+    """SCRIPT (see tests/keys_host.py) with each typed character replaced by the key that gives that character on MACHINE."""
+    if machine != "m24":
+        return script
+    need = {w: u for u, w in M24_LAYOUT.items()}
+    press = lambda u: {"{": "{SHIFT+[}", "}": "{SHIFT+]}"}.get(u, u)
+    parts = re.split(r"(\{[^}]*\})", script)
+    return "".join(p if p.startswith("{") else "".join(press(need.get(c, c)) for c in p) for p in parts)
+
+
 def realkeys16_script():
     """Each of the 16 consoles in turn: its Alt key (Alt-F1..F10 for 0..9, Alt-1..6 for 10..15), then `scr d cN N`
     dumps its page: the status row says which console it is."""
@@ -1078,6 +1094,30 @@ def check_realkeys(img):
     return res
 
 
+# for the keydump suite: KEYDUMP collects the BIOS keyboard buffer words of these keys in order, ending with Ctrl-Q
+KEYDUMP_KEYS = ("keydump{ENTER}{WAIT 6}aZ1!@#$%^&*()-=[];',./`\\_+{SHIFT+[}{SHIFT+]}:\"<>?~|"
+                "{BS}{TAB}{ENTER}{ESC}{SPACE}{F1}{F2}{F3}{F4}{F5}{F6}{F7}{F8}{F9}{F10}{F11}{F12}"
+                "{UP}{DOWN}{LEFT}{RIGHT}{HOME}{END}{PGUP}{PGDN}{INS}{DEL}{CTRL+Q}{WAIT 4}scr d done{ENTER}")
+KEYDUMP_NAMES = ("a Z 1 ! @ # $ % ^ & * ( ) - = [ ] ; ' , . / ` \\ _ + { } : \" < > ? ~ | "
+                 "BS TAB ENTER ESC SPACE F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 UP DOWN LEFT RIGHT HOME END PGUP PGDN INS DEL ^Q").split()
+
+
+def keydump_words(img):
+    """-> the (ASCII, scan) pairs KEYDUMP stored, or None."""
+    d = read_file(img, "KEYS.DAT")
+    return None if d is None else [(d[i], d[i + 1]) for i in range(0, 128, 2)]
+
+
+def check_keydump(img):
+    """-> list of (check, ok, detail): the words of the keys pressed; prints the table (key, ASCII, scan)."""
+    w = keydump_words(img)
+    if w is not None:
+        for n, (a, s) in zip(KEYDUMP_NAMES, w):
+            print("  key %-6s ASCII %02X scan %02X" % (n, a, s))
+    return [("KEYDUMP stored the keys, ending with Ctrl-Q", w is not None and any(a == 0x11 for a, _ in w),
+             "no KEYS.DAT" if w is None else "no Ctrl-Q in %d words" % len(w))]
+
+
 def check_realkeys16(img):
     """-> list of (check, ok, detail). Every console was shown by its own Alt key and dumped its own page."""
     res = []
@@ -1094,6 +1134,7 @@ SUITES = {
     "concurrency": {"image": "mpm86-pc1640-test.img", "marker": "RESULT.TXT", "timeout": 200},
     # real key presses sent to 86Box's window (ticket 38; tests/keys_host.py): the AT's or the PC's own keyboard path
     "realkeys": {"image": "mpm86-pc1640-realkeys.img", "marker": "DONE.TXT", "timeout": 700, "keys": REALKEYS},
+    "keydump": {"image": "mpm86-pc1640-keydump.img", "marker": "DONE.TXT", "timeout": 300, "keys": KEYDUMP_KEYS},
     "realkeys16": {"image": "mpm86-pc1640-realkeys16.img", "marker": "DONE.TXT", "timeout": 1100, "keys": realkeys16_script()},
     "consoles": {"image": "mpm86-pc1640-consoles.img", "marker": "DONE.TXT", "timeout": 400},
     "consoles16": {"image": "mpm86-pc1640-consoles16.img", "marker": "DONE.TXT", "timeout": 700},
@@ -1296,7 +1337,7 @@ def main():
                     return
                 print("keys: the system is up; pressing keys in window %#x" % hwnd, flush=True)
                 try:
-                    keys_host.Keys(hwnd).play(suite["keys"], stop)
+                    keys_host.Keys(hwnd).play(keys_for_machine(suite["keys"], SETUP.machine), stop)
                     print("keys: done", flush=True)
                 except keys_host.KeysLost as e:
                     print("keys: stopped: %s (leave the keyboard alone while this suite runs)" % e, flush=True)
@@ -1369,7 +1410,7 @@ def main():
     if not img:
         print("FAIL: could not read the disk image")
         sys.exit(1)
-    checks = {"consoles": check_consoles, "realkeys": check_realkeys, "realkeys16": check_realkeys16, "consoles16": check_consoles16, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
+    checks = {"consoles": check_consoles, "realkeys": check_realkeys, "keydump": check_keydump, "realkeys16": check_realkeys16, "consoles16": check_consoles16, "hdboot": check_hdboot, "hdfull": check_hdfull, "utils": check_utils,
               "terminal": check_terminal, "statusrow": check_statusrow, "statusrow16": check_statusrow16, "sysgen": check_sysgen, "maxmem": check_maxmem, "noprinter": check_noprinter, "wordstar": check_wordstar,
               "wsshare": check_wsshare, "hddrives": check_hddrives, "dbase": check_dbase, "turbo": check_turbo, "zork": check_zork}
     captured = lambda n: (open(os.path.join(ROOT, "build", "test86", n), "rb").read()

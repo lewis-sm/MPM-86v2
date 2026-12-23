@@ -93,6 +93,8 @@ A character written in column 80 leaves the cursor there; the next one starts th
 | F4 | `ESC S` (the H19's f1) | `ESC O S` (PF4) |
 | F5 to F8 | `ESC T` `U` `V` `W` (the H19's f2 to f5) | nothing |
 
+On the Olivetti M24 the BIOS gives Insert, Home, Delete and End other scan codes (56h to 59h); the M24 build adds them to the table above, Page Up and Page Down are not available there (`docs/research/olivetti-m24.md`).
+
 These keys reach a program only when it reads single keys: direct console or BIOS input, and, on a VT100 console, also ordinary console input (function 1). At the MP/M prompt they do nothing.
 
 ## What has been tried

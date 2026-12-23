@@ -147,6 +147,8 @@ SUITES = {
     # (tests/keys_host.py) then presses the keys of REALKEYS in tools/test86.py in 86Box's window
     "realkeys": ["scr d ready\r"],
     "realkeys16": ["scr d ready\r"],
+    # what the BIOS keyboard buffer holds for each real key press (tests/KEYDUMP.A86; keys from tools/test86.py)
+    "keydump": ["scr d ready\r"],
     "consoles": [
         "\x020", "scr c\r", "scr s\r", "\x01",
         "\x021", "user 0\r", "scr c\r", "type hello.txt\r", "scr d c1a\r",   # console 1 starts in user area 1
@@ -337,7 +339,8 @@ def utils_suite_files(work, have, defn="PC360"):
             ("OLD1.TXT", pad(b"RENAME ME\r\n")), ("SETA.TXT", pad(b"ATTRIBUTES\r\n"))]
     out.append(("TERM.TXT", pad(TERM)))
     out += [("VT.TXT", pad(VT)), ("VTDEF.TXT", pad(VTDEF)), ("ROWS.TXT", pad(ROWS)),
-            ("VTTEST.CMD", open(os.path.join(work, "vttest.cmd"), "rb").read())]
+            ("VTTEST.CMD", open(os.path.join(work, "vttest.cmd"), "rb").read()),
+            ("KEYDUMP.CMD", open(os.path.join(work, "keydump.cmd"), "rb").read())]
     out.append(("JOB.SUB", pad(b"pip $1=hello.txt\r\npip sub2.txt=hello.txt\r\n")))
     hi = ["\tcseg", "\torg 100h", "\tmov dx,offset msg", "\tmov cl,9", "\tint 224", "\tmov cl,0", "\tmov dl,0",
           "\tint 224", "msg\tdb 13,10,'ASM86 WORKS',13,10,'$'", "\tdb 0", "\tend"]
@@ -539,6 +542,16 @@ def main():
             + "dhbit\tdb\t%s\r\n" % ",".join("080h" if (d < 2 and machines.get(machine)["bios_720_head_bit"] and
                                                          (a.drive_a == "720" or (d == 1 and a.drive_b == "720")))
                                                else "0" for d, _ in drives))
+    # the editing keys whose BIOS scan codes differ from the PC's (the M24's), added to the XIOS's key tables in its copy of
+    # xios/CONDATA.A86 (an include cannot be nested): H19 sends the WordStar command, VT100 the ESC sequence
+    edk = machines.get(machine).get("edit_keys", {})
+    h19 = {"insert": "16h,0", "home": "11h,'S'", "delete": "07h,0", "end": "11h,'D'"}
+    vt = {"insert": "2,'2'", "home": "0,'H'", "delete": "2,'3'", "end": "0,'F'"}
+    cd = open(os.path.join(work, "CONDATA.A86"), newline="").read()
+    for mark, rows in (("@EDKEYH@", h19), ("@EDKEYV@", vt)):
+        extra = "".join("\tdb\t%02Xh,%s\t;%s\r\n" % (edk[k], rows[k], k) for k in rows if k in edk)
+        cd = re.sub(r";" + mark + r"[^\r\n]*\r?\n", lambda m: extra, cd, count=1)
+    open(os.path.join(work, "CONDATA.A86"), "w", newline="").write(cd)
     open(os.path.join(work, "bootcfg.lib"), "w", newline="").write("spt1\tequ\t%d\r\n" % (18 if hd else cpmdisk.FORMATS[a.drive_a].track // 512 + 1))
     cpm86.crlf(os.path.join(ROOT, "tests", "CTEST.A86"), os.path.join(work, "CTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "SCR.A86"), os.path.join(work, "SCR.A86"))
@@ -546,6 +559,7 @@ def main():
     cpm86.crlf(os.path.join(ROOT, "tests", "TIMING.A86"), os.path.join(work, "TIMING.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "LPTEST.A86"), os.path.join(work, "LPTEST.A86"))
     cpm86.crlf(os.path.join(ROOT, "tests", "VTTEST.A86"), os.path.join(work, "VTTEST.A86"))
+    cpm86.crlf(os.path.join(ROOT, "tests", "KEYDUMP.A86"), os.path.join(work, "KEYDUMP.A86"))
     for n in SHIMS:
         cpm86.crlf(os.path.join(ROOT, "shims", n + ".A86"), os.path.join(work, n + ".A86"))
     s04 = os.path.join(V, "dri-src", "x", "04")
@@ -576,6 +590,7 @@ def main():
         "emu2 asm86.cmd timing", "emu2 gencmd.cmd timing 8080",
         "emu2 asm86.cmd lptest", "emu2 gencmd.cmd lptest 8080",
         "emu2 asm86.cmd vttest", "emu2 gencmd.cmd vttest 8080",
+        "emu2 asm86.cmd keydump", "emu2 gencmd.cmd keydump 8080",
         "emu2 asm86.cmd term", "emu2 gencmd.cmd term 8080",
     ] + [s for n in SHIMS for s in ("emu2 asm86.cmd %s" % n.lower(), "emu2 gencmd.cmd %s 8080" % n.lower())]
     log = cpm86.run(work, steps)
@@ -634,10 +649,10 @@ def main():
     files.append(("TERM.CMD", open(os.path.join(work, "term.cmd"), "rb").read()))
     # the programs in user area 0 get the system (and read-only) attributes, so that they run from every user area
     system = {n for n, _ in files if n.endswith(".CMD")}
-    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen", "maxmem", "statusrow", "statusrow16", "realkeys") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives", "statusrow")):
+    if test and ((suite in ("utils", "consoles", "terminal", "serial", "noprinter", "parallel", "sysgen", "maxmem", "statusrow", "statusrow16", "realkeys", "keydump") and not hd) or suite.startswith("hdp") or suite in ("hdfull", "wsshare", "hddrives", "statusrow")):
         files += [f for f in utils_suite_files(work, files, defn)
                   # the floppy's 64 directory entries: the terminal fixtures only where they are used
-                  if f[0] not in ('VT.TXT', 'VTTEST.CMD') or suite in ('terminal', 'realkeys')
+                  if f[0] not in ('VT.TXT', 'VTTEST.CMD', 'KEYDUMP.CMD') or suite in ('terminal', 'realkeys', 'keydump')
                   if f[0] != 'TERM.TXT' or suite != 'utils'
                   if f[0] != 'VTDEF.TXT' or suite == 'sysgen'
                   if f[0] != 'ROWS.TXT' or suite == 'statusrow']

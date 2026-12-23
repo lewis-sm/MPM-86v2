@@ -30,6 +30,8 @@ PROFILES = {
         "drive_a": ("360", "720"),      # the BIOS takes 360K and 720K drives only (ticket 34, docs/machines.md)
         "bios_720_head_bit": True,      # with 3.5" 720K drives the M24 BIOS double-steps unless bit 7 of the head number
                                         # is set: needed to read an 80-track disk (docs/machines.md)
+        "edit_keys": {"insert": 0x56, "home": 0x57, "delete": 0x58, "end": 0x59},   # its BIOS's scan codes for the keys the PC calls
+                                        # Insert, Home, Delete and End (86Box: the M24's F13 to F16; docs/research/olivetti-m24.md)
         "rtc_year0": 2024,              # the MM58174 keeps the year modulo 8: the XIOS reads the clock chip itself and
                                         # takes the year in 2024..2031 (move this on when 2031 has passed and rebuild)
         "box86": {"machine": "m24", "speed": 8000000, "hdc": "internal"},
